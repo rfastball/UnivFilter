@@ -32,6 +32,8 @@ Private WithEvents lblCorrectionSwitch As MSForms.Label
 Private WithEvents lblCorrectionText As MSForms.Label
 Private WithEvents lblCellBreakSwitch As MSForms.Label
 Private WithEvents lblCellBreakText As MSForms.Label
+Private WithEvents lblPasteOrderSwitch As MSForms.Label
+Private WithEvents lblPasteOrderText As MSForms.Label
 Private fraOptions As MSForms.Frame
 Private mCollapsedHeight As Single
 Private mFooterTop As Single
@@ -208,7 +210,7 @@ Public Function RunCurrentFilter(ByVal inputText As String) As Object
     On Error GoTo 0
     Set RunCurrentFilter = modFilterRun.RunFilter(m_rngBody, m_rngFilterArea, InjectRelativeCol, _
         inputText, pIsExcludeMode, pIsStackMode, pIsPartialMatch, bValueCorrection:=G_ValueCorrection, _
-        keepCellBreaks:=G_KeepCellBreaks)
+        keepCellBreaks:=G_KeepCellBreaks, bPasteOrder:=G_PasteOrder)
     Exit Function
 InvalidTarget:
     Dim result As Object
@@ -259,16 +261,19 @@ Private Sub UpdateUI()
     SetCheckStyle lblMatchSwitch, lblMatchText, pIsPartialMatch, True
     SetCheckStyle lblCorrectionSwitch, lblCorrectionText, G_ValueCorrection, Not pIsPartialMatch
     SetCheckStyle lblCellBreakSwitch, lblCellBreakText, G_KeepCellBreaks, True
+    SetCheckStyle lblPasteOrderSwitch, lblPasteOrderText, G_PasteOrder, Not pIsExcludeMode And Not pIsPartialMatch
     If fraOptions.Visible Then
         lblOptions.Caption = "옵션 " & ChrW(&H25B4)
     Else
         lblOptions.Caption = "옵션 " & ChrW(&H25BE)
-        If G_ValueCorrection And G_KeepCellBreaks Then
-            lblOptions.Caption = lblOptions.Caption & " (2개 켜짐)"
-        ElseIf G_KeepCellBreaks Then
-            lblOptions.Caption = lblOptions.Caption & " (줄바꿈 유지)"
-        ElseIf G_ValueCorrection Then
-            lblOptions.Caption = lblOptions.Caption & " (보정 켜짐)"
+        Dim nOn As Long, onName As String
+        If G_ValueCorrection Then nOn = nOn + 1: onName = "보정 켜짐"
+        If G_KeepCellBreaks Then nOn = nOn + 1: onName = "줄바꿈 유지"
+        If G_PasteOrder Then nOn = nOn + 1: onName = "순서 정렬"
+        If nOn > 1 Then
+            lblOptions.Caption = lblOptions.Caption & " (" & nOn & "개 켜짐)"
+        ElseIf nOn = 1 Then
+            lblOptions.Caption = lblOptions.Caption & " (" & onName & ")"
         End If
     End If
 End Sub
@@ -324,7 +329,14 @@ Private Sub BuildOptions()
         nextTop + lblMatchText.Top - lblMatchSwitch.Top, fraOptions.Width - textLeft)
     lblCellBreakText.ControlTipText = "복사한 셀 안의 줄바꿈과 탭을 한 검색값에 유지합니다. 퀵 필터에도 적용됩니다. (F8)"
     lblCellBreakSwitch.ControlTipText = lblCellBreakText.ControlTipText
-    fraOptions.Height = lblCellBreakText.Top + lblCellBreakText.Height + 4
+    nextTop = lblCellBreakSwitch.Top + lblCellBreakSwitch.Height + 6
+    Set lblPasteOrderSwitch = AddOptionSwitch("lblPasteOrderSwitch", nextTop)
+    Set lblPasteOrderText = AddOptionLabel("lblPasteOrderText", "붙여넣은 순서로 정렬", textLeft, _
+        nextTop + lblMatchText.Top - lblMatchSwitch.Top, fraOptions.Width - textLeft)
+    lblPasteOrderText.ControlTipText = "필터 결과 행을 붙여넣은 값의 순서대로 정렬합니다. 행 순서가 실제로 바뀌며 " & _
+        "되돌릴 수 없습니다. 포함·완전일치에서만 동작하고 퀵 필터에도 적용됩니다. (F9)"
+    lblPasteOrderSwitch.ControlTipText = lblPasteOrderText.ControlTipText
+    fraOptions.Height = lblPasteOrderText.Top + lblPasteOrderText.Height + 4
     Set lblOptions = Me.Controls.Add("Forms.Label.1", "lblOptions", True)
     With lblOptions
         .Left = txtFilterValues.Left
@@ -411,6 +423,17 @@ End Sub
 
 Private Sub lblCellBreakSwitch_Click(): ToggleCellBreaks: End Sub
 Private Sub lblCellBreakText_Click(): ToggleCellBreaks: End Sub
+
+' @desc 포함/완전일치에서 붙여넣은 순서 정렬 옵션을 전환하고 공통 설정에 반영함
+Public Sub TogglePasteOrder()
+    If pIsExcludeMode Or pIsPartialMatch Then Exit Sub
+    If Not fraOptions.Visible Then ToggleOptions
+    G_PasteOrder = Not G_PasteOrder
+    UpdateUI
+End Sub
+
+Private Sub lblPasteOrderSwitch_Click(): TogglePasteOrder: End Sub
+Private Sub lblPasteOrderText_Click(): TogglePasteOrder: End Sub
 
 ' 공용 스타일 적용 헬퍼
 Private Sub SetLabelStyle(lbl As MSForms.Label, bgCol As Long, fontCol As Long, isBold As Boolean, borderCol As Long)
@@ -508,6 +531,7 @@ Private Sub RunGlobalShortcuts(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shi
         Case vbKeyF6: ToggleValueCorrection: KeyCode = 0
         Case vbKeyF7: ToggleOptions: KeyCode = 0
         Case vbKeyF8: ToggleCellBreaks: KeyCode = 0
+        Case vbKeyF9: TogglePasteOrder: KeyCode = 0
     End Select
 
 End Sub

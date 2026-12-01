@@ -112,7 +112,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modInputParse` | 토큰화(개행/탭, 콤마는 구분자 아님) + 값 후보 해석(통화/괄호음수/%/날짜) |
 | `modMatch` | 2레인 매칭: 완전일치는 렌더키 멤버십 스캔(행계수 부산물), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr |
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
-| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 전체숨김/필드해제, 가시행 계수 |
+| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 전체숨김/필드해제, 가시행 계수, 붙여넣은 순서 정렬 |
 | `modReport` | 상태/누락/보정/경고 메시지 구성 + 누락 클립보드 복사 |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
 | `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(Displays/ValueMap/RowCountByKey) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) |
@@ -153,6 +153,20 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 
 회귀 소유자: Test_CS_FallbackMatch. 강제 폴백 훅과 분할 실패 지문을 사용해
 Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한다.
+
+### 붙여넣은 순서 정렬 계약 (AutoFilterTest P18)
+
+- **옵션**: `G_PasteOrder` 세션 기본 OFF, 폼 옵션(F9)과 퀵 필터가 공유. **포함 + 완전일치**에서만
+  동작(부분일치는 키 하나에 여러 토큰이 걸려 순번이 모호, 제외의 가시행은 붙여넣은 값이 아님).
+- **순번**: `modMatch.ExecuteScan`이 `KeyRank`(표시키 -> 그 키를 처음 매칭한 토큰의 붙여넣기 순번,
+  보정 후보키 포함, vbTextCompare)를 반환. 같은 순번 행은 원래 순서 유지(정렬 안정성 실측).
+- **정렬**(`modApply.SortVisibleByRank`): 필터 중 정렬은 가시행끼리만 자리를 바꾸고 숨김행/필터는 그대로다.
+  필터 범위 배열 쓰기는 가시 Area마다 첫 원소부터 다시 채우므로 **보조 순번열에 가시 Area별 조각 쓰기**
+  후 네이티브 정렬 1회. 일반 범위는 바로 오른쪽 열이 비어 있을 때만 보조열로 쓰고(아니면 안내 후 건너뜀),
+  표는 `ListColumns.Add/Delete`(인접 셀 쓰기는 표 자동 확장). `CustomOrder`/`AddCustomList`는 콤마 분해/
+  등록 한도로 기각. 실측 5만행: 붙여넣기 20/200/2000개에서 55/78/680ms(큰 m은 정렬 자체가 지배).
+- 실패는 필터를 유지한 채 `WarningMessage`로 안내하고, Esc(오류 18)만 RunFilter 중단으로 전파한다.
+  VBA 정렬이라 Ctrl+Z로 되돌릴 수 없다. 회귀 소유자: `Test_PasteOrder`.
 
 ## Conventions specific to this codebase
 

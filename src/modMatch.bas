@@ -52,6 +52,7 @@ Done:
     result("Missing") = ToStringArray(missing)
     result("InputCount") = CountTokens(vTokens)
     result("MatchedRows") = -1&              ' 인덱스 경로: 계수는 ExpectedRows가 담당
+    Set result("KeyRank") = CreateObject("Scripting.Dictionary")   ' 정렬은 렌더 자산 전용
     Set Execute = result
 End Function
 
@@ -68,6 +69,10 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     Set corrections = CreateObject("Scripting.Dictionary")
     Dim missing As New Collection
     Dim rows As Long
+    ' 표시키 -> 그 키를 처음 매칭한 토큰의 붙여넣기 순번(1부터, 붙여넣은 순서 정렬용)
+    Dim keyRank As Object
+    Set keyRank = CreateObject("Scripting.Dictionary")
+    keyRank.CompareMode = vbTextCompare
 
     Dim nTok As Long
     nTok = CountTokens(vTokens)
@@ -139,6 +144,7 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
         t = CStr(vTokens(i))
         If tokDict(t) Then
             matched.Add t
+            If Not keyRank.exists(t) Then keyRank(t) = i - LBound(vTokens) + 1
         ElseIf candsByTok.exists(t) Then
             parts = Split(candsByTok(t), vbNullChar)
             corr = ""
@@ -152,6 +158,7 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
                 End If
                 If found Then
                     matched.Add ck
+                    If Not keyRank.exists(ck) Then keyRank(ck) = i - LBound(vTokens) + 1
                     If Len(corr) > 0 Then corr = corr & ", "
                     corr = corr & ck
                     anyHit = True
@@ -173,6 +180,7 @@ Done:
     result("Missing") = ToStringArray(missing)
     result("InputCount") = nTok
     result("MatchedRows") = rows
+    Set result("KeyRank") = keyRank
     Set ExecuteScan = result
 End Function
 

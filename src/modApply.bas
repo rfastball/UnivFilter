@@ -2,7 +2,7 @@ Attribute VB_Name = "modApply"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 표시 키 집합의 AutoFilter 적용 담당
-' @depends clsSet, modLogger
+' @depends clsSet, clsColAsset, modLogger
 Option Explicit
 
 ' 실측 근거 (AutoFilterTest gap-probe-findings.md):
@@ -14,6 +14,7 @@ Option Explicit
 
 Private Const MAX_ITEM_LEN As Long = 255
 Private Const NOMATCH_SENTINEL As String = "###UF_NOMATCH###"
+Private Const UNRANKED As Long = 2147483647   ' 순번 없는 가시행(겹침 필터 등)은 맨 뒤
 
 ' bNoDrop: 배열 경로에서 255자 초과 항목이 탈락하면 적용 전에 거부(제외 모드 전용)
 ' @desc 표시 키 집합 적용해 결과(모드/적용수/탈락) 딕셔너리 반환, 키 없으면 무적용 반환
@@ -100,6 +101,101 @@ Public Function ApplyDisplays(ByVal rngFilterArea As Range, ByVal lField As Long
 
     Set ApplyDisplays = result
 End Function
+
+' 붙여넣은 순서 정렬 (AutoFilterTest P18 실측):
+'  - 필터 중 정렬은 가시행끼리만 자리를 바꾸고 숨김행/필터는 그대로 둔다 -> 순번은 가시 셀에만 필요
+'  - 필터 범위에 배열을 한 번에 쓰면 숨김 셀을 건너뛰고 가시 Area마다 첫 원소부터 다시 채운다
+'    -> 보조 순번열에 가시 Area별 조각 쓰기 + 네이티브 정렬 1회 (CustomOrder는 콤마 분해/등록 한도로 기각)
+'  - 표 오른쪽 인접 셀에 쓰면 표가 자동 확장되므로 표는 ListColumns.Add/Delete로 구조를 원복한다
+
+' @desc 필터 영역/본문/자산/키 순번 받아 가시행을 순번대로 정렬 후 안내문 반환, 성공 시 빈 문자열
+Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As Range, _
+                                  ByVal asset As clsColAsset, ByVal keyRank As Object) As String
+    If Not asset.HasRendered Then Exit Function
+    Dim ws As Worksheet, lo As ListObject, lc As ListColumn
+    Dim helperCol As Long, owned As Boolean
+    Dim errNum As Long, errDesc As String
+    Set ws = rngFilterArea.Parent
+    Set lo = rngFilterArea.ListObject
+    On Error GoTo Fail
+    If lo Is Nothing Then
+        helperCol = rngFilterArea.Column + rngFilterArea.Columns.Count
+        If helperCol > ws.Columns.Count Then
+            SortVisibleByRank = "시트 오른쪽 끝까지 데이터가 있어 붙여넣은 순서로 정렬하지 못했습니다."
+            Exit Function
+        End If
+        ' 사용자 데이터를 덮어쓰지 않도록 빈 열일 때만 보조열로 쓴다
+        If Application.WorksheetFunction.CountA(rngFilterArea.Columns(1).Offset(0, helperCol - rngFilterArea.Column)) > 0 Then
+            SortVisibleByRank = "필터 범위 바로 오른쪽 열이 비어 있지 않아 붙여넣은 순서로 정렬하지 못했습니다."
+            Exit Function
+        End If
+    Else
+        Set lc = lo.ListColumns.Add
+        helperCol = lc.Range.Column
+    End If
+    owned = True
+
+    WriteVisibleRanks ws.Range(ws.Cells(rngBody.Row, helperCol), _
+                               ws.Cells(rngBody.Row + rngBody.Rows.Count - 1, helperCol)), _
+                      asset, keyRank
+    If lo Is Nothing Then
+        rngFilterArea.Resize(, rngFilterArea.Columns.Count + 1).Sort _
+            Key1:=ws.Cells(rngFilterArea.Row, helperCol), Order1:=xlAscending, Header:=xlYes
+    Else
+        With lo.Sort
+            .SortFields.Clear
+            .SortFields.Add Key:=lc.DataBodyRange, SortOn:=xlSortOnValues, Order:=xlAscending
+            .Header = xlYes
+            .Apply
+            .SortFields.Clear
+        End With
+    End If
+    GoTo Cleanup
+Fail:
+    errNum = Err.Number
+    errDesc = Err.Description
+    Resume Cleanup
+Cleanup:
+    On Error Resume Next
+    If owned Then
+        If lc Is Nothing Then
+            ws.Range(ws.Cells(rngFilterArea.Row, helperCol), _
+                     ws.Cells(rngFilterArea.Row + rngFilterArea.Rows.Count - 1, helperCol)).ClearContents
+        Else
+            lc.Delete
+        End If
+    End If
+    On Error GoTo 0
+    If errNum = 18 Then Err.Raise 18          ' Esc 중단은 RunFilter가 보고한다
+    If errNum <> 0 Then
+        SortVisibleByRank = "붙여넣은 순서로 정렬하지 못했습니다(오류 " & errNum & ": " & errDesc & ")."
+        Log "SortVisibleByRank: " & SortVisibleByRank, lvlWarning
+    End If
+End Function
+
+' 가시 Area마다 그 행들의 순번 조각만 쓴다. 단일 셀 SpecialCells는 시트 전체로 확장되므로 따로 처리.
+Private Sub WriteVisibleRanks(ByVal bodyHelper As Range, ByVal asset As clsColAsset, _
+                              ByVal keyRank As Object)
+    Dim vis As Range, ar As Range, sl() As Variant, i As Long, off As Long, k As String
+    If bodyHelper.Cells.Count = 1 Then
+        If bodyHelper.EntireRow.Hidden Then Exit Sub
+        Set vis = bodyHelper
+    Else
+        On Error Resume Next
+        Set vis = bodyHelper.SpecialCells(xlCellTypeVisible)
+        On Error GoTo 0
+        If vis Is Nothing Then Exit Sub
+    End If
+    For Each ar In vis.Areas
+        off = ar.Row - bodyHelper.Row
+        ReDim sl(1 To ar.Rows.Count, 1 To 1)
+        For i = 1 To ar.Rows.Count
+            k = asset.RowKey(off + i)
+            If keyRank.exists(k) Then sl(i, 1) = keyRank(k) Else sl(i, 1) = UNRANKED
+        Next i
+        ar.Value2 = sl
+    Next ar
+End Sub
 
 ' @desc 매칭 0건 상태를 전체 숨김으로 적용함(포함 모드 폼 경로 전용)
 Public Sub ApplyHideAll(ByVal rngFilterArea As Range, ByVal lField As Long, _

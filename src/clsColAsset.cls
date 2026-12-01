@@ -112,6 +112,11 @@ End Function
 
 ' @desc 단일 키의 렌더키 1패스 멤버십 행수 반환, foundOut에 발견 여부 기록
 ' dict 해싱 없는 StrComp 직비교(실측 91k행 ~10ms) - 퀵필터 지배 사례(토큰 1개) 전용.
+' @desc 행 번호(1..RowCount) 받아 그 행의 렌더키 반환, 빈칸 행은 빈 문자열 반환
+Public Function RowKey(ByVal i As Long) As String
+    RowKey = mRenderedVec(i)
+End Function
+
 Public Function ScanOne(ByVal key As String, ByRef foundOut As Boolean) As Long
     Dim n As Long, i As Long
     For i = 1 To mRowCount

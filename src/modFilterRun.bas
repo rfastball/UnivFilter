@@ -15,7 +15,8 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
                           ByVal bPartial As Boolean, _
                           Optional ByVal bQuickZeroNoop As Boolean = False, _
                           Optional ByVal bValueCorrection As Boolean = False, _
-                          Optional ByVal keepCellBreaks As Boolean = False) As Object
+                          Optional ByVal keepCellBreaks As Boolean = False, _
+                          Optional ByVal bPasteOrder As Boolean = False) As Object
     Dim result As Object
     Set result = CreateObject("Scripting.Dictionary")
     result("Ok") = False
@@ -123,6 +124,15 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
         End If
     End If
 
+    ' 5b. 붙여넣은 순서 정렬: 포함/완전일치로 실제 적용된 가시행만 대상 (P18)
+    ' 부분일치는 키 하나에 여러 토큰이 걸려 순번이 모호하고, 제외의 가시행은 붙여넣은 값이 아니다.
+    Dim sortNote As String
+    If bPasteOrder And Not bExclude And Not bPartial And Not result("QuickNoMatch") Then
+        If matched.Count > 0 Then
+            sortNote = modApply.SortVisibleByRank(rngFilterArea, rngBody, asset, outcome("KeyRank"))
+        End If
+    End If
+
     ' 6. 리포트 구성
     Dim msgs As Object
     Set msgs = modReport.BuildMessages(outcome, bExclude, applyInfo)
@@ -130,6 +140,10 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     result("MissingMessage") = msgs("MissingMessage")
     result("CorrectionInline") = msgs("CorrectionInline")
     result("WarningMessage") = msgs("WarningMessage")
+    If Len(sortNote) > 0 Then
+        If Len(result("WarningMessage")) > 0 Then sortNote = vbCrLf & sortNote
+        result("WarningMessage") = result("WarningMessage") & sortNote
+    End If
 
     ' 누락 클립보드 복사 (포함 모드, 퀵 0건 무적용 제외)
     If Not bExclude And Not result("QuickNoMatch") Then
@@ -176,7 +190,8 @@ End Function
 Public Function RunQuickFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, _
                                ByVal lField As Long, ByVal sClipText As String) As Object
     Set RunQuickFilter = RunFilter(rngBody, rngFilterArea, lField, sClipText, _
-                                   False, False, False, True, modUnivFilter.G_ValueCorrection, modUnivFilter.G_KeepCellBreaks)
+                                   False, False, False, True, modUnivFilter.G_ValueCorrection, modUnivFilter.G_KeepCellBreaks, _
+                                   modUnivFilter.G_PasteOrder)
 End Function
 
 Private Function EmptyApplyInfo() As Object
