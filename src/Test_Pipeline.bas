@@ -174,6 +174,47 @@ Public Sub Test_PL_QuickZeroNoop()
     DropSheet
 End Sub
 
+' @desc 필터 없는 일반 범위에서만 자동 필터를 켜는지 검증함
+Public Sub Test_PL_EnsureAutoFilter()
+    Dim ws As Worksheet
+    Dim body As Range, area As Range, field As Long, header As String
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    PutNumberCol ws
+
+    ' 필터 없음: 현재 영역에 켜고 대상 해석이 이어진다
+    LogShim.AssertEq "pl_auto_on", True, modUnivFilter.EnsureAutoFilter(ws.Range("A3"))
+    LogShim.AssertEq "pl_auto_range", "$A$1:$A$4", ws.AutoFilter.Range.Address
+    LogShim.AssertEq "pl_auto_resolve", True, _
+        modUnivFilter.ResolveFilterTarget(ws.Range("A3"), body, area, field, header)
+    ' 이미 켜져 있으면 다시 켜지 않는다
+    LogShim.AssertEq "pl_auto_again", False, modUnivFilter.EnsureAutoFilter(ws.Range("A3"))
+
+    ' 다른 범위에 필터가 있으면 기존 필터를 지키고 켜지 않는다
+    ws.Range("C1").Value2 = "K"
+    ws.Range("C2").Value2 = "x"
+    ws.Range("A1:A4").AutoFilter Field:=1, Criteria1:="2,000"
+    LogShim.AssertEq "pl_auto_other_kept", False, modUnivFilter.EnsureAutoFilter(ws.Range("C2"))
+    LogShim.AssertEq "pl_auto_other_range", "$A$1:$A$4", ws.AutoFilter.Range.Address
+    LogShim.AssertEq "pl_auto_other_criteria", "=2,000", CStr(ws.AutoFilter.Filters(1).Criteria1)
+    ws.AutoFilterMode = False
+
+    ' 홀로 있는 셀(1행 영역)은 켜지 않는다
+    LogShim.AssertEq "pl_auto_single", False, modUnivFilter.EnsureAutoFilter(ws.Range("F10"))
+    LogShim.AssertEq "pl_auto_single_mode", False, ws.AutoFilterMode
+
+    ' 표 안은 표 필터를 쓴다
+    ws.ListObjects.Add xlSrcRange, ws.Range("A1:A4"), , xlYes
+    LogShim.AssertEq "pl_auto_table", False, modUnivFilter.EnsureAutoFilter(ws.Range("A3"))
+    LogShim.AssertEq "pl_auto_table_mode", False, ws.AutoFilterMode
+
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_auto_error", "", Err.Description
+    DropSheet
+End Sub
+
 ' @desc 퀵 모드 정상 매칭 즉시 적용을 검증함
 Public Sub Test_PL_QuickHit()
     Dim ws As Worksheet

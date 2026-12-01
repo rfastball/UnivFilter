@@ -216,9 +216,9 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <li>여러 값은 줄바꿈이나 탭으로 나뉩니다. <code>1,000</code>처럼 쉼표가 든 값은 하나로 읽습니다.</li>
 </ul>
 <h3>표 밖에서 누르면</h3>
-<p>표나 필터 범위 밖의 빈 셀에서 단축키를 누르면 아래 알림이 뜹니다. <span class="btn">확인</span>을 누르고 표 안의 셀을 클릭한 뒤 다시 누르세요.</p>
+<p>표나 데이터 범위 밖의 빈 셀에서 단축키를 누르면 아래 알림이 뜹니다. <span class="btn">확인</span>을 누르고 표 안의 셀을 클릭한 뒤 다시 누르세요.</p>
 <figure class="w-wide"><img src="images/28_outside_popup.png" alt="H10 빈 셀에서 실행해 UnivFilter 알림: 표(Table) 또는 자동 필터 범위 내에서 실행해 주세요"><figcaption>“표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.”</figcaption></figure>
-<div class="note"><b>Excel 표가 아닌 일반 목록이라면</b> 머리글 줄을 포함해 목록을 선택하고 <span class="btn">데이터 → 필터</span>를 먼저 눌러 ▼ 단추를 만들어 두세요. 그러면 똑같이 쓸 수 있습니다.</div>
+<div class="note"><b>Excel 표가 아닌 일반 목록이라면</b> 목록 안의 셀에서 실행할 때 <span class="btn">데이터 → 필터</span>를 누른 것처럼 ▼ 단추를 만들고 첫 줄을 머리글로 씁니다. 퀵 필터에서 맞는 값이 하나도 없으면 켰던 필터를 다시 끕니다. 같은 시트의 다른 범위에 이미 필터가 있으면 그 필터를 지키려고 새로 켜지 않고 위 알림을 띄웁니다.</div>
 
 <!-- ============================================================ -->
 <h2 id="form">6. 필터 설정 창 (Ctrl + Shift + U)</h2>
@@ -392,7 +392,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 <table>
   <tr><th style="width:38%">보이는 것</th><th>뜻과 할 일</th></tr>
   <tr><td>“다음 N건은 목록에 없습니다”</td><td>복사한 목록 중 표에 없는 값입니다. 그 값들은 클립보드에 복사되어 있으니 메모장에 붙여 확인하세요. 창은 2초 뒤 저절로 닫힙니다.</td></tr>
-  <tr><td>“표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.”</td><td>표 밖에서 눌렀습니다. 표 안의 셀을 클릭하고 다시 누르세요. 일반 목록은 먼저 <b>데이터 → 필터</b>를 켭니다.</td></tr>
+  <tr><td>“표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.”</td><td>표나 데이터 범위 밖에서 눌렀습니다. 표 안의 셀을 클릭하고 다시 누르세요. 같은 시트의 다른 범위에 필터가 걸려 있다면 그 필터를 <b>데이터 → 필터</b>로 끄고 다시 누릅니다.</td></tr>
   <tr><td>“검색할 내용을 입력해주세요!”</td><td>필터 설정 창의 입력 칸이 비어 있습니다.</td></tr>
   <tr><td>단축키를 눌러도 아무 일이 없음</td><td>3-3의 “아무 반응이 없다면”을 차례로 확인하세요(셀 편집 중, 제한된 보기, 추가 기능 체크, 차단 해제).</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>를 눌렀는데 수식 입력줄이 펼쳐지지 않아요</td><td>UnivFilter가 켜져 있는 동안은 이 키가 필터 설정 창을 엽니다. 수식 입력줄은 입력줄 오른쪽 끝의 <span class="btn">∨</span> 단추로 펼칩니다. 다른 단축키(Q, C, V)도 Excel 버전에 따라 원래 기능이 있다면 그 기능 대신 UnivFilter 기능이 실행됩니다.</td></tr>

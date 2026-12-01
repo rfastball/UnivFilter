@@ -13,7 +13,10 @@ Option Explicit
 Public Sub UnivFilter_QuickHandler()
     Dim rngBody As Range, rngArea As Range
     Dim lField As Long, sHeader As String
+    Dim bAuto As Boolean
+    bAuto = modUnivFilter.EnsureAutoFilter(ActiveCell)
     If Not modUnivFilter.ResolveFilterTarget(ActiveCell, rngBody, rngArea, lField, sHeader) Then
+        If bAuto Then ActiveSheet.AutoFilterMode = False
         AutoCloseMsgAPI.AutoCloseMsgBox_Popup "표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.", 1, "UnivFilter 알림"
         Exit Sub
     End If
@@ -21,6 +24,7 @@ Public Sub UnivFilter_QuickHandler()
     Dim sClip As String
     sClip = ClipboardAPI.GetClipboardText()
     If Trim(sClip) = "" Then
+        If bAuto Then ActiveSheet.AutoFilterMode = False
         AutoCloseMsgBox_Popup "클립보드가 비어 있습니다.", 1, "알림"
         Exit Sub
     End If
@@ -28,6 +32,10 @@ Public Sub UnivFilter_QuickHandler()
     ' 2. 즉시 실행 (완전일치/포함/초기화 고정)
     Dim result As Object
     Set result = modFilterRun.RunQuickFilter(rngBody, rngArea, lField, sClip)
+    ' 0건/오류면 이번에 켠 자동 필터도 끈다 - 퀵 0건 원상태 계약
+    If bAuto Then
+        If (Not result("Ok")) Or result("QuickNoMatch") Then ActiveSheet.AutoFilterMode = False
+    End If
 
     ' 3. 결과 알림: 팝업은 실행 가능 정보(오류/0건/누락)만.
     ' 자동보정은 결정론 동작이라 결과가 곧 피드백 - 상태바 한 줄로만 알린다.

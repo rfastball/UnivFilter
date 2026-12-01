@@ -36,8 +36,11 @@ Public G_OpenForms As Collection        ' 폼 중복 실행 방지용 컬렉션
 ' @desc 대상 셀 받아 공용 폼을 표시함, 대상 없으면 알림
 Public Sub OpenFilterForm(ByVal targetCell As Range, Optional ByVal atCursor As Boolean = False)
     Dim frm As frmFilter01
+    Dim bAuto As Boolean
+    bAuto = EnsureAutoFilter(targetCell)
     Set frm = GetFilterForm(targetCell)
     If frm Is Nothing Then
+        If bAuto Then targetCell.Parent.AutoFilterMode = False
         AutoCloseMsgAPI.AutoCloseMsgBox_Popup "표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.", 1, "UnivFilter 알림"
         Exit Sub
     End If
@@ -78,6 +81,23 @@ Public Function GetFilterForm(ByVal targetCell As Range) As frmFilter01
     frm.InjectRelativeCol = field
     frm.InjectHeaderName = header
     Set GetFilterForm = frm
+End Function
+
+' 표 밖이고 시트에 자동 필터가 없을 때만 Ctrl+Shift+L처럼 현재 영역에 켠다.
+' 시트당 자동 필터는 하나라 다른 범위에 이미 있으면 켜지 않는다(기존 조건 보존).
+' @desc 대상 셀 받아 현재 영역에 자동 필터를 켰는지 반환, 켤 수 없으면 False
+Public Function EnsureAutoFilter(ByVal targetCell As Range) As Boolean
+    If targetCell Is Nothing Then Exit Function
+    If Not targetCell.ListObject Is Nothing Then Exit Function
+    Dim ws As Worksheet: Set ws = targetCell.Parent
+    If ws.AutoFilterMode Then Exit Function
+    Dim rgn As Range: Set rgn = targetCell.CurrentRegion
+    If rgn.Rows.Count < 2 Then Exit Function
+    ' 보호된 시트나 표와 겹친 영역은 켜지 못한다 - 기존 안내로 넘긴다
+    On Error Resume Next
+    rgn.AutoFilter
+    If Err.Number = 0 Then EnsureAutoFilter = ws.AutoFilterMode
+    On Error GoTo 0
 End Function
 
 ' @desc 대상 셀 받아 본문/필터영역/필드/헤더 반환, 대상 없으면 False
