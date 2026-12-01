@@ -16,7 +16,10 @@ Attribute VB_Exposed = True
 ' @depends modCache, modUnivFilter
 Option Explicit
 
-' 캐시 무효화는 이벤트가 아니라 지문 관측이 담당한다(modCache). 앱 이벤트 감시 없음.
+' 캐시 무효화는 이벤트가 아니라 지문 관측이 담당한다(modCache). 앱 이벤트는 우클릭 메뉴 복구에만 쓴다.
+
+' 열린 통합 문서를 모두 닫으면 Excel이 VBA로 붙인 우클릭 메뉴를 지운다(실측) - 통합 문서가 활성화될 때마다 다시 붙인다
+Private WithEvents AppEvents As Application
 
 Private Sub Workbook_Open()
     ' 단축키 바인딩
@@ -26,10 +29,17 @@ Private Sub Workbook_Open()
     Application.OnKey "^+V", "modVisiblePaste.VisiblePaste"
 
     SetupContextMenu
+    Set AppEvents = Application
+End Sub
+
+Private Sub AppEvents_WorkbookActivate(ByVal Wb As Workbook)
+    On Error Resume Next ' 메뉴는 보조 수단 - 실패해도 사용자 작업을 막지 않는다
+    SetupContextMenu
 End Sub
 
 Private Sub Workbook_BeforeClose(Cancel As Boolean)
     ' 1. 단축키 및 메뉴 해제
+    Set AppEvents = Nothing
     Application.OnKey "^+Q"
     Application.OnKey "^+U"
     Application.OnKey "^+C"
@@ -45,13 +55,5 @@ Private Sub Workbook_AddinInstall()
 End Sub
 
 Private Sub Workbook_AddinUninstall()
-    RemoveContextMenu
-End Sub
-
-Private Sub Workbook_WindowActivate(ByVal Wn As Window)
-    SetupContextMenu
-End Sub
-
-Private Sub Workbook_WindowDeactivate(ByVal Wn As Window)
     RemoveContextMenu
 End Sub
