@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UnivFilter 사용 설명서</title>
+<style>
+:root {
+  --ink: #1d232a; --muted: #5b6672; --line: #d9dee3; --paper: #ffffff; --soft: #f4f6f8;
+  --accent: #1f6f43; --accent-soft: #e7f3ec; --warn: #9a5b00; --warn-soft: #fff4df; --red: #d22;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 16px/1.75 "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+main { max-width: 860px; margin: 0 auto; padding: 32px 16px 80px; }
+h1 { font-size: 34px; line-height: 1.3; margin: 0 0 8px; }
+h2 { font-size: 25px; margin: 56px 0 12px; padding-top: 12px; border-top: 3px solid var(--accent); }
+h3 { font-size: 19px; margin: 34px 0 8px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+.lead { font-size: 18px; color: var(--muted); }
+.cover { padding: 28px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.cover .ver { display: inline-block; background: var(--accent-soft); color: var(--accent); font-weight: 700; padding: 2px 10px; border-radius: 99px; font-size: 14px; }
+kbd {
+  display: inline-block; min-width: 1.6em; padding: 0 7px; margin: 0 1px; border: 1px solid #b9c0c7; border-bottom-width: 3px;
+  border-radius: 5px; background: #fff; font: 700 0.86em/1.6 "Malgun Gothic", sans-serif; text-align: center; white-space: nowrap;
+}
+.btn { display: inline-block; padding: 0 7px; border: 1px solid #c6ccd2; border-radius: 4px; background: var(--soft); font-weight: 700; white-space: nowrap; }
+ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 12px 0; }
+ol.steps > li { counter-increment: s; position: relative; padding: 0 0 0 46px; margin: 0 0 18px; }
+ol.steps > li::before {
+  content: counter(s); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-weight: 700; text-align: center; line-height: 32px;
+}
+figure { margin: 10px 0 6px; break-inside: avoid; page-break-inside: avoid; }
+figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { font-size: 14px; color: var(--muted); margin-top: 4px; }
+.w-win img { width: 640px; } .w-wide img { width: 760px; } .w-form img { width: 330px; } .w-dlg img { width: 430px; }
+.w-small img { width: 300px; } .w-strip img { width: 130px; }
+.pair { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+.pair figure { flex: 0 1 auto; }
+.note, .warn, .tip { border-radius: 8px; padding: 10px 14px; margin: 12px 0; break-inside: avoid; }
+.note { background: var(--soft); }
+.tip { background: var(--accent-soft); }
+.warn { background: var(--warn-soft); }
+.note b:first-child, .tip b:first-child, .warn b:first-child { margin-right: 4px; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 15px; break-inside: avoid; }
+th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { background: var(--soft); }
+.num { display: inline-block; width: 24px; height: 24px; border-radius: 50%; background: var(--red); color: #fff; font-weight: 700; text-align: center; line-height: 24px; font-size: 14px; }
+h2.toc-title { font-size: 19px; margin: 10px 0 8px; padding-top: 0; border-top: 0; break-before: auto; page-break-before: auto; }
+.toc { columns: 2; column-gap: 32px; padding-left: 20px; }
+.toc li { break-inside: avoid; }
+.card { border: 2px solid var(--accent); border-radius: 10px; padding: 6px 16px 12px; }
+code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+.path { font: 700 17px/1.6 Consolas, "Malgun Gothic", monospace; background: var(--soft); padding: 8px 12px; border-radius: 6px; display: inline-block; }
+@media (max-width: 640px) {
+  h1 { font-size: 27px; } h2 { font-size: 22px; } .toc { columns: 1; }
+}
+@media print {
+  @page { size: A4; margin: 14mm 13mm 16mm; }
+  body { font-size: 10.5pt; line-height: 1.6; }
+  main { max-width: none; padding: 0; }
+  h2 { break-before: page; page-break-before: always; margin-top: 0; }
+  h2, h3 { break-after: avoid; page-break-after: avoid; }
+  .w-win img { width: 100mm; } .w-wide img { width: 125mm; } .w-form img { width: 62mm; } .w-dlg img { width: 90mm; }
+  .w-small img { width: 60mm; } .w-strip img { width: 26mm; }
+  ol.steps > li { margin-bottom: 10px; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<section class="cover">
+  <span class="ver">v1.1.0-rc.1 기준 · 2026년 12월</span>
+  <h1>UnivFilter 사용 설명서</h1>
+  <p class="lead">찾을 값 목록을 복사해서 Excel 표를 한 번에 거르는 추가 기능입니다. 이 설명서는 Excel을 처음 써 보는 분도 화면을 보면서 그대로 따라 할 수 있게, 설치부터 모든 버튼까지 차례대로 설명합니다.</p>
+  <p><b>준비물</b>: Windows용 Microsoft Excel, 함께 받은 <b>UnivFilter_연습파일.xlsx</b>. 매크로를 몰라도 되고, <b>개발 도구 탭을 켤 필요도 없습니다</b>.</p>
+</section>
+
+<h2 class="toc-title">차례</h2>
+<ol class="toc">
+  <li><a href="#how">이 설명서 보는 법</a></li>
+  <li><a href="#what">UnivFilter로 할 수 있는 일</a></li>
+  <li><a href="#install">설치하기</a></li>
+  <li><a href="#practice">연습 파일 열기와 필터 기초</a></li>
+  <li><a href="#quick">퀵 필터 (Ctrl + Shift + Q)</a></li>
+  <li><a href="#form">필터 설정 창 (Ctrl + Shift + U)</a></li>
+  <li><a href="#options">옵션: 자동보정과 순서 정렬</a></li>
+  <li><a href="#copy">띄엄띄엄 고른 칸만 복사 (Ctrl + Shift + C)</a></li>
+  <li><a href="#paste">보이는 행에만 붙여넣기 (Ctrl + Shift + V)</a></li>
+  <li><a href="#update">업데이트와 제거</a></li>
+  <li><a href="#faq">이럴 땐 이렇게 (알림 메시지 모음)</a></li>
+  <li><a href="#keys">단축키 한 장 요약</a></li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="how">1. 이 설명서 보는 법</h2>
+<ul>
+  <li><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Q</kbd> 처럼 적힌 것은 <b>세 키를 함께</b> 누르라는 뜻입니다. <kbd>Ctrl</kbd>과 <kbd>Shift</kbd>를 누른 채로 있다가 <kbd>Q</kbd>를 한 번 누르고, 세 키를 모두 뗍니다.</li>
+  <li>그림 속 <b style="color:var(--red)">빨간 상자</b>는 <b>누를 곳</b> 또는 <b>눈여겨볼 곳</b>입니다.</li>
+  <li><span class="btn">확인</span>처럼 회색 상자로 적힌 것은 화면에 있는 단추 이름입니다.</li>
+  <li>“클릭”은 마우스 왼쪽 단추를 한 번 누르는 것, “오른쪽 클릭”은 마우스 오른쪽 단추를 한 번 누르는 것입니다.</li>
+  <li>그림은 Windows 11과 Microsoft 365 Excel 화면입니다. 버전에 따라 모양이 조금 달라도 단추 이름은 같습니다.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="what">2. UnivFilter로 할 수 있는 일</h2>
+<p>거래처 코드 수십 개를 받아서 Excel 필터 목록에서 하나씩 체크하던 일을, 목록을 <b>복사 → 열 클릭 → 단축키</b> 세 동작으로 끝냅니다.</p>
+<table>
+  <tr><th style="width:38%">하고 싶은 일</th><th>방법</th></tr>
+  <tr><td>복사한 코드 목록과 같은 행만 보기</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> 퀵 필터 (<a href="#quick">5장</a>)</td></tr>
+  <tr><td>목록에 있는 행만 숨기기, 단어가 들어간 행 찾기, 거른 결과 안에서 한 번 더 거르기</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> 필터 설정 창 (<a href="#form">6장</a>)</td></tr>
+  <tr><td><code>1200000</code>으로 검색해서 <code>1,200,000</code>으로 보이는 칸 찾기</td><td>옵션 → 숫자·날짜 자동보정 (<a href="#options">7장</a>)</td></tr>
+  <tr><td>띄엄띄엄 고른 칸만 글자로 복사해서 메신저·메일에 붙이기</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> (<a href="#copy">8장</a>)</td></tr>
+  <tr><td>필터로 거른 상태에서 보이는 행에만 붙여넣기 (숨은 행은 그대로)</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> (<a href="#paste">9장</a>)</td></tr>
+</table>
+<div class="note"><b>참고</b> UnivFilter는 Excel에 원래 있는 “필터” 기능을 대신 눌러 주는 도구입니다. 결과도 Excel 필터이므로, 평소처럼 머리글의 ▼ 단추나 <span class="btn">데이터 → 지우기</span>로 확인하고 풀 수 있습니다.</div>
+
+<!-- ============================================================ -->
+<h2 id="install">3. 설치하기</h2>
+<p>설치는 <b>파일 하나를 정해진 폴더에 복사</b>하고, <b>Excel에서 체크 한 번</b>을 하면 끝납니다. 처음 한 번만 하면 Excel을 켤 때마다 자동으로 켜집니다.</p>
+
+<h3>3-1. 파일 내려받기</h3>
+<ol class="steps">
+  <li>인터넷 브라우저(Edge, Chrome 등)에서 아래 주소로 들어갑니다.<br><span class="path">github.com/rfastball/UnivFilter/releases</span></li>
+  <li><b>v1.1.0-rc.1</b> 항목에서 아래쪽 <b>Assets</b>를 찾아 <b>UnivFilter_v1.1.0-rc.1.zip</b>을 클릭합니다. 파일은 보통 <b>다운로드</b> 폴더에 저장됩니다.
+    <figure class="w-wide"><img src="images/00_release_assets.png" alt="릴리스 페이지 Assets 목록에서 UnivFilter_v1.1.0-rc.1.zip 행에 빨간 상자"><figcaption>Assets 목록에서 .zip 파일을 받습니다. (회사에서 파일을 메신저나 메일로 받았다면 이 단계는 건너뜁니다.)</figcaption></figure>
+  </li>
+</ol>
+
+<h3>3-2. 압축 풀기</h3>
+<ol class="steps">
+  <li>키보드에서 <kbd>Windows 로고 키</kbd>+<kbd>E</kbd>를 눌러 <b>파일 탐색기</b>를 열고, 왼쪽에서 <b>다운로드</b>를 클릭합니다.</li>
+  <li>받은 <b>UnivFilter_v1.1.0-rc.1.zip</b>을 <b>한 번</b> 클릭해 선택한 뒤, 위쪽 도구 모음의 <span class="btn">압축 풀기</span>를 누릅니다.
+    <figure class="w-win"><img src="images/01_zip_select.png" alt="파일 탐색기에서 zip 파일을 선택하고 위쪽 압축 풀기 단추에 빨간 상자"><figcaption>압축 파일을 선택하면 위쪽에 <b>압축 풀기</b> 단추가 나타납니다.</figcaption></figure>
+  </li>
+  <li>창이 뜨면 경로는 그대로 두고 오른쪽 아래 <span class="btn">압축 풀기(E)</span>를 누릅니다. “완료되면 압축을 푼 파일 표시”가 체크되어 있으면 풀린 폴더가 바로 열립니다.
+    <figure class="w-dlg"><img src="images/02_extract_dialog.png" alt="압축 폴더 풀기 창에서 압축 풀기 단추에 빨간 상자"><figcaption>경로 안의 사용자 이름은 PC마다 다릅니다.</figcaption></figure>
+  </li>
+</ol>
+
+<h3>3-3. 추가 기능 폴더에 복사하기</h3>
+<ol class="steps">
+  <li>풀린 폴더에서 <b>UnivFilter.xlam</b>을 <b>오른쪽 클릭</b>하고, 메뉴 맨 위 아이콘 줄에서 <span class="btn">복사</span>를 누릅니다.
+    <figure class="w-win"><img src="images/03_xlam_copy.png" alt="UnivFilter.xlam 오른쪽 클릭 메뉴의 복사 아이콘에 빨간 상자"><figcaption>파일 종류가 “Microsoft Excel 추가 기능”인 파일이 UnivFilter.xlam입니다.</figcaption></figure>
+  </li>
+  <li>파일 탐색기 위쪽 <b>주소 표시줄</b>(폴더 경로가 적힌 긴 칸)의 빈 곳을 클릭하면 글자를 입력할 수 있게 바뀝니다. 아래 글자를 그대로 입력하고 <kbd>Enter</kbd>를 누릅니다.<br>
+    <span class="path">%APPDATA%\Microsoft\AddIns</span>
+    <figure class="w-win"><img src="images/04_address_typed.png" alt="주소 표시줄에 %APPDATA%\Microsoft\AddIns 를 입력한 모습"><figcaption>한글 자판의 <kbd>₩</kbd> 키가 역슬래시(\)입니다. 화면에는 ₩로 보여도 괜찮습니다.</figcaption></figure>
+  </li>
+  <li><b>AddIns</b> 폴더가 열립니다. 파일 목록의 <b>빈 곳</b>을 오른쪽 클릭하고, 메뉴 맨 위의 <span class="btn">붙여넣기</span> 아이콘을 누릅니다.
+    <figure class="w-win"><img src="images/05_paste_menu.png" alt="AddIns 폴더 빈 곳 오른쪽 클릭 메뉴의 붙여넣기 아이콘에 빨간 상자"><figcaption>이미 다른 추가 기능 파일이 있을 수 있습니다(그림에서는 흐리게 가림). 건드리지 않아도 됩니다.</figcaption></figure>
+  </li>
+  <li>목록에 <b>UnivFilter.xlam</b>이 보이면 복사가 끝난 것입니다. 파일 탐색기는 닫아도 됩니다.
+    <figure class="w-win"><img src="images/06_pasted.png" alt="AddIns 폴더에 UnivFilter.xlam이 추가된 모습"><figcaption>예전 버전(UnivFilter_v1.0.0.xlam 등)이 있으면 파일은 그대로 두고, 다음 단계에서 체크만 해제합니다.</figcaption></figure>
+  </li>
+</ol>
+
+<h3>3-4. Excel에서 켜기</h3>
+<ol class="steps">
+  <li>Excel을 열고(빈 통합 문서도 괜찮습니다) 왼쪽 위 <span class="btn">파일</span> 탭을 누릅니다. 초록색 화면의 <b>왼쪽 맨 아래</b>에 있는 <span class="btn">옵션</span>을 누릅니다.
+    <figure class="w-strip"><img src="images/07_file_backstage.png" alt="Excel 파일 화면 왼쪽 메뉴 맨 아래 옵션에 빨간 상자"><figcaption>옵션이 안 보이면 <b>기타…</b>를 누른 뒤 옵션을 고릅니다.</figcaption></figure>
+  </li>
+  <li><b>Excel 옵션</b> 창의 왼쪽 목록에서 <b>추가 기능</b>을 누릅니다. 창 아래쪽 <b>관리(A)</b> 칸이 <b>Excel 추가 기능</b>인지 확인하고 옆의 <span class="btn">이동(G)…</span>을 누릅니다.
+    <figure class="w-win"><img src="images/08_options_addins.png" alt="Excel 옵션 추가 기능 화면 아래쪽 관리 칸과 이동 단추에 빨간 상자"><figcaption>가운데 목록은 PC마다 다릅니다(그림에서는 흐리게 가림).</figcaption></figure>
+  </li>
+  <li><b>추가 기능</b> 창이 뜹니다. 목록에서 <b>Univfilter</b> 앞의 네모를 클릭해 체크합니다. 예전 버전(<b>Univfilter_V1.0.0</b> 등)이 체크되어 있다면 <b>체크를 해제</b>합니다. 둘을 함께 켜면 단축키가 서로 겹칩니다. 마지막으로 <span class="btn">확인</span>을 누릅니다.
+    <div class="pair">
+      <figure class="w-small"><img src="images/09_addins_before.png" alt="체크 전: 예전 버전 Univfilter_V1.0.0이 체크된 추가 기능 창"><figcaption>바꾸기 전: 예전 버전이 켜져 있음</figcaption></figure>
+      <figure class="w-small"><img src="images/10_addins_checked.png" alt="체크 후: Univfilter 체크, Univfilter_V1.0.0 체크 해제"><figcaption>바꾼 뒤: <b>Univfilter</b>만 체크</figcaption></figure>
+    </div>
+  </li>
+</ol>
+<div class="tip"><b>목록에 Univfilter가 없나요?</b> 오른쪽 <span class="btn">찾아보기(B)…</span>를 누르고, 주소 칸에 <code>%APPDATA%\Microsoft\AddIns</code>를 입력해 <kbd>Enter</kbd> → <b>UnivFilter.xlam</b>을 골라 <span class="btn">확인</span>을 누르면 목록에 추가되고 체크됩니다.</div>
+
+<h3>3-5. 설치 확인</h3>
+<p>다음 장에서 연습 파일을 열고, 표 안의 셀 하나를 클릭한 뒤 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>를 눌러 보세요. 아래처럼 <b>필터설정</b> 창이 셀 옆에 뜨면 설치가 끝난 것입니다. (창은 <span class="btn">취소</span>나 <kbd>Esc</kbd>로 닫습니다.)</p>
+<figure class="w-win"><img src="images/16b_form_over_sheet.png" alt="표의 A2 셀 옆에 필터설정 창이 뜬 모습"><figcaption>필터설정 창은 클릭한 셀 근처에 나타납니다.</figcaption></figure>
+
+<div class="warn"><b>아무 반응이 없다면</b>
+<ol style="margin:4px 0 0">
+  <li><b>셀 편집 중</b>(셀 안에서 커서가 깜빡임)이면 단축키가 듣지 않습니다. <kbd>Esc</kbd>를 누르고 다시 해 보세요.</li>
+  <li>파일 위쪽에 노란 줄로 <b>제한된 보기</b>가 보이면 <span class="btn">편집 사용</span>을 누릅니다.</li>
+  <li>3-4의 추가 기능 창을 다시 열어 <b>Univfilter</b>가 체크되어 있는지 확인합니다.</li>
+  <li>그래도 안 되면 Excel을 모두 닫고, AddIns 폴더의 <b>UnivFilter.xlam</b>을 오른쪽 클릭 → <b>속성</b> → 아래쪽 <b>보안: 차단 해제</b>에 체크(항목이 있을 때만) → <span class="btn">확인</span> 후 Excel을 다시 엽니다. 인터넷에서 받은 파일은 Windows가 매크로를 막아 둘 수 있기 때문입니다. 회사 PC라면 전산 담당자에게 문의하세요.</li>
+</ol></div>
+
+<!-- ============================================================ -->
+<h2 id="practice">4. 연습 파일 열기와 필터 기초</h2>
+<ol class="steps">
+  <li>함께 받은 <b>UnivFilter_연습파일.xlsx</b>를 더블클릭해 엽니다. 위쪽에 <b>제한된 보기</b> 노란 줄이 보이면 <span class="btn">편집 사용</span>을 누릅니다.</li>
+  <li>아래쪽 시트 탭이 두 개 있습니다.
+    <table>
+      <tr><th style="width:30%">시트</th><th>들어 있는 것</th><th style="width:22%">쓰는 곳</th></tr>
+      <tr><td><b>연습1_고객</b></td><td>고객 12곳의 표(고객 코드·고객명·지역·주문금액·주문일). 표 아래에 <b>찾을 코드</b>(A17:A20)와 <b>찾을 금액</b>(D17:D18) 목록</td><td>5~7장</td></tr>
+      <tr><td><b>연습2_복사붙여넣기</b></td><td>담당자 칸이 빈 표, 표 아래에 <b>서울 담당자</b> 이름(A17:A20)</td><td>8~9장</td></tr>
+    </table>
+  </li>
+</ol>
+<h3>알아 두면 좋은 필터 기초</h3>
+<ul>
+  <li>표 첫 줄(머리글)의 작은 <b>▼ 단추</b>가 Excel 필터입니다. 필터가 걸린 열은 ▼ 대신 깔때기 모양으로 바뀝니다.</li>
+  <li>필터로 행이 숨으면 왼쪽 <b>행 번호가 파란색</b>으로 바뀌고 번호가 건너뜁니다(예: 1, 4, 8, 12).</li>
+  <li><b>필터를 모두 풀려면</b>: 표 안의 셀(머리글도 됨)을 클릭 → 위쪽 <span class="btn">데이터</span> 탭 → <span class="btn">지우기</span>. 표 밖을 클릭한 상태에서는 지우기가 흐리게 나와 눌리지 않습니다.
+    <figure class="w-win"><img src="images/15_data_tab.png" alt="데이터 탭의 정렬 및 필터 그룹에서 지우기 단추에 빨간 상자"><figcaption>데이터 탭 → 정렬 및 필터 → <b>지우기</b></figcaption></figure>
+  </li>
+  <li>Excel 창 맨 아래 왼쪽 줄을 <b>상태 표시줄</b>이라고 합니다. UnivFilter는 실행 결과를 여기에 한 줄로 알려 줍니다.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="quick">5. 퀵 필터 (Ctrl + Shift + Q)</h2>
+<p>가장 많이 쓰는 기능입니다. <b>목록 복사 → 찾을 열의 셀 클릭 → <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></b>. 연습1_고객 시트에서 고객 코드 C003, C007, C011, C099인 행을 찾아 보겠습니다.</p>
+<ol class="steps">
+  <li><b>찾을 값 복사</b>: A17 셀(C003)을 클릭한 채 A20(C099)까지 끌어서 네 칸을 선택하고 <kbd>Ctrl</kbd>+<kbd>C</kbd>를 누릅니다. 선택한 칸 둘레에 점선이 움직이면 복사된 것입니다.
+    <figure class="w-win"><img src="images/11_copy_codes.png" alt="A17:A20 네 칸을 복사해 점선 테두리가 생긴 모습"><figcaption>목록은 다른 시트, 다른 파일, 메모장, 메일에서 복사해도 됩니다. 한 줄에 값 하나씩이면 됩니다.</figcaption></figure>
+  </li>
+  <li><b>찾을 열 클릭</b>: 표의 <b>고객 코드</b> 열에서 아무 셀이나 하나 클릭합니다. 여기서는 A2입니다.
+    <figure class="w-win"><img src="images/12_click_a2.png" alt="고객 코드 열의 A2 셀을 클릭한 모습"><figcaption>어느 열을 거를지는 <b>클릭한 셀의 열</b>로 정해집니다.</figcaption></figure>
+  </li>
+  <li><b>실행</b>: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>를 누릅니다. 바로 필터가 걸리고, 목록 중 표에 없는 값이 있으면 알림 창이 잠깐 뜹니다.
+    <figure class="w-wide"><img src="images/13_quick_popup.png" alt="필터가 걸리고 오른쪽에 다음 1건은 목록에 없습니다 C099 알림 창이 뜬 모습"><figcaption>“다음 1건은 목록에 없습니다: C099”. 이 창은 <b>2초 뒤 저절로 닫힙니다</b>. 바로 닫으려면 <span class="btn">확인</span>을 누릅니다.</figcaption></figure>
+  </li>
+  <li><b>결과 확인</b>: C003·C007·C011이 있는 행(4, 8, 12행)만 남습니다. 상태 표시줄에는 <b>UnivFilter: 매칭 3건, 누락 1건</b>이 나옵니다.
+    <figure class="w-win"><img src="images/14_quick_result.png" alt="4, 8, 12행만 남고 상태 표시줄에 매칭 3건, 누락 1건"><figcaption>행 번호가 파란색으로 건너뛰면 필터가 걸린 상태입니다.</figcaption></figure>
+  </li>
+</ol>
+<div class="tip"><b>누락된 값은 클립보드에</b> 목록에 없던 값(C099)은 자동으로 복사되어 있습니다. 메모장이나 빈 셀에 <kbd>Ctrl</kbd>+<kbd>V</kbd>로 붙여넣으면 무엇이 빠졌는지 바로 정리할 수 있습니다.</div>
+<h3>퀵 필터의 규칙</h3>
+<ul>
+  <li>퀵 필터는 항상 <b>포함 · 칸 전체 일치 · 새검색</b>으로 동작합니다. 즉, 표에 걸려 있던 다른 필터를 모두 풀고 새로 찾습니다. 다른 조건이 필요하면 6장의 필터 설정 창을 씁니다.</li>
+  <li>복사한 값이 표에 <b>하나도 없으면</b> 아무것도 바꾸지 않고 알림만 띄웁니다. 기존 필터와 클립보드도 그대로입니다.</li>
+  <li>7장의 옵션(자동보정, 순서 정렬)을 켜 두면 퀵 필터에도 똑같이 적용됩니다.</li>
+  <li>여러 값은 줄바꿈이나 탭으로 나뉩니다. <code>1,000</code>처럼 쉼표가 든 값은 하나로 읽습니다.</li>
+</ul>
+<h3>표 밖에서 누르면</h3>
+<p>표나 필터 범위 밖의 빈 셀에서 단축키를 누르면 아래 알림이 뜹니다. <span class="btn">확인</span>을 누르고 표 안의 셀을 클릭한 뒤 다시 누르세요.</p>
+<figure class="w-wide"><img src="images/28_outside_popup.png" alt="H10 빈 셀에서 실행해 UnivFilter 알림: 표(Table) 또는 자동 필터 범위 내에서 실행해 주세요"><figcaption>“표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.”</figcaption></figure>
+<div class="note"><b>Excel 표가 아닌 일반 목록이라면</b> 머리글 줄을 포함해 목록을 선택하고 <span class="btn">데이터 → 필터</span>를 먼저 눌러 ▼ 단추를 만들어 두면 똑같이 쓸 수 있습니다.</div>
+
+<!-- ============================================================ -->
+<h2 id="form">6. 필터 설정 창 (Ctrl + Shift + U)</h2>
+<p>“목록에 있는 행을 <b>숨기기</b>”, “단어가 <b>들어간</b> 행 찾기”, “이미 거른 결과 <b>안에서</b> 한 번 더 거르기”처럼 조건을 바꾸고 싶을 때 씁니다.</p>
+<h3>창 여는 법</h3>
+<ul>
+  <li>거를 열의 셀을 클릭하고 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>를 누릅니다.</li>
+  <li>또는 그 셀을 오른쪽 클릭해 <b>UnivFilter 실행</b>을 고릅니다. (v1.1.0-rc.1에서는 열린 통합 문서를 모두 닫았다가 다시 열면 이 메뉴가 안 보일 수 있습니다. 그때는 단축키를 쓰세요.)</li>
+</ul>
+<h3>모든 단추 설명</h3>
+<figure class="w-form"><img src="images/17b_form_callouts.png" alt="필터설정 창의 각 단추에 1부터 10까지 번호를 붙인 그림"><figcaption>옵션을 펼친 모습</figcaption></figure>
+<table>
+  <tr><th style="width:46px">번호</th><th>이름 (키)</th><th>하는 일</th></tr>
+  <tr><td><span class="num">1</span></td><td>[열 이름]</td><td>지금 거를 열. 다른 열을 거르려면 창을 닫고 그 열의 셀을 클릭한 뒤 다시 엽니다.</td></tr>
+  <tr><td><span class="num">2</span></td><td><b>포함</b> (F1) / <b>제외</b> (F2)</td><td>포함: 목록에 있는 값의 행만 <b>보이기</b>. 제외: 목록에 있는 값의 행을 <b>숨기기</b>. 고른 쪽이 진한 색(포함 초록, 제외 빨강)이 됩니다.</td></tr>
+  <tr><td><span class="num">3</span></td><td><b>텍스트 포함 검색</b> (Tab)</td><td>체크하면 칸 안에 그 글자가 <b>들어 있기만</b> 해도 찾습니다(예: “상사”). 끄면 칸 내용 <b>전체가 똑같아야</b> 찾습니다.</td></tr>
+  <tr><td><span class="num">4</span></td><td><b>새검색</b> (F3) / <b>결과내</b> (F4)</td><td>새검색: 걸려 있던 필터를 모두 풀고 새로 찾기. 결과내: 다른 열의 필터는 그대로 두고 이 열 조건을 <b>더하기</b>.</td></tr>
+  <tr><td><span class="num">5</span></td><td>입력 칸</td><td>찾을 값을 한 줄에 하나씩 넣습니다. 복사한 목록은 <kbd>Ctrl</kbd>+<kbd>V</kbd>로 붙여넣습니다.</td></tr>
+  <tr><td><span class="num">6</span></td><td><b>옵션 ▾ / ▴</b></td><td>누를 때마다 아래 두 옵션을 펼치거나 접습니다. 접혀 있어도 켜진 옵션이 있으면 “옵션 ▾ (보정 켜짐)”처럼 알려 줍니다.</td></tr>
+  <tr><td><span class="num">7</span></td><td>숫자·날짜 자동보정</td><td><code>1200000</code>으로 <code>1,200,000</code>을 찾는 식으로, 화면 표시 형식에 맞춰 한 번 더 비교합니다. <a href="#options">7장</a></td></tr>
+  <tr><td><span class="num">8</span></td><td>붙여넣은 순서로 정렬</td><td>남은 행을 붙여넣은 목록 순서대로 다시 늘어놓습니다. <a href="#options">7장</a></td></tr>
+  <tr><td><span class="num">9</span></td><td><b>취소</b> (Esc)</td><td>아무것도 바꾸지 않고 창을 닫습니다.</td></tr>
+  <tr><td><span class="num">10</span></td><td><b>확인</b> (F5)</td><td>실행합니다. 실행되면 창이 닫히고 결과가 상태 표시줄에 나옵니다.</td></tr>
+</table>
+
+<h3>창을 다시 열 때 기억되는 것</h3>
+<table>
+  <tr><th>설정</th><th>다음에 창을 열면</th></tr>
+  <tr><td>포함 / 제외, 새검색 / 결과내</td><td><b>마지막에 고른 대로</b> 열립니다. 제외나 결과내를 쓴 뒤에는 다음 검색 전에 확인하세요.</td></tr>
+  <tr><td>텍스트 포함 검색</td><td>항상 <b>꺼진 상태</b>로 열립니다.</td></tr>
+  <tr><td>옵션 7·8</td><td>Excel을 끌 때까지 기억되고, 퀵 필터에도 함께 쓰입니다. Excel을 다시 켜면 꺼집니다.</td></tr>
+</table>
+
+<h3>6-1. 제외: 목록에 있는 행 숨기기</h3>
+<ol class="steps">
+  <li>찾을 코드 A17:A20을 다시 복사하고(<kbd>Ctrl</kbd>+<kbd>C</kbd>), 고객 코드 열의 셀(A2)을 클릭한 뒤 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>를 누릅니다.</li>
+  <li>입력 칸을 클릭하고 <kbd>Ctrl</kbd>+<kbd>V</kbd>로 붙여넣습니다. <span class="btn">제외</span>를 누르면 빨간색으로 바뀝니다. <span class="btn">확인</span>을 누릅니다.
+    <figure class="w-form"><img src="images/18_form_exclude.png" alt="입력 칸에 C003 C007 C011 C099가 들어가고 제외가 빨간색으로 선택된 창"></figure>
+  </li>
+  <li>C003·C007·C011 행이 숨고 9개 행이 남습니다. 상태 표시줄: <b>매칭 3건 제외, 누락 1건</b>. 제외에서는 누락 알림 창이 뜨지 않고 상태 표시줄에만 나옵니다.
+    <figure class="w-win"><img src="images/20_exclude_result.png" alt="3개 행이 숨고 9개 행이 남은 표, 상태 표시줄에 매칭 3건 제외, 누락 1건"></figure>
+  </li>
+</ol>
+
+<h3>6-2. 텍스트 포함 검색: 단어가 들어간 행 찾기</h3>
+<ol class="steps">
+  <li><b>고객명</b> 열의 셀(B2)을 클릭하고 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>를 누릅니다.</li>
+  <li>앞에서 제외를 눌렀다면 <span class="btn">포함</span>(F1)을 다시 누릅니다. <b>텍스트 포함 검색</b>에 체크하고(또는 <kbd>Tab</kbd>), 입력 칸에 <code>상사</code>를 입력한 뒤 <span class="btn">확인</span>을 누릅니다.
+    <figure class="w-form"><img src="images/21_form_partial.png" alt="고객명 열, 포함과 새검색, 텍스트 포함 검색 체크, 입력 칸에 상사"></figure>
+  </li>
+  <li>이름에 “상사”가 들어간 가람상사·라온상사·아라상사·한빛상사 4개 행이 남습니다. <b>새검색</b>이므로 앞의 제외 필터는 저절로 풀렸습니다.
+    <figure class="w-win"><img src="images/22_partial_result.png" alt="상사가 들어간 4개 행만 남은 표"></figure>
+  </li>
+</ol>
+
+<h3>6-3. 결과내: 거른 결과 안에서 한 번 더</h3>
+<p>“상사”가 들어간 고객 중 <b>서울</b>만 보려면, 지금 결과를 둔 채 지역 열에 조건을 더합니다.</p>
+<ol class="steps">
+  <li><b>지역</b> 열의 셀(C2)을 클릭하고 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>를 누릅니다.</li>
+  <li><span class="btn">결과내</span>(F4)를 누르고, 입력 칸에 <code>서울</code>을 입력한 뒤 <span class="btn">확인</span>을 누릅니다.
+    <figure class="w-form"><img src="images/23_form_stack.png" alt="지역 열, 포함과 결과내 선택, 입력 칸에 서울"></figure>
+  </li>
+  <li>가람상사·라온상사 2개 행이 남습니다(“상사” <b>그리고</b> “서울”). 다음 검색에서 처음부터 다시 찾으려면 <span class="btn">새검색</span>(F3)으로 돌려 두세요.
+    <figure class="w-win"><img src="images/24_stack_result.png" alt="C001 가람상사와 C004 라온상사 2개 행만 남은 표"></figure>
+  </li>
+</ol>
+
+<h3>6-4. 키보드만으로 쓰기</h3>
+<table>
+  <tr><th style="width:20%">키</th><th>동작</th><th style="width:20%">키</th><th>동작</th></tr>
+  <tr><td><kbd>F1</kbd></td><td>포함</td><td><kbd>F2</kbd></td><td>제외</td></tr>
+  <tr><td><kbd>F3</kbd></td><td>새검색</td><td><kbd>F4</kbd></td><td>결과내</td></tr>
+  <tr><td><kbd>Tab</kbd></td><td>텍스트 포함 검색 켜기/끄기</td><td><kbd>F5</kbd></td><td>확인(실행)</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>취소(닫기)</td><td>옵션 7·8</td><td>키 없음. 마우스로 클릭</td></tr>
+</table>
+<p>예: 목록을 복사하고 셀을 클릭 → <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> → <kbd>Ctrl</kbd>+<kbd>V</kbd> → <kbd>F2</kbd> → <kbd>F5</kbd> 이면 마우스 없이 “목록에 있는 행 숨기기”가 끝납니다.</p>
+
+<!-- ============================================================ -->
+<h2 id="options">7. 옵션: 자동보정과 순서 정렬</h2>
+<h3>7-1. 숫자·날짜 자동보정</h3>
+<p>받은 목록은 <code>1200000</code>인데 표에는 <code>1,200,000</code>으로 보이는 경우가 많습니다. UnivFilter는 기본적으로 <b>화면에 보이는 그대로</b> 비교하기 때문에 이대로는 찾지 못합니다.</p>
+<ol class="steps">
+  <li><b>보정 없이 해 보기</b>: 연습1_고객의 찾을 금액 D17:D18을 복사하고, 주문금액 열의 셀(D2)에서 필터 설정 창을 엽니다. 앞 장에서 결과내를 골랐다면 <span class="btn">새검색</span>(F3)을 누르고, 입력 칸에 붙여넣은 뒤 <span class="btn">확인</span>을 누릅니다. “다음 2건은 목록에 없습니다”가 뜨고 표의 행이 모두 숨습니다.
+    <div class="pair">
+      <figure class="w-win"><img src="images/25_nocorr_popup.png" alt="보정 없이 실행: 다음 2건은 목록에 없습니다 1200000 2300000 알림"></figure>
+    </div>
+    <figure class="w-win"><img src="images/25b_nocorr_result.png" alt="모든 행이 숨고 머리글만 남은 표에 빨간 상자"><figcaption>머리글만 남았습니다. 놀라지 말고 다음 단계로 넘어가세요.</figcaption></figure>
+  </li>
+  <li><b>필터 풀기</b>: 머리글(A1)을 클릭 → <span class="btn">데이터 → 지우기</span>로 전체 행을 다시 보이게 합니다.</li>
+  <li><b>보정 켜고 다시</b>: D2를 클릭 → <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> → 입력 칸에 붙여넣기 → <span class="btn">옵션 ▾</span>을 눌러 펼치고 <b>숫자·날짜 자동보정</b>에 체크 → <span class="btn">확인</span>.
+    <figure class="w-form"><img src="images/26_form_corr_on.png" alt="옵션을 펼치고 숫자·날짜 자동보정에 체크한 창"></figure>
+  </li>
+  <li>1,200,000과 2,300,000인 3개 행(C001·C003·C012)이 남습니다. 상태 표시줄에 어떤 값을 어떻게 고쳐 찾았는지 나옵니다: <b>보정: 1200000 -&gt; 1,200,000, 2300000 -&gt; 2,300,000</b>.
+    <figure class="w-win"><img src="images/27_corr_result.png" alt="3개 행이 남고 상태 표시줄에 매칭 2건, 자동보정 2건과 보정 내용"></figure>
+  </li>
+</ol>
+<ul>
+  <li>날짜도 같은 방식으로, 입력한 값을 날짜로 읽은 뒤 셀의 날짜 표시 모양에 맞춰 한 번 더 비교합니다.</li>
+  <li>텍스트 포함 검색이 켜져 있으면 이 옵션은 흐리게 바뀌고 쓰이지 않습니다(칸 전체 일치에서만 동작).</li>
+  <li>표시 형식 때문에 반올림해서 같아 보이는 값이 함께 걸릴 수 있으니 결과를 한 번 훑어보세요.</li>
+</ul>
+
+<h3>7-2. 붙여넣은 순서로 정렬</h3>
+<p>목록이 “C011, C003, C007” 순서라면, 남은 행도 그 순서대로 위에서부터 늘어놓습니다. 받은 목록 순서 그대로 다른 문서에 옮겨 적을 때 편합니다.</p>
+<div class="warn"><b>꼭 알아 두세요</b>
+<ul style="margin:4px 0 0">
+  <li>표의 행 순서를 <b>실제로 바꿉니다</b>. <kbd>Ctrl</kbd>+<kbd>Z</kbd>(실행 취소)로 되돌릴 수 없습니다. 원래 순서가 중요하면 미리 “순번” 열을 만들어 두거나, 파일을 저장하기 전에 확인하세요.</li>
+  <li><b>포함</b>이고 <b>텍스트 포함 검색이 꺼져 있을 때</b>만 쓸 수 있습니다(제외나 텍스트 포함 검색을 고르면 흐리게 바뀝니다).</li>
+  <li>Excel 표가 아닌 일반 필터 범위는 바로 오른쪽 열이 비어 있어야 합니다. 비어 있지 않으면 필터만 걸고 정렬은 하지 않았다고 알려 줍니다.</li>
+  <li>켜 두면 Excel을 끌 때까지 퀵 필터에도 적용됩니다.</li>
+</ul></div>
+
+<!-- ============================================================ -->
+<h2 id="copy">8. 띄엄띄엄 고른 칸만 복사 (Ctrl + Shift + C)</h2>
+<p><kbd>Ctrl</kbd>을 누른 채 떨어진 칸을 골라 평소처럼 <kbd>Ctrl</kbd>+<kbd>C</kbd>로 복사하면, 메신저나 메일에 붙일 때 사이에 있던 행까지 딸려 오거나 Excel이 복사를 거부합니다. 이럴 때 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>를 씁니다.</p>
+<ol class="steps">
+  <li>아래쪽 <b>연습2_복사붙여넣기</b> 시트 탭을 클릭합니다.</li>
+  <li>B3(나래유통)을 클릭하고, <kbd>Ctrl</kbd>을 누른 채로 B6(마루물산), B11(차림푸드)을 차례로 클릭합니다. 세 칸이 회색으로 함께 선택됩니다.
+    <figure class="w-win"><img src="images/29_scatter_select.png" alt="B3, B6, B11 세 칸이 떨어져서 선택된 모습"></figure>
+  </li>
+  <li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>를 누릅니다. 상태 표시줄에 <b>압축 복사: 3행 x 1열</b>이 나오면 복사된 것입니다.
+    <figure class="w-win"><img src="images/30_compact_copy.png" alt="상태 표시줄에 압축 복사: 3행 x 1열"></figure>
+  </li>
+  <li>메신저, 메일, 메모장, 웹 입력란에 <kbd>Ctrl</kbd>+<kbd>V</kbd>로 붙여넣으면 세 줄로 붙습니다. 그림처럼 Excel 빈칸(F2)에 붙여도 세 칸이 이어서 들어갑니다.
+    <figure class="w-win"><img src="images/31_compact_paste.png" alt="F2:F4에 나래유통, 마루물산, 차림푸드가 이어서 붙여넣어진 모습"></figure>
+  </li>
+</ol>
+<ul>
+  <li>선택한 칸 중 <b>보이는 칸만</b> 위에서 아래 순서로 복사합니다. 숨긴 행·열과 필터로 숨은 행은 빠집니다.</li>
+  <li>숫자와 날짜는 <b>화면에 보이는 모양 그대로</b>(예: 1,200,000) 복사됩니다.</li>
+  <li><b>글자만</b> 복사합니다. 서식까지 Excel 안에서 옮길 때는 평소처럼 <kbd>Ctrl</kbd>+<kbd>C</kbd>를 쓰세요.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="paste">9. 보이는 행에만 붙여넣기 (Ctrl + Shift + V)</h2>
+<p>필터로 일부 행만 보이는 상태에서 여러 칸을 <kbd>Ctrl</kbd>+<kbd>V</kbd>로 붙여넣으면, Excel은 <b>숨은 행까지 차례로 덮어씁니다</b>. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>는 보이는 행에만 하나씩 넣고 숨은 행은 건드리지 않습니다. 연습2 시트에서 <b>서울 고객에게만 담당자 이름</b>을 넣어 보겠습니다.</p>
+<ol class="steps">
+  <li><b>서울만 거르기</b>: C2 셀(서울)을 클릭하고 <kbd>Ctrl</kbd>+<kbd>C</kbd> → 그대로 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>. 서울인 2·5·10·12행만 남습니다(5장 퀵 필터).</li>
+  <li><b>이름 복사</b>: 표 아래 A17:A20(김하나~최네오)을 선택하고 <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+    <figure class="w-win"><img src="images/32_vp_filtered_copy.png" alt="서울 4개 행만 보이는 표와 복사된 A17:A20 담당자 이름"></figure>
+  </li>
+  <li><b>붙여넣기</b>: 담당자 열의 첫 칸 D2를 클릭하고 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>. 보이는 네 칸에 이름이 하나씩 들어가고, 상태 표시줄에 <b>보이는 행 붙여넣기: 4행 x 1열</b>이 나옵니다.
+    <figure class="w-win"><img src="images/33_vp_pasted.png" alt="D2, D5, D10, D12에 김하나, 이두리, 박세나, 최네오가 들어간 모습"></figure>
+  </li>
+  <li><b>되돌리기(필요할 때)</b>: 붙여넣은 <b>바로 다음</b>에 <kbd>Ctrl</kbd>+<kbd>Z</kbd>를 누르면 원래대로 돌아갑니다. 다시 붙이려면 2단계부터 이름을 <b>다시 복사</b>하세요.
+    <figure class="w-win"><img src="images/34_vp_undo.png" alt="Ctrl+Z로 담당자 칸이 다시 빈 모습"><figcaption>다른 작업을 한 뒤에는 Ctrl+Z로 되돌릴 수 없습니다.</figcaption></figure>
+  </li>
+  <li><b>확인</b>: 표 안을 클릭하고 <span class="btn">데이터 → 지우기</span>로 필터를 풀면, 서울인 행에만 이름이 있고 숨어 있던 부산·대구 등의 행은 비어 있는 그대로입니다.
+    <figure class="w-win"><img src="images/35_vp_unfiltered.png" alt="필터를 풀자 2, 5, 10, 12행에만 담당자가 있고 나머지는 빈 칸"><figcaption>보통 Ctrl+V였다면 D2부터 D5까지 이어서 들어가, 숨어 있던 3·4행(부산·대구)에 이름이 잘못 들어갔을 것입니다.</figcaption></figure>
+  </li>
+</ol>
+<ul>
+  <li><b>값만</b> 붙여넣습니다. 서식과 수식은 옮기지 않습니다.</li>
+  <li>Excel에서 복사한 숫자는 화면 표시가 아니라 실제 값으로 들어갑니다(1.4로 보이는 1.41은 1.41로).</li>
+  <li>붙여넣을 줄 수가 남은 보이는 행보다 많으면 <b>아무것도 붙여넣지 않고</b> 알려 줍니다.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="update">10. 업데이트와 제거</h2>
+<h3>새 버전으로 바꾸기</h3>
+<ol class="steps">
+  <li><b>Excel을 모두 닫습니다.</b> (켜 둔 채로는 파일을 바꿀 수 없습니다.)</li>
+  <li>3-1~3-3처럼 새 파일을 받아 AddIns 폴더에 복사합니다. “같은 이름의 파일이 있습니다”가 뜨면 <span class="btn">대상 폴더의 파일 덮어쓰기</span>를 고릅니다.</li>
+  <li>파일 이름이 달라졌다면(예: 버전 번호가 붙은 파일) 3-4의 추가 기능 창에서 <b>새 것만 체크</b>하고 예전 것은 체크를 해제합니다.</li>
+</ol>
+<h3>더 이상 쓰지 않을 때</h3>
+<ul>
+  <li><b>끄기</b>: 3-4의 추가 기능 창에서 <b>Univfilter</b> 체크를 해제하고 <span class="btn">확인</span>.</li>
+  <li><b>완전히 지우기</b>: 끈 다음 Excel을 닫고, AddIns 폴더(<code>%APPDATA%\Microsoft\AddIns</code>)에서 <b>UnivFilter.xlam</b>을 삭제합니다.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="faq">11. 이럴 땐 이렇게 (알림 메시지 모음)</h2>
+<table>
+  <tr><th style="width:38%">보이는 것</th><th>뜻과 할 일</th></tr>
+  <tr><td>“다음 N건은 목록에 없습니다”</td><td>복사한 목록 중 표에 없는 값입니다. 그 값들은 클립보드에 복사되어 있으니 메모장에 붙여 확인하세요. 창은 2초 뒤 저절로 닫힙니다.</td></tr>
+  <tr><td>“표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.”</td><td>표 밖에서 눌렀습니다. 표 안의 셀을 클릭하고 다시 누르세요. 일반 목록은 먼저 <b>데이터 → 필터</b>를 켭니다.</td></tr>
+  <tr><td>“검색할 내용을 입력해주세요!”</td><td>필터 설정 창의 입력 칸이 비어 있습니다.</td></tr>
+  <tr><td>단축키를 눌러도 아무 일이 없음</td><td>3-5의 “아무 반응이 없다면”을 차례로 확인하세요(셀 편집 중, 제한된 보기, 추가 기능 체크, 차단 해제).</td></tr>
+  <tr><td>표가 텅 비었어요(머리글만 남음)</td><td>찾는 값이 하나도 맞지 않은 경우입니다. <b>데이터 → 지우기</b>로 풀고, 숫자·날짜라면 7장 자동보정을 켜 보세요.</td></tr>
+  <tr><td>예전처럼 다른 열 필터가 풀리지 않아요</td><td>필터 설정 창이 <b>결과내</b>로 기억되어 있습니다. 창을 열어 <b>새검색</b>(F3)을 고르세요.</td></tr>
+  <tr><td>목록에 있는 행이 오히려 사라져요</td><td>필터 설정 창이 <b>제외</b>로 기억되어 있습니다. <b>포함</b>(F1)을 고르세요.</td></tr>
+  <tr><td>오른쪽 클릭 메뉴에 “UnivFilter 실행”이 없어요</td><td>v1.1.0-rc.1에서 열린 통합 문서를 모두 닫았다가 다시 열면 생기는 문제입니다(다음 버전에서 고침). <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>로 같은 창을 열 수 있고, Excel을 껐다 켜도 메뉴가 돌아옵니다.</td></tr>
+  <tr><td>Excel 원래 필터(▼)와 같이 써도 되나요?</td><td>네. UnivFilter가 거는 것도 Excel 필터입니다. ▼ 단추로 다른 열 조건을 더하거나 확인해도 됩니다.</td></tr>
+  <tr><td>아주 긴 값(255자 넘음)이 안 찾아져요</td><td>255자가 넘는 값은 한 번에 두 개까지만 찾을 수 있습니다. 나눠서 찾으세요.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="keys">12. 단축키 한 장 요약</h2>
+<div class="card">
+<h3>표에서</h3>
+<table>
+  <tr><th style="width:34%">키</th><th>하는 일</th></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td><td><b>퀵 필터</b>: 복사한 목록과 같은 값의 행만 보기 (클릭한 셀의 열 기준)</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd></td><td><b>필터 설정 창</b> 열기 (오른쪽 클릭 → UnivFilter 실행과 같음)</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd></td><td>띄엄띄엄 고른 칸 중 보이는 칸만 <b>글자로 복사</b></td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td><b>보이는 행에만 붙여넣기</b> (바로 다음 <kbd>Ctrl</kbd>+<kbd>Z</kbd>로 되돌리기)</td></tr>
+  <tr><td><span class="btn">데이터 → 지우기</span></td><td>필터를 모두 풀기 (표 안을 클릭한 상태에서)</td></tr>
+</table>
+<h3>필터 설정 창에서</h3>
+<table>
+  <tr><td style="width:17%"><kbd>F1</kbd> 포함</td><td style="width:17%"><kbd>F2</kbd> 제외</td><td style="width:17%"><kbd>F3</kbd> 새검색</td><td style="width:17%"><kbd>F4</kbd> 결과내</td><td><kbd>Tab</kbd> 텍스트 포함 검색</td></tr>
+  <tr><td><kbd>F5</kbd> 확인</td><td><kbd>Esc</kbd> 취소</td><td colspan="3">옵션(자동보정, 순서 정렬)은 마우스로 클릭</td></tr>
+</table>
+</div>
+<p style="color:var(--muted);font-size:14px;margin-top:24px">UnivFilter v1.1.0-rc.1 · MIT License · 최신 버전과 소스: github.com/rfastball/UnivFilter</p>
+
+</main>
+</body>
+</html>
