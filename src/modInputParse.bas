@@ -58,6 +58,35 @@ Public Function ClosingCellQuote(ByRef s As String, ByVal first As Long, ByRef s
     Loop
 End Function
 
+' Excel 복사 텍스트를 행 Collection(필드 Collection)으로 나눈다. unquote가 False면 따옴표까지 원문 그대로 둔다.
+' @desc 클립보드 텍스트 받아 행별 필드 Collection 반환, 빈 텍스트 시 빈 Collection 반환
+Public Function SplitGrid(ByVal sRaw As String, ByVal unquote As Boolean) As Collection
+    Dim s As String, separators As String
+    s = Replace(sRaw, vbCrLf, vbLf)
+    separators = Replace(s, vbTab, vbLf) & vbLf
+
+    Dim lines As New Collection, fields As New Collection
+    Dim first As Long, boundary As Long, closing As Long
+    first = 1
+    Do While first <= Len(s)
+        boundary = InStr(first, separators, vbLf)
+        closing = 0
+        If Mid$(s, first, 1) = """" Then closing = ClosingCellQuote(s, first, separators)
+        If closing > 0 Then boundary = closing + 1
+        If closing > 0 And unquote Then
+            fields.Add Replace(Mid$(s, first + 1, closing - first - 1), """""", """")
+        Else
+            fields.Add Mid$(s, first, boundary - first)
+        End If
+        If Mid$(s, boundary, 1) <> vbTab Then
+            lines.Add fields
+            Set fields = New Collection
+        End If
+        first = boundary + 1
+    Loop
+    Set SplitGrid = lines
+End Function
+
 ' @desc 토큰 받아 값 후보 Double 배열 반환, 해석 불가 시 빈 배열 반환
 ' 후보는 최대 5개(직접/통화/%/날짜 x2)라 값당 Dictionary 대신 고정 배열 + 수동 dedup.
 ' CreateObject("Scripting.Dictionary")가 호출마다 late-bind COM 생성(~0.1-0.3ms)이라

@@ -1,0 +1,280 @@
+Attribute VB_Name = "modVisiblePaste"
+' SPDX-License-Identifier: MIT
+' Copyright (c) 2026 JM - see LICENSE
+' @desc 클립보드 값을 보이는 행에만 차례로 붙여넣기 담당
+' @depends modInputParse, ClipboardAPI, modReport, AutoCloseMsgAPI
+Option Explicit
+
+' Excel의 여러 행 붙여넣기는 필터/수동 숨김/표 모두 숨은 행을 덮어쓴다
+' (docs/tasks/2026-12-01_filtered_paste_probe.md). 활성 셀부터 보이는 행/열에만 값을 쓴다.
+' 원본: 같은 Excel의 복사 중이면 Link가 가리키는 원본 셀의 실제 값(Value2), 아니면 클립보드 텍스트.
+' 텍스트는 표시 문자열이라 서식 반올림(1.41 -> 1.4)이 섞이므로 엑셀 원본은 실제 값을 쓴다.
+
+
+' 실행 취소 스냅숏: 대상 셀별 원래 값(수식이면 수식 문자열)과 표시 형식
+Private mHasUndo As Boolean
+Private mUndoSheet As Worksheet
+Private mUndoRows() As Long, mUndoCols() As Long
+Private mUndoVal() As Variant, mUndoIsFormula() As Boolean, mUndoFmt() As Variant
+Private mLastRange As Range
+
+' @desc 클립보드 값을 활성 셀부터 보이는 행에만 붙여넣음
+Public Sub VisiblePaste()
+    If TypeName(Selection) <> "Range" Then
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "셀을 선택한 뒤 실행해 주세요.", 1, "UnivFilter 알림"
+        Exit Sub
+    End If
+    Dim sMsg As String
+    If PasteVisible(ActiveCell, ClipboardAPI.GetClipboardText(), sMsg) Then
+        mLastRange.Select
+        modReport.ShowStatusBar sMsg
+        Application.OnUndo "보이는 행 붙여넣기 취소", "modVisiblePaste.UndoVisiblePaste"
+    Else
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 2, "UnivFilter 알림"
+    End If
+End Sub
+
+' @desc 시작 셀과 클립보드 텍스트 받아 보이는 행에 쓰고 성공 여부 반환, 행 부족 시 False 반환
+Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef sMsg As String) As Boolean
+    Dim lines As Collection, nR As Long, nC As Long, grid As Variant, exact As Boolean
+    Set lines = modInputParse.SplitGrid(sClip, True)
+    If lines.Count = 0 Then sMsg = "클립보드가 비어 있습니다.": Exit Function
+    nR = lines.Count
+    nC = MaxFields(lines)
+    exact = TryExactSource(nR, nC, grid)
+    If Not exact Then grid = TextGrid(lines, nR, nC)
+
+    Dim ws As Worksheet, rowNos() As Long, colNos() As Long
+    Set ws = start.Worksheet
+    If Not VisibleRun(ws, start.Row, nR, RowLimit(start), True, rowNos) Then
+        sMsg = "붙여넣을 " & nR & "행이 남은 보이는 행보다 많아 붙여넣지 않았습니다."
+        Exit Function
+    End If
+    If Not VisibleRun(ws, start.Column, nC, ws.Columns.Count, False, colNos) Then
+        sMsg = "붙여넣을 " & nC & "열이 시트 끝을 넘어 붙여넣지 않았습니다."
+        Exit Function
+    End If
+
+    Dim prevScreen As Boolean
+    prevScreen = Application.ScreenUpdating
+    Application.ScreenUpdating = False
+    SaveUndo ws, rowNos, colNos
+    On Error GoTo Fail
+    WriteBlocks ws, rowNos, colNos, grid, exact
+    Application.CutCopyMode = False
+    Application.ScreenUpdating = prevScreen
+    sMsg = "보이는 행 붙여넣기: " & nR & "행 x " & nC & "열"
+    PasteVisible = True
+    Exit Function
+Fail:
+    sMsg = "붙여넣기에 실패해 원래 값으로 되돌렸습니다: " & Err.Description
+    On Error Resume Next
+    RestoreUndo
+    mHasUndo = False
+    Application.ScreenUpdating = prevScreen
+End Function
+
+' @desc 마지막 보이는 행 붙여넣기의 대상 셀 값과 표시 형식을 되돌림
+Public Sub UndoVisiblePaste()
+    If Not mHasUndo Then Exit Sub
+    RestoreUndo
+    mHasUndo = False
+    modReport.ShowStatusBar "보이는 행 붙여넣기를 취소했습니다."
+End Sub
+
+Private Function MaxFields(ByVal lines As Collection) As Long
+    Dim f As Collection
+    For Each f In lines
+        If f.Count > MaxFields Then MaxFields = f.Count
+    Next f
+End Function
+
+Private Function TextGrid(ByVal lines As Collection, ByVal nR As Long, ByVal nC As Long) As Variant
+    Dim g() As Variant, i As Long, j As Long
+    ReDim g(1 To nR, 1 To nC)
+    For i = 1 To nR
+        For j = 1 To lines(i).Count
+            g(i, j) = lines(i)(j)
+        Next j
+    Next i
+    TextGrid = g
+End Function
+
+' 같은 Excel의 복사 중이고 원본의 보이는 행/열 수가 텍스트와 같을 때만 원본 실제 값을 쓴다
+Private Function TryExactSource(ByVal nR As Long, ByVal nC As Long, ByRef grid As Variant) As Boolean
+    If Application.CutCopyMode = 0 Then Exit Function
+    Dim src As Range
+    Set src = LinkSource()
+    If src Is Nothing Then Exit Function
+
+    Dim rIdx() As Long, cIdx() As Long
+    If VisibleIndexes(src, True, rIdx) <> nR Then Exit Function
+    If VisibleIndexes(src, False, cIdx) <> nC Then Exit Function
+
+    Dim v As Variant, g() As Variant, i As Long, j As Long
+    v = src.Value2
+    ReDim g(1 To nR, 1 To nC)
+    If IsArray(v) Then
+        For i = 1 To nR
+            For j = 1 To nC
+                g(i, j) = v(rIdx(i), cIdx(j))
+            Next j
+        Next i
+    Else
+        g(1, 1) = v
+    End If
+    grid = g
+    TryExactSource = True
+End Function
+
+' 범위 안 보이는 행(또는 열)의 상대 인덱스를 채우고 개수를 돌려준다
+Private Function VisibleIndexes(ByVal rng As Range, ByVal isRow As Boolean, ByRef idx() As Long) As Long
+    Dim n As Long, i As Long, isHidden As Boolean, total As Long
+    If isRow Then total = rng.Rows.Count Else total = rng.Columns.Count
+    ReDim idx(1 To total)
+    For i = 1 To total
+        If isRow Then isHidden = rng.Rows(i).EntireRow.Hidden Else isHidden = rng.Columns(i).EntireColumn.Hidden
+        If Not isHidden Then n = n + 1: idx(n) = i
+    Next i
+    VisibleIndexes = n
+End Function
+
+' 클립보드 Link 형식("Excel\0경로\[통합문서]시트\0R1C1참조\0\0")이 가리키는 원본 범위, 못 찾으면 Nothing
+Private Function LinkSource() As Range
+    Dim raw As String, parts() As String, topic As String, lb As Long, rb As Long
+    raw = ClipboardAPI.GetClipboardLink()
+    If Len(raw) = 0 Then Exit Function
+    parts = Split(raw, vbNullChar)
+    If UBound(parts) < 2 Then Exit Function
+    topic = parts(1)
+    lb = InStrRev(topic, "[")
+    rb = InStrRev(topic, "]")
+    If lb = 0 Or rb < lb Then Exit Function
+    On Error Resume Next
+    Set LinkSource = Workbooks(Mid$(topic, lb + 1, rb - lb - 1)).Worksheets(Mid$(topic, rb + 1)) _
+        .Range(Application.ConvertFormula(parts(2), xlR1C1, xlA1))
+    On Error GoTo 0
+End Function
+
+' 표 안이면 표 본문 끝, 자동 필터 범위 안이면 그 끝, 아니면 시트 끝이 마지막 행
+Private Function RowLimit(ByVal start As Range) As Long
+    Dim ws As Worksheet, lo As ListObject, area As Range
+    Set ws = start.Worksheet
+    RowLimit = ws.Rows.Count
+    On Error Resume Next
+    Set lo = start.ListObject
+    On Error GoTo 0
+    If Not lo Is Nothing Then
+        If lo.DataBodyRange Is Nothing Then Set area = lo.Range Else Set area = lo.DataBodyRange
+    ElseIf ws.AutoFilterMode Then
+        If Not Application.Intersect(start, ws.AutoFilter.Range) Is Nothing Then Set area = ws.AutoFilter.Range
+    End If
+    If Not area Is Nothing Then RowLimit = area.Row + area.Rows.Count - 1
+End Function
+
+' first부터 limit까지 보이는 행(또는 열) need개를 모은다. 모자라면 False
+Private Function VisibleRun(ByVal ws As Worksheet, ByVal first As Long, ByVal need As Long, ByVal limit As Long, _
+                            ByVal isRow As Boolean, ByRef nos() As Long) As Boolean
+    Dim i As Long, n As Long, isHidden As Boolean
+    ReDim nos(1 To need)
+    i = first
+    Do While n < need
+        If i > limit Then Exit Function
+        If isRow Then isHidden = ws.Rows(i).Hidden Else isHidden = ws.Columns(i).Hidden
+        If Not isHidden Then n = n + 1: nos(n) = i
+        i = i + 1
+    Loop
+    VisibleRun = True
+End Function
+
+' 연속 번호 묶음마다 Array(시작 인덱스, 길이)
+Private Function Runs(ByRef nos() As Long) As Collection
+    Dim c As New Collection, i As Long, s As Long
+    s = 1
+    For i = 2 To UBound(nos) + 1
+        If i > UBound(nos) Then
+            c.Add Array(s, i - s)
+        ElseIf nos(i) <> nos(i - 1) + 1 Then
+            c.Add Array(s, i - s)
+            s = i
+        End If
+    Next i
+    Set Runs = c
+End Function
+
+' 보이는 행 묶음 x 보이는 열 묶음 블록마다 배열을 한 번에 쓴다
+Private Sub WriteBlocks(ByVal ws As Worksheet, ByRef rowNos() As Long, ByRef colNos() As Long, ByVal grid As Variant, _
+                        ByVal guardText As Boolean)
+    Dim rr As Variant, cr As Variant, blk() As Variant, i As Long, j As Long, target As Range
+    Set mLastRange = Nothing
+    For Each rr In Runs(rowNos)
+        For Each cr In Runs(colNos)
+            ReDim blk(1 To rr(1), 1 To cr(1))
+            For i = 1 To rr(1)
+                For j = 1 To cr(1)
+                    blk(i, j) = grid(rr(0) + i - 1, cr(0) + j - 1)
+                Next j
+            Next i
+            Set target = ws.Cells(rowNos(rr(0)), colNos(cr(0))).Resize(rr(1), cr(1))
+            WriteValues target, blk, guardText
+            If mLastRange Is Nothing Then Set mLastRange = target Else Set mLastRange = Union(mLastRange, target)
+        Next cr
+    Next rr
+End Sub
+
+' 값을 쓰고, guardText면 Excel이 숫자/날짜/수식으로 바꿔 버린 문자열만 ' 접두로 다시 써서 텍스트로 지킨다
+Private Sub WriteValues(ByVal target As Range, ByRef blk() As Variant, ByVal guardText As Boolean)
+    Dim back As Variant, i As Long, j As Long, got As Variant
+    target.Value2 = blk
+    If Not guardText Then Exit Sub
+    back = target.Value2
+    For i = 1 To UBound(blk, 1)
+        For j = 1 To UBound(blk, 2)
+            If VarType(blk(i, j)) = vbString Then
+                If Len(blk(i, j)) > 0 Then
+                    If IsArray(back) Then got = back(i, j) Else got = back
+                    If VarType(got) <> vbString Then
+                        target.Cells(i, j).Value2 = "'" & blk(i, j)
+                    ElseIf got <> blk(i, j) Then
+                        target.Cells(i, j).Value2 = "'" & blk(i, j)
+                    End If
+                End If
+            End If
+        Next j
+    Next i
+End Sub
+
+Private Sub SaveUndo(ByVal ws As Worksheet, ByRef rowNos() As Long, ByRef colNos() As Long)
+    Dim i As Long, j As Long, cell As Range
+    Set mUndoSheet = ws
+    mUndoRows = rowNos
+    mUndoCols = colNos
+    ReDim mUndoVal(1 To UBound(rowNos), 1 To UBound(colNos))
+    ReDim mUndoIsFormula(1 To UBound(rowNos), 1 To UBound(colNos))
+    ReDim mUndoFmt(1 To UBound(rowNos), 1 To UBound(colNos))
+    For i = 1 To UBound(rowNos)
+        For j = 1 To UBound(colNos)
+            Set cell = ws.Cells(rowNos(i), colNos(j))
+            mUndoIsFormula(i, j) = cell.HasFormula
+            If mUndoIsFormula(i, j) Then mUndoVal(i, j) = cell.Formula Else mUndoVal(i, j) = cell.Value2
+            mUndoFmt(i, j) = cell.NumberFormat
+        Next j
+    Next i
+    mHasUndo = True
+End Sub
+
+Private Sub RestoreUndo()
+    Dim i As Long, j As Long, cell As Range, one(1 To 1, 1 To 1) As Variant
+    For i = 1 To UBound(mUndoRows)
+        For j = 1 To UBound(mUndoCols)
+            Set cell = mUndoSheet.Cells(mUndoRows(i), mUndoCols(j))
+            cell.NumberFormat = mUndoFmt(i, j)
+            If mUndoIsFormula(i, j) Then
+                cell.Formula = mUndoVal(i, j)
+            Else
+                one(1, 1) = mUndoVal(i, j)
+                WriteValues cell, one, True
+            End If
+        Next j
+    Next i
+End Sub

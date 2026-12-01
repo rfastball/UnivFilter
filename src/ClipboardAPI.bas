@@ -1,7 +1,7 @@
 Attribute VB_Name = "ClipboardAPI"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc Win32 클립보드 텍스트 읽기/쓰기 담당
+' @desc Win32 클립보드 텍스트/Link 읽기와 텍스트 쓰기 담당
 Option Explicit
 
 ' ========================================================================================
@@ -19,12 +19,15 @@ Private Declare PtrSafe Function CloseClipboard Lib "user32" () As Long
 Private Declare PtrSafe Function EmptyClipboard Lib "user32" () As Long
 Private Declare PtrSafe Function GetClipboardData Lib "user32" (ByVal wFormat As Long) As LongPtr
 Private Declare PtrSafe Function SetClipboardData Lib "user32" (ByVal wFormat As Long, ByVal hMem As LongPtr) As LongPtr
+Private Declare PtrSafe Function RegisterClipboardFormatW Lib "user32" (ByVal lpName As LongPtr) As Long
 
 ' 1.2 메모리 관리 함수 (클립보드 데이터는 전역 메모리를 사용해야 함)
 Private Declare PtrSafe Function GlobalLock Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 Private Declare PtrSafe Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As Long
 Private Declare PtrSafe Function GlobalAlloc Lib "kernel32" (ByVal wFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
 Private Declare PtrSafe Function GlobalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare PtrSafe Function GlobalSize Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare PtrSafe Sub RtlMoveMemory Lib "kernel32" (ByVal dst As LongPtr, ByVal src As LongPtr, ByVal n As LongPtr)
 
 ' 1.3 문자열 처리 함수 (유니코드/WideChar 전용)
 Private Declare PtrSafe Function lstrcpyW Lib "kernel32" (ByVal lpString1 As LongPtr, ByVal lpString2 As LongPtr) As LongPtr
@@ -59,7 +62,7 @@ Public Function SetClipboardText(ByVal text As String) As Boolean
     GlobalUnlock hMem
     lpData = 0
 
-    opened = (OpenClipboard(Application.hwnd) <> 0)
+    opened = OpenClipboardRetry(Application.hwnd)
     If Not opened Then GoTo Cleanup
     If EmptyClipboard() = 0 Then GoTo Cleanup
     If SetClipboardData(CF_UNICODETEXT, hMem) <> 0 Then
@@ -86,7 +89,7 @@ Public Function GetClipboardText() As String
     Dim strBuffer As String ' 결과를 담을 버퍼
     
     ' [단계 1] 클립보드 열기
-    If OpenClipboard(0) = 0 Then Exit Function
+    If Not OpenClipboardRetry(0) Then Exit Function
     
     ' [단계 2] 유니코드 텍스트 형식의 데이터 핸들 가져오기
     hMem = GetClipboardData(CF_UNICODETEXT)
@@ -115,4 +118,34 @@ Public Function GetClipboardText() As String
     
     ' 결과 반환
     GetClipboardText = strBuffer
+End Function
+
+
+' Excel 복사의 Link 형식은 "Excel\0경로\[통합문서]시트\0R1C1참조\0\0" ANSI 문자열이다.
+' @desc 클립보드 Link 형식 받아 널 구분 원문 반환, 없으면 빈 문자열 반환
+Public Function GetClipboardLink() As String
+    Dim h As LongPtr, p As LongPtr, n As Long, b() As Byte
+    If Not OpenClipboardRetry(0) Then Exit Function
+    h = GetClipboardData(RegisterClipboardFormatW(StrPtr("Link")))
+    If h <> 0 Then
+        n = CLng(GlobalSize(h))
+        p = GlobalLock(h)
+        If p <> 0 And n > 0 Then
+            ReDim b(0 To n - 1)
+            RtlMoveMemory VarPtr(b(0)), p, n
+            GlobalUnlock h
+            GetClipboardLink = StrConv(b, vbUnicode)
+        End If
+    End If
+    CloseClipboard
+End Function
+
+' 클립보드 기록(Win+V) 같은 감시 프로세스가 변경 직후 클립보드를 잠깐 연다. 0.5초까지 재시도한다.
+Private Function OpenClipboardRetry(ByVal hwnd As LongPtr) As Boolean
+    Dim t0 As Single
+    t0 = Timer
+    Do
+        If OpenClipboard(hwnd) <> 0 Then OpenClipboardRetry = True: Exit Function
+        DoEvents
+    Loop While Abs(Timer - t0) < 0.5
 End Function

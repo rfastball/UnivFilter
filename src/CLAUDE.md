@@ -94,7 +94,7 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 
 - 퀵 모드(Ctrl+Shift+Q): 항상 즉시 실행(완전일치/포함/초기화 고정). **매칭 0건이면 아무것도 적용하지 않고 알림만** (필터/폼/클립보드 원상태).
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
-- 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C + SetupContextMenu), 해제는 Workbook_BeforeClose.
+- 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V + SetupContextMenu), 해제는 Workbook_BeforeClose.
 
 ### 실행 중단과 설정 복원
 
@@ -121,6 +121,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
 | `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임) |
 | `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
+| `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 
 인프라(불변): `clsSet`+`modIndexKey`(UnivDB 벤더링 - vendor.manifest, 직접 수정 금지),
 `LogShim`(vbaloop 관리), `modLogger`(기본 OFF), Win32 shim 3종, `Utilities.OptimizedMode`.
@@ -176,10 +177,27 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 - Excel은 다중 영역 복사의 텍스트/HTML/Biff12를 감싸는 사각형 전체로 렌더하고(사이 행 포함), 엑셀 안 붙여넣기만
   내부 원본 참조로 압축한다. 렌더는 Excel 소유의 지연 렌더라 형식 일부만 고칠 수 없다.
 - 그래서 `modCompactCopy`는 연속 영역마다 `Range.Copy` -> 텍스트를 받아(서식/따옴표/숨김 행 제외가 Excel 그대로)
-  `modInputParse.ClosingCellQuote`로 필드를 나누고 보이는 행/열 좌표로 다시 모은 뒤, **복사 모드를 끄고**
+  `modInputParse.SplitGrid`로 필드를 나누고 보이는 행/열 좌표로 다시 모은 뒤, **복사 모드를 끄고**
   클립보드를 텍스트로 덮어쓴다. 복사 모드를 남기면 엑셀 안 붙여넣기가 마지막 영역을 붙인다.
 - 결과: 보이는 행/열만, 행/열 번호 순(선택 순서 무시), 겹친 선택은 한 번, 열 전체 선택은 UsedRange까지.
   엑셀 안에 붙이면 값만 들어간다(서식 유지는 일반 Ctrl+C 몫). 우클릭 메뉴 없음. 회귀 소유자: `Test_CompactCopy`.
+- **클립보드 경합**: 클립보드 감시 프로세스(Logi Options+, 클립보드 기록 svchost)가 변경 직후 클립보드를 잡아
+  복사 300회 중 약 3%가 열기 실패했다. `ClipboardAPI`는 열기를 0.5초 재시도하고, 압축 복사는 `Range.Copy`가
+  반영되지 않아 이전 영역 내용이 남는 경우를 막으려고 Link(`[통합문서]시트!R1C1`)가 이 영역을 가리킬 때까지
+  1초 동안 다시 복사한다. Link를 텍스트보다 먼저 확인해야 텍스트도 이 복사의 것이다.
+
+### 보이는 행 붙여넣기 계약 (docs/tasks/2026-12-01_filtered_paste_probe.md)
+
+- Excel의 여러 행 붙여넣기는 필터/수동 숨김/표, 엑셀 복사/외부 텍스트 모두 숨은 행을 덮어쓴다. 한 값 붙여넣기와
+  채우기만 필터를 존중하고 수동 숨김은 무시한다. `modVisiblePaste`는 숨김 이유와 무관하게 활성 셀부터 보이는 행/열에만 쓴다.
+- **원본 2경로**: 같은 Excel의 복사 중(`CutCopyMode` 켜짐)이고 Link 원본의 보이는 행/열 수가 텍스트와 같으면 원본의
+  `Value2`(서식 반올림 없음, 텍스트는 Excel이 바꿔 버린 것만 `'` 접두로 지킴). 아니면 클립보드 텍스트를 입력처럼 쓴다
+  (Excel 텍스트 붙여넣기와 같은 변환, 텍스트 서식 셀 유지). Ctrl로 띄엄띄엄 고른 원본은 텍스트와 Link가 모두 감싸는
+  사각형이라 사각형 전체가 들어간다(Excel 텍스트와 같음).
+- **범위**: 표 안이면 표 본문 끝, 자동 필터 범위 안이면 그 끝까지. 붙여넣을 행이 남은 보이는 행보다 많으면 아무것도 쓰지 않는다.
+  열은 오른쪽으로 숨긴 열을 건너뛴다. 연속 보이는 행 x 열 묶음마다 배열 한 번에 쓴다.
+- **실행 취소**: 쓰기 전 대상 셀의 값(수식이면 수식)과 표시 형식을 저장하고 `Application.OnUndo`로 Ctrl+Z에 연결한다.
+  쓰기 중 오류도 이 스냅숏으로 되돌린다. 회귀 소유자: `Test_VisiblePaste`.
 
 ## Conventions specific to this codebase
 

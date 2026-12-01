@@ -23,6 +23,7 @@ Private Sub Workbook_Open()
     Application.OnKey "^+Q", "UnivFilter_QuickHandler"
     Application.OnKey "^+U", "UnivFilter_UIHandler"
     Application.OnKey "^+C", "modCompactCopy.CompactCopy"
+    Application.OnKey "^+V", "modVisiblePaste.VisiblePaste"
 
     SetupContextMenu
 End Sub
@@ -32,6 +33,7 @@ Private Sub Workbook_BeforeClose(Cancel As Boolean)
     Application.OnKey "^+Q"
     Application.OnKey "^+U"
     Application.OnKey "^+C"
+    Application.OnKey "^+V"
     RemoveContextMenu
 
     ' 2. 메모리 정리

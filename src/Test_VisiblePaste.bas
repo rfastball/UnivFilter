@@ -1,0 +1,164 @@
+Attribute VB_Name = "Test_VisiblePaste"
+' SPDX-License-Identifier: MIT
+' Copyright (c) 2026 JM - see LICENSE
+' @desc 보이는 행 붙여넣기의 대상/원본/실행 취소 계약 테스트 담당
+' @depends modVisiblePaste, ClipboardAPI, LogShim
+Option Explicit
+
+Private Const SHEET_NAME As String = "UF_VisPasteTest"
+Private Const X4 As String = "x1" & vbCrLf & "x2" & vbCrLf & "x3" & vbCrLf & "x4" & vbCrLf
+
+' @desc 필터/수동 숨김/표에서 블록이 보이는 행에만 들어가고 숨은 행은 그대로인지 검증함
+Public Sub Test_VP_HiddenModes()
+    Dim mode As Variant, ws As Worksheet, msg As String
+    For Each mode In Array("filter", "hidden", "table")
+        Set ws = PrepSheet(CStr(mode))
+        LogShim.AssertEq "vp_" & mode & "_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), X4, msg)
+        LogShim.AssertEq "vp_" & mode & "_cells", "x1,_,x2,_,x3,_,x4,_", DumpC(ws)
+        LogShim.AssertEq "vp_" & mode & "_msg", "보이는 행 붙여넣기: 4행 x 1열", msg
+    Next mode
+    DropSheet
+End Sub
+
+' @desc 필터 범위의 남은 보이는 행보다 많으면 아무것도 쓰지 않는지 검증함
+Public Sub Test_VP_Overflow()
+    Dim ws As Worksheet, msg As String
+    Set ws = PrepSheet("filter")
+    LogShim.AssertEq "vp_over_ok", False, modVisiblePaste.PasteVisible(ws.Range("C4"), X4, msg)
+    LogShim.AssertEq "vp_over_cells", "_,_,_,_,_,_,_,_", DumpC(ws)
+    LogShim.AssertEq "vp_over_msg", True, InStr(msg, "보이는 행보다 많아") > 0
+    DropSheet
+End Sub
+
+' @desc 숨긴 열은 건너뛰고 다음 보이는 열에 쓰는지 검증함
+Public Sub Test_VP_HiddenColumn()
+    Dim ws As Worksheet, msg As String
+    Set ws = PrepSheet("none")
+    ws.Columns(4).Hidden = True
+    LogShim.AssertEq "vp_hcol_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), "p1" & vbTab & "q1" & vbCrLf, msg)
+    LogShim.AssertEq "vp_hcol_c", "p1", CStr(ws.Range("C2").Value2)
+    LogShim.AssertEq "vp_hcol_d", "", CStr(ws.Range("D2").Value2)
+    LogShim.AssertEq "vp_hcol_e", "q1", CStr(ws.Range("E2").Value2)
+    DropSheet
+End Sub
+
+' @desc 텍스트 원본이 입력처럼 숫자/날짜로 바뀌고 텍스트 서식 셀과 셀 안 줄바꿈은 지켜지는지 검증함
+Public Sub Test_VP_TextSource()
+    Dim ws As Worksheet, msg As String
+    Set ws = PrepSheet("none")
+    ws.Range("C4").NumberFormat = "@"
+    LogShim.AssertEq "vp_text_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), _
+        "1,000" & vbCrLf & "2024-01-03" & vbCrLf & "001" & vbCrLf & """x" & vbLf & "y""" & vbCrLf, msg)
+    LogShim.AssertEq "vp_text_num", 1000#, ws.Range("C2").Value2
+    LogShim.AssertEq "vp_text_date", CDbl(DateSerial(2024, 1, 3)), ws.Range("C3").Value2
+    LogShim.AssertEq "vp_text_keep_text", "001", ws.Range("C4").Value2
+    LogShim.AssertEq "vp_text_newline", "x" & vbLf & "y", ws.Range("C5").Value2
+    DropSheet
+End Sub
+
+' @desc 같은 Excel의 필터된 원본은 표시 문자열이 아니라 실제 값으로 들어가는지 검증함
+Public Sub Test_VP_ExactSource()
+    Dim ws As Worksheet, msg As String
+    Set ws = PrepSheet("filter")
+    ws.Range("B2").Value2 = 1.41
+    ws.Range("B2").NumberFormat = "0.0"
+    ws.Range("B4").NumberFormat = "@"
+    ws.Range("B4").Value2 = "001"
+    ws.Range("B6").Value2 = "'=x"
+    ws.Range("B2:B9").Copy
+    LogShim.AssertEq "vp_exact_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), ClipboardAPI.GetClipboardText(), msg)
+    LogShim.AssertEq "vp_exact_num", 1.41, ws.Range("C2").Value2
+    LogShim.AssertEq "vp_exact_text", "001", ws.Range("C4").Value2
+    LogShim.AssertEq "vp_exact_formula_text", False, ws.Range("C6").HasFormula
+    LogShim.AssertEq "vp_exact_cells", "1.41,_,001,_,=x,_,b8,_", DumpC(ws)
+    LogShim.AssertEq "vp_exact_cutcopy", 0, CLng(Application.CutCopyMode)
+    DropSheet
+End Sub
+
+' @desc 복사 모드가 없으면 텍스트(표시 문자열) 경로를 쓰는지 검증함
+Public Sub Test_VP_NoCopyModeUsesText()
+    Dim ws As Worksheet, msg As String, txt As String
+    Set ws = PrepSheet("none")
+    ws.Range("B2").Value2 = 1.41
+    ws.Range("B2").NumberFormat = "0.0"
+    ws.Range("B2").Copy
+    txt = ClipboardAPI.GetClipboardText()
+    Application.CutCopyMode = False
+    LogShim.AssertEq "vp_nocm_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), txt, msg)
+    LogShim.AssertEq "vp_nocm_display", 1.4, ws.Range("C2").Value2
+    DropSheet
+End Sub
+
+' @desc 실행 취소가 값/수식/표시 형식/텍스트 숫자를 원래대로 되돌리는지 검증함
+Public Sub Test_VP_Undo()
+    Dim ws As Worksheet, msg As String
+    Set ws = PrepSheet("none")
+    ws.Range("C2").Value2 = "keep2"
+    ws.Range("C3").Formula = "=1+1"
+    ws.Range("C4").Value2 = "'001"
+    LogShim.AssertEq "vp_undo_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), _
+        "2024-01-03" & vbCrLf & "y" & vbCrLf & "z" & vbCrLf, msg)
+    LogShim.AssertEq "vp_undo_written", "z", CStr(ws.Range("C4").Value2)
+    modVisiblePaste.UndoVisiblePaste
+    LogShim.AssertEq "vp_undo_val", "keep2", CStr(ws.Range("C2").Value2)
+    LogShim.AssertEq "vp_undo_fmt", "General", ws.Range("C2").NumberFormat
+    LogShim.AssertEq "vp_undo_formula", "=1+1", ws.Range("C3").Formula
+    LogShim.AssertEq "vp_undo_textnum", "001", ws.Range("C4").Value2
+    DropSheet
+End Sub
+
+' @desc 단축키 진입점이 클립보드를 읽어 보이는 행에 쓰는지 검증함
+Public Sub Test_VP_Handler()
+    Dim ws As Worksheet
+    Set ws = PrepSheet("filter")
+    ClipboardAPI.SetClipboardText "h1" & vbCrLf & "h2" & vbCrLf
+    ws.Activate
+    ws.Range("C2").Select
+    modVisiblePaste.VisiblePaste
+    LogShim.AssertEq "vp_handler_cells", "h1,_,h2,_,_,_,_,_", DumpC(ws)
+    DropSheet
+End Sub
+
+' C2:C9 값을 콤마로 잇고 빈칸은 밑줄로 적는다
+Private Function DumpC(ByVal ws As Worksheet) As String
+    Dim r As Long, v As String, out As String
+    For r = 2 To 9
+        v = CStr(ws.Cells(r, 3).Value2)
+        If Len(v) = 0 Then v = "_"
+        out = out & IIf(r > 2, ",", "") & v
+    Next r
+    DumpC = out
+End Function
+
+' A1:C9 = key/val/tgt, A = s,h 반복, B = b2..b9. filter/table은 s만 보이고 hidden은 h행을 숨긴다
+Private Function PrepSheet(ByVal mode As String) As Worksheet
+    Dim ws As Worksheet, r As Long
+    DropSheet
+    Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SHEET_NAME
+    ws.Range("A1:C1").Value = Array("key", "val", "tgt")
+    For r = 2 To 9
+        ws.Cells(r, 1).Value2 = IIf(r Mod 2 = 0, "s", "h")
+        ws.Cells(r, 2).Value2 = "b" & r
+    Next r
+    Select Case mode
+        Case "filter"
+            ws.Range("A1:C9").AutoFilter Field:=1, Criteria1:="s"
+        Case "hidden"
+            For r = 3 To 9 Step 2: ws.Rows(r).Hidden = True: Next r
+        Case "table"
+            ws.ListObjects.Add(xlSrcRange, ws.Range("A1:C9"), , xlYes).Range.AutoFilter Field:=1, Criteria1:="s"
+    End Select
+    Set PrepSheet = ws
+End Function
+
+Private Sub DropSheet()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SHEET_NAME).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+    Application.CutCopyMode = False
+End Sub

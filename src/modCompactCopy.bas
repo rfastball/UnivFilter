@@ -77,9 +77,24 @@ Private Sub CollectArea(ByVal rng As Range, ByVal rowMap As Object, ByVal colSee
     nVisC = Visibility(rng.Columns.Count, rng.Column, False, rng.Worksheet, colNos, colVis)
     If nVisR = 0 Or nVisC = 0 Then Exit Sub
 
-    rng.Copy
+    ' 클립보드 감시 프로그램(클립보드 기록 등)과 겹치면 Copy가 반영되지 않아 이전 영역 내용이 남을 수 있다.
+    ' Link가 이 영역을 가리킬 때까지 다시 복사한다. Link를 먼저 확인해야 뒤에 읽은 텍스트도 이 복사의 것이다.
+    Dim txt As String, want As String, t0 As Single
+    want = "[" & rng.Worksheet.Parent.Name & "]" & rng.Worksheet.Name & "!" & rng.Address(ReferenceStyle:=xlR1C1)
+    t0 = Timer
+    Do
+        rng.Copy
+        If LinkItem(ClipboardAPI.GetClipboardLink()) = want Then
+            txt = ClipboardAPI.GetClipboardText()
+            If Len(txt) > 0 Then Exit Do
+        End If
+        If Abs(Timer - t0) >= 1 Then
+            Err.Raise vbObjectError + 702, "modCompactCopy", "다른 프로그램이 클립보드를 쓰고 있어 복사하지 못했습니다. 다시 시도해 주세요."
+        End If
+        DoEvents
+    Loop
     Dim lines As Collection
-    Set lines = SplitExcelText(ClipboardAPI.GetClipboardText())
+    Set lines = modInputParse.SplitGrid(txt, False)
 
     ' Excel 텍스트는 숨김 행을 뺀다(실측). 숨김 열은 미실측이라 어느 쪽이든 받고 숨김은 버린다.
     Dim useAllRows As Boolean, useAllCols As Boolean
@@ -111,6 +126,15 @@ Private Sub CollectArea(ByVal rng As Range, ByVal rowMap As Object, ByVal colSee
         End If
     Next li
 End Sub
+
+' Link 원문을 "[통합문서]시트!R1C1참조"로, 형식이 아니면 빈 문자열
+Private Function LinkItem(ByVal raw As String) As String
+    Dim parts() As String, lb As Long
+    parts = Split(raw, vbNullChar)
+    If UBound(parts) < 2 Then Exit Function
+    lb = InStrRev(parts(1), "[")
+    If lb > 0 Then LinkItem = Mid$(parts(1), lb) & "!" & parts(2)
+End Function
 
 ' 행/열 번호와 표시 여부를 채우고 보이는 개수를 돌려준다
 Private Function Visibility(ByVal n As Long, ByVal start As Long, ByVal isRow As Boolean, ByVal ws As Worksheet, _
@@ -147,29 +171,6 @@ Private Function NextIndex(ByVal cur As Long, ByRef vis() As Boolean, ByVal useA
     End If
 End Function
 
-' Excel 복사 텍스트를 행 Collection(필드 Collection)으로 나눈다. 필드는 따옴표까지 원문 그대로 둔다.
-Private Function SplitExcelText(ByVal sRaw As String) As Collection
-    Dim s As String, separators As String
-    s = Replace(sRaw, vbCrLf, vbLf)
-    separators = Replace(s, vbTab, vbLf) & vbLf
-
-    Dim lines As New Collection, fields As New Collection
-    Dim first As Long, boundary As Long, closing As Long
-    first = 1
-    Do While first <= Len(s)
-        boundary = InStr(first, separators, vbLf)
-        closing = 0
-        If Mid$(s, first, 1) = """" Then closing = modInputParse.ClosingCellQuote(s, first, separators)
-        If closing > 0 Then boundary = closing + 1
-        fields.Add Mid$(s, first, boundary - first)
-        If Mid$(s, boundary, 1) <> vbTab Then
-            lines.Add fields
-            Set fields = New Collection
-        End If
-        first = boundary + 1
-    Loop
-    Set SplitExcelText = lines
-End Function
 
 ' 행/열 번호 순으로 TSV를 만든다. 선택되지 않은 격자 칸은 빈 필드다.
 Private Function BuildText(ByVal rowMap As Object, ByVal colSeen As Object) As String
