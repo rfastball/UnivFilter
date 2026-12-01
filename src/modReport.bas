@@ -105,15 +105,10 @@ Public Sub ClearStatusBar()
 End Sub
 
 ' @desc 누락 배열을 줄바꿈 목록으로 클립보드에 복사함
-Public Function CopyMissing(ByVal vMissing As Variant, Optional ByVal keepCellBreaks As Boolean = False) As Boolean
+Public Function CopyMissing(ByVal vMissing As Variant) As Boolean
     If ArrCount(vMissing) = 0 Then Exit Function
-    Dim copyText As String
-    If keepCellBreaks Then
-        copyText = QuotedMissingList(vMissing)
-    Else
-        copyText = Join(vMissing, vbCrLf)
-    End If
-    CopyMissing = ClipboardAPI.SetClipboardText(copyText)
+    ' 줄바꿈/탭/따옴표가 든 값은 따옴표로 감싸 붙여넣기와 재검색 모두 한 값으로 유지한다
+    CopyMissing = ClipboardAPI.SetClipboardText(QuotedMissingList(vMissing))
     If Not CopyMissing Then
         Log "CopyMissing: 클립보드 복사 실패", lvlWarning
     End If

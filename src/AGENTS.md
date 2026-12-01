@@ -121,7 +121,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 ### 값 레인 계약
 
 - **자동보정 옵션**: `bValueCorrection` 기본 False. OFF는 표시키만 매칭한다.
-  폼 하단 옵션(F7) 안의 숫자·날짜 자동보정(F6)은 기존 Label 체크 표시로 구현한다.
+  폼 하단 옵션 안의 숫자·날짜 자동보정은 기존 Label 체크 표시로 구현한다.
   옵션은 기본 접힘이며 접어도 `G_ValueCorrection` 선택은 세션 중 기억하고 퀵 필터와 공유한다.
   부분일치에서는 옵션을 비활성화하고 값 보정을 하지 않는다.
 - **완전일치 보정 ON 계약**: 원문 토큰이 표시키에 있으면 그 표시만 선택한다. 없으면 입력
@@ -142,7 +142,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 
 ### 붙여넣은 순서 정렬 계약 (AutoFilterTest P18)
 
-- **옵션**: `G_PasteOrder` 세션 기본 OFF, 폼 옵션(F9)과 퀵 필터가 공유. **포함 + 완전일치**에서만
+- **옵션**: `G_PasteOrder` 세션 기본 OFF, 폼 옵션과 퀵 필터가 공유. **포함 + 완전일치**에서만
   동작(부분일치는 키 하나에 여러 토큰이 걸려 순번이 모호, 제외의 가시행은 붙여넣은 값이 아님).
 - **순번**: `modMatch.ExecuteScan`이 `KeyRank`(표시키 -> 그 키를 처음 매칭한 토큰의 붙여넣기 순번,
   보정 후보키 포함, vbTextCompare)를 반환. 같은 순번 행은 원래 순서 유지(정렬 안정성 실측).
@@ -162,6 +162,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 - 모듈 헤더/프로시저 `@desc`는 상위 `VBA_Projects/CLAUDE.md` §2 스키마를 따른다.
 - em dash(U+2014)/이모지 등 CP949 밖 문자 소스 사용 금지 — `vbaloop push`가 거부. 원화 기호는 `ChrW(8361)`.
 - VBA `And`/`Or`는 단락평가가 없다 — Null/Nothing 가드는 중첩 If로.
+- 폼 기능키는 F1~F4(모드)와 F5(실행)뿐이다. **옵션 항목과 옵션 펼치기에는 기능키를 붙이지 않는다**(신규 옵션 포함).
 - 폼은 **모드리스**(`.Show vbModeless`). `G_OpenForms` 재활성화 경로를 이해하기 전에 모달 전환 금지.
 - `OnAction` 문자열 간접 호출: 컨텍스트 메뉴 → `CallFilterFromMenu`. 해당 Public Sub 이름 변경 시 `modUnivFilter`의 `.OnAction =` 할당도 함께 갱신.
 - `Public` const/enum 전역: `SetRetMode`(clsSet), `LogLevel`(modLogger), `DbIndexBackend`(modIndexKey, 벤더링 부산물). 구 `FilterDataType`/`ModePolicy`는 삭제됨.

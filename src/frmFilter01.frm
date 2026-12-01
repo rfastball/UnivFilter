@@ -30,8 +30,6 @@ Private pIsPartialMatch As Boolean  ' True: 부분일치, False: 완전일치
 Private WithEvents lblOptions As MSForms.Label
 Private WithEvents lblCorrectionSwitch As MSForms.Label
 Private WithEvents lblCorrectionText As MSForms.Label
-Private WithEvents lblCellBreakSwitch As MSForms.Label
-Private WithEvents lblCellBreakText As MSForms.Label
 Private WithEvents lblPasteOrderSwitch As MSForms.Label
 Private WithEvents lblPasteOrderText As MSForms.Label
 Private fraOptions As MSForms.Frame
@@ -210,7 +208,7 @@ Public Function RunCurrentFilter(ByVal inputText As String) As Object
     On Error GoTo 0
     Set RunCurrentFilter = modFilterRun.RunFilter(m_rngBody, m_rngFilterArea, InjectRelativeCol, _
         inputText, pIsExcludeMode, pIsStackMode, pIsPartialMatch, bValueCorrection:=G_ValueCorrection, _
-        keepCellBreaks:=G_KeepCellBreaks, bPasteOrder:=G_PasteOrder)
+        bPasteOrder:=G_PasteOrder)
     Exit Function
 InvalidTarget:
     Dim result As Object
@@ -260,7 +258,6 @@ Private Sub UpdateUI()
     ' Label의 표시만 바꾸므로 값 변경 이벤트가 재진입하지 않는다.
     SetCheckStyle lblMatchSwitch, lblMatchText, pIsPartialMatch, True
     SetCheckStyle lblCorrectionSwitch, lblCorrectionText, G_ValueCorrection, Not pIsPartialMatch
-    SetCheckStyle lblCellBreakSwitch, lblCellBreakText, G_KeepCellBreaks, True
     SetCheckStyle lblPasteOrderSwitch, lblPasteOrderText, G_PasteOrder, Not pIsExcludeMode And Not pIsPartialMatch
     If fraOptions.Visible Then
         lblOptions.Caption = "옵션 " & ChrW(&H25B4)
@@ -268,7 +265,6 @@ Private Sub UpdateUI()
         lblOptions.Caption = "옵션 " & ChrW(&H25BE)
         Dim nOn As Long, onName As String
         If G_ValueCorrection Then nOn = nOn + 1: onName = "보정 켜짐"
-        If G_KeepCellBreaks Then nOn = nOn + 1: onName = "줄바꿈 유지"
         If G_PasteOrder Then nOn = nOn + 1: onName = "순서 정렬"
         If nOn > 1 Then
             lblOptions.Caption = lblOptions.Caption & " (" & nOn & "개 켜짐)"
@@ -320,21 +316,15 @@ Private Sub BuildOptions()
     lblCorrectionText.Top = lblCorrectionSwitch.Top + lblMatchText.Top - lblMatchSwitch.Top
     lblCorrectionText.ControlTipText = _
         "입력과 표시가 다르면 열의 서식으로 다시 찾습니다(1000 → 1,000). " & _
-        "반올림으로 다른 값도 선택될 수 있습니다. 퀵 필터에도 적용됩니다. (F6)"
+        "반올림으로 다른 값도 선택될 수 있습니다. 퀵 필터에도 적용됩니다."
     lblCorrectionSwitch.ControlTipText = lblCorrectionText.ControlTipText
     Dim nextTop As Single
     nextTop = lblCorrectionSwitch.Top + lblCorrectionSwitch.Height + 6
-    Set lblCellBreakSwitch = AddOptionSwitch("lblCellBreakSwitch", nextTop)
-    Set lblCellBreakText = AddOptionLabel("lblCellBreakText", "셀 안 줄바꿈 유지", textLeft, _
-        nextTop + lblMatchText.Top - lblMatchSwitch.Top, fraOptions.Width - textLeft)
-    lblCellBreakText.ControlTipText = "복사한 셀 안의 줄바꿈과 탭을 한 검색값에 유지합니다. 퀵 필터에도 적용됩니다. (F8)"
-    lblCellBreakSwitch.ControlTipText = lblCellBreakText.ControlTipText
-    nextTop = lblCellBreakSwitch.Top + lblCellBreakSwitch.Height + 6
     Set lblPasteOrderSwitch = AddOptionSwitch("lblPasteOrderSwitch", nextTop)
     Set lblPasteOrderText = AddOptionLabel("lblPasteOrderText", "붙여넣은 순서로 정렬", textLeft, _
         nextTop + lblMatchText.Top - lblMatchSwitch.Top, fraOptions.Width - textLeft)
     lblPasteOrderText.ControlTipText = "필터 결과 행을 붙여넣은 값의 순서대로 정렬합니다. 행 순서가 실제로 바뀌며 " & _
-        "되돌릴 수 없습니다. 포함·완전일치에서만 동작하고 퀵 필터에도 적용됩니다. (F9)"
+        "되돌릴 수 없습니다. 포함·완전일치에서만 동작하고 퀵 필터에도 적용됩니다."
     lblPasteOrderSwitch.ControlTipText = lblPasteOrderText.ControlTipText
     fraOptions.Height = lblPasteOrderText.Top + lblPasteOrderText.Height + 4
     Set lblOptions = Me.Controls.Add("Forms.Label.1", "lblOptions", True)
@@ -348,7 +338,7 @@ Private Sub BuildOptions()
         .Font.Bold = False
         .ForeColor = &H505050
         .BackStyle = fmBackStyleTransparent
-        .ControlTipText = "옵션 펼치기/접기 (F7)"
+        .ControlTipText = "옵션 펼치기/접기"
     End With
 End Sub
 
@@ -405,7 +395,6 @@ End Sub
 ' @desc 완전일치에서 자동보정 옵션을 전환하고 공통 설정에 반영함
 Public Sub ToggleValueCorrection()
     If pIsPartialMatch Then Exit Sub
-    If Not fraOptions.Visible Then ToggleOptions
     G_ValueCorrection = Not G_ValueCorrection
     UpdateUI
 End Sub
@@ -414,20 +403,9 @@ Private Sub lblOptions_Click(): ToggleOptions: End Sub
 Private Sub lblCorrectionSwitch_Click(): ToggleValueCorrection: End Sub
 Private Sub lblCorrectionText_Click(): ToggleValueCorrection: End Sub
 
-' @desc 셀 내부 줄바꿈 처리 옵션을 폼과 퀵 필터에 함께 적용함
-Public Sub ToggleCellBreaks()
-    If Not fraOptions.Visible Then ToggleOptions
-    G_KeepCellBreaks = Not G_KeepCellBreaks
-    UpdateUI
-End Sub
-
-Private Sub lblCellBreakSwitch_Click(): ToggleCellBreaks: End Sub
-Private Sub lblCellBreakText_Click(): ToggleCellBreaks: End Sub
-
 ' @desc 포함/완전일치에서 붙여넣은 순서 정렬 옵션을 전환하고 공통 설정에 반영함
 Public Sub TogglePasteOrder()
     If pIsExcludeMode Or pIsPartialMatch Then Exit Sub
-    If Not fraOptions.Visible Then ToggleOptions
     G_PasteOrder = Not G_PasteOrder
     UpdateUI
 End Sub
@@ -528,10 +506,6 @@ Private Sub RunGlobalShortcuts(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shi
         Case vbKeyF3: lblReset_Click: KeyCode = 0
         Case vbKeyF4: lblStack_Click: KeyCode = 0
         Case vbKeyF5: Call btnApply_Click:              KeyCode = 0
-        Case vbKeyF6: ToggleValueCorrection: KeyCode = 0
-        Case vbKeyF7: ToggleOptions: KeyCode = 0
-        Case vbKeyF8: ToggleCellBreaks: KeyCode = 0
-        Case vbKeyF9: TogglePasteOrder: KeyCode = 0
     End Select
 
 End Sub
