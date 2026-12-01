@@ -24,16 +24,29 @@
   #define TheAppId "{{4F7A2C91-6B3E-4D8A-A5C2-9E1D7B3F6A40}"
 #endif
 
+; 파일 버전 정보는 숫자만 받는다 - 1.1.0-rc.1 같은 꼬리는 뗀다
+#define DashPos Pos("-", AppVersion)
+#if DashPos > 0
+  #define NumVer Copy(AppVersion, 1, DashPos - 1)
+#else
+  #define NumVer AppVersion
+#endif
+
 [Setup]
 AppId={#TheAppId}
 AppName=UnivFilter
 AppVersion={#AppVersion}
 AppVerName=UnivFilter {#AppVersion}
+AppPublisher=JM
 AppPublisherURL=https://github.com/rfastball/UnivFilter
+VersionInfoVersion={#NumVer}
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoDescription=UnivFilter Excel 추가 기능 설치
+VersionInfoCopyright=Copyright (c) 2026 JM
 DefaultDirName={#AppDir}
 DisableDirPage=yes
 DisableProgramGroupPage=yes
-DisableReadyPage=yes
+; 고를 것이 없으므로 준비 화면(설치 위치 요약 + 설치 버튼) 한 장 -> 완료 화면(Excel 열기)
 PrivilegesRequired=lowest
 ; Excel 종료는 InitializeSetup이 직접 묻는다 - 재시작 관리자가 Excel을 닫지 않게 한다
 CloseApplications=no
@@ -42,10 +55,22 @@ OutputBaseFilename=UnivFilter_v{#AppVersion}_setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile=assets\wizard-100.bmp,assets\wizard-150.bmp,assets\wizard-200.bmp
+WizardSmallImageFile=assets\wizard-small-100.bmp,assets\wizard-small-150.bmp,assets\wizard-small-200.bmp
+SetupIconFile=assets\UnivFilter.ico
+UninstallDisplayIcon={app}\UnivFilter.ico
 UninstallDisplayName=UnivFilter (Excel 추가 기능)
 
 [Languages]
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
+
+[Messages]
+; 기본 문구는 조사가 어색하고, 이 설치 파일에 없는 [뒤로]를 언급한다
+ReadyLabel1=UnivFilter를 설치할 준비가 되었습니다.
+ReadyLabel2a=[설치]를 누르면 설치를 시작합니다.
+
+[Run]
+Filename: "excel.exe"; Description: "Excel 열기"; Flags: postinstall nowait shellexec skipifsilent; Check: ExcelInstalled
 
 [InstallDelete]
 ; 예전 README대로 직접 넣은 버전 이름 사본 - 남겨 두면 추가 기능 목록에 UnivFilter가 두 번 보인다
@@ -54,6 +79,7 @@ Type: files; Name: "{#AddinDir}\UnivFilter_v*.xlam"
 [Files]
 Source: "{#SourceXlam}"; DestDir: "{#AddinDir}"; DestName: "UnivFilter.xlam"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "assets\UnivFilter.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Code]
 const
@@ -85,6 +111,20 @@ begin
       Exit;
     end;
   end;
+end;
+
+function ExcelInstalled: Boolean;
+var
+  S: String;
+begin
+  Result := RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe', '', S);
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := '설치 위치:' + NewLine + Space + ExpandConstant('{#AddinDir}\UnivFilter.xlam') + NewLine + NewLine +
+    'Excel 추가 기능에 등록되어 Excel을 켤 때마다 자동으로 열립니다.';
 end;
 
 function InitializeSetup: Boolean;
