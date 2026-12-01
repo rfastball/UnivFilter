@@ -22,7 +22,8 @@ Private Sub Workbook_Open()
     ' 단축키 바인딩
     Application.OnKey "^+Q", "UnivFilter_QuickHandler"
     Application.OnKey "^+U", "UnivFilter_UIHandler"
-    
+    Application.OnKey "^+C", "modCompactCopy.CompactCopy"
+
     SetupContextMenu
 End Sub
 
@@ -30,6 +31,7 @@ Private Sub Workbook_BeforeClose(Cancel As Boolean)
     ' 1. 단축키 및 메뉴 해제
     Application.OnKey "^+Q"
     Application.OnKey "^+U"
+    Application.OnKey "^+C"
     RemoveContextMenu
 
     ' 2. 메모리 정리

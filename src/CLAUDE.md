@@ -94,7 +94,7 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 
 - 퀵 모드(Ctrl+Shift+Q): 항상 즉시 실행(완전일치/포함/초기화 고정). **매칭 0건이면 아무것도 적용하지 않고 알림만** (필터/폼/클립보드 원상태).
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
-- 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey + SetupContextMenu), 해제는 Workbook_BeforeClose.
+- 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C + SetupContextMenu), 해제는 Workbook_BeforeClose.
 
 ### 실행 중단과 설정 복원
 
@@ -120,6 +120,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
 | `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임) |
+| `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 
 인프라(불변): `clsSet`+`modIndexKey`(UnivDB 벤더링 - vendor.manifest, 직접 수정 금지),
 `LogShim`(vbaloop 관리), `modLogger`(기본 OFF), Win32 shim 3종, `Utilities.OptimizedMode`.
@@ -169,6 +170,16 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   가시 8.2만행이 3천 Area로 흩어진 최악 437ms. 많은 행이 옮겨지면 다음 필터 1회가 재스캔(+80ms).
 - 실패는 필터를 유지한 채 `WarningMessage`로 안내하고, Esc(오류 18)만 RunFilter 중단으로 전파한다.
   VBA 정렬이라 Ctrl+Z로 되돌릴 수 없다. 회귀 소유자: `Test_PasteOrder`.
+
+### 압축 복사 계약 (docs/tasks/2026-12-01_multiarea_copy_probe.md)
+
+- Excel은 다중 영역 복사의 텍스트/HTML/Biff12를 감싸는 사각형 전체로 렌더하고(사이 행 포함), 엑셀 안 붙여넣기만
+  내부 원본 참조로 압축한다. 렌더는 Excel 소유의 지연 렌더라 형식 일부만 고칠 수 없다.
+- 그래서 `modCompactCopy`는 연속 영역마다 `Range.Copy` -> 텍스트를 받아(서식/따옴표/숨김 행 제외가 Excel 그대로)
+  `modInputParse.ClosingCellQuote`로 필드를 나누고 보이는 행/열 좌표로 다시 모은 뒤, **복사 모드를 끄고**
+  클립보드를 텍스트로 덮어쓴다. 복사 모드를 남기면 엑셀 안 붙여넣기가 마지막 영역을 붙인다.
+- 결과: 보이는 행/열만, 행/열 번호 순(선택 순서 무시), 겹친 선택은 한 번, 열 전체 선택은 UsedRange까지.
+  엑셀 안에 붙이면 값만 들어간다(서식 유지는 일반 Ctrl+C 몫). 우클릭 메뉴 없음. 회귀 소유자: `Test_CompactCopy`.
 
 ## Conventions specific to this codebase
 

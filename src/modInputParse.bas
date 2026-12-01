@@ -42,7 +42,8 @@ Public Function Tokenize(ByVal sRaw As String) As Variant
 End Function
 
 ' 개행/탭 또는 이스케이프된 따옴표가 있는 셀만 해제한다. 일반 "이름"은 원문 그대로 둔다.
-Private Function ClosingCellQuote(ByRef s As String, ByVal first As Long, ByRef separators As String) As Long
+' @desc 셀 시작 따옴표 위치 받아 닫는 따옴표 위치 반환, 감싼 셀 아니면 0 반환
+Public Function ClosingCellQuote(ByRef s As String, ByVal first As Long, ByRef separators As String) As Long
     Dim p As Long, escaped As Boolean
     p = InStr(first + 1, s, """")
     Do While p > 0
