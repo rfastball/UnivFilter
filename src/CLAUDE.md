@@ -163,8 +163,10 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 - **정렬**(`modApply.SortVisibleByRank`): 필터 중 정렬은 가시행끼리만 자리를 바꾸고 숨김행/필터는 그대로다.
   필터 범위 배열 쓰기는 가시 Area마다 첫 원소부터 다시 채우므로 **보조 순번열에 가시 Area별 조각 쓰기**
   후 네이티브 정렬 1회. 일반 범위는 바로 오른쪽 열이 비어 있을 때만 보조열로 쓰고(아니면 안내 후 건너뜀),
-  표는 `ListColumns.Add/Delete`(인접 셀 쓰기는 표 자동 확장). `CustomOrder`/`AddCustomList`는 콤마 분해/
-  등록 한도로 기각. 실측 5만행: 붙여넣기 20/200/2000개에서 55/78/680ms(큰 m은 정렬 자체가 지배).
+  표는 빈 오른쪽 열을 `lo.Resize`로 잠시 편입했다 되돌린다(인접 셀 쓰기는 표 자동 확장, 표 밖 열 키 정렬은 1004).
+  오른쪽 열이 차 있는 표만 `ListColumns.Add/Delete`(실 fixture 86ms 대 Resize 8ms). `CustomOrder`/`AddCustomList`는
+  콤마 분해/등록 한도로 기각. 실 fixture 91k행 추가 비용: 일반 범위 붙여넣기 20/200/2000개 12/18/82ms, 표 17/48/113ms,
+  가시 8.2만행이 3천 Area로 흩어진 최악 437ms. 많은 행이 옮겨지면 다음 필터 1회가 재스캔(+80ms).
 - 실패는 필터를 유지한 채 `WarningMessage`로 안내하고, Esc(오류 18)만 RunFilter 중단으로 전파한다.
   VBA 정렬이라 Ctrl+Z로 되돌릴 수 없다. 회귀 소유자: `Test_PasteOrder`.
 

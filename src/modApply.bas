@@ -106,29 +106,34 @@ End Function
 '  - 필터 중 정렬은 가시행끼리만 자리를 바꾸고 숨김행/필터는 그대로 둔다 -> 순번은 가시 셀에만 필요
 '  - 필터 범위에 배열을 한 번에 쓰면 숨김 셀을 건너뛰고 가시 Area마다 첫 원소부터 다시 채운다
 '    -> 보조 순번열에 가시 Area별 조각 쓰기 + 네이티브 정렬 1회 (CustomOrder는 콤마 분해/등록 한도로 기각)
-'  - 표 오른쪽 인접 셀에 쓰면 표가 자동 확장되므로 표는 ListColumns.Add/Delete로 구조를 원복한다
+'  - 표 오른쪽 인접 셀에 쓰면 표가 자동 확장되고, 표 밖 열을 키로 한 정렬은 1004로 거부된다.
+'    표는 lo.Resize로 빈 오른쪽 열을 잠시 편입했다 되돌린다(실 fixture 91k: 8ms, ListColumns.Add/Delete는
+'    86ms). 오른쪽 열이 차 있으면 셀을 밀어내는 ListColumns.Add/Delete로 대체한다.
 
 ' @desc 필터 영역/본문/자산/키 순번 받아 가시행을 순번대로 정렬 후 안내문 반환, 성공 시 빈 문자열
 Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As Range, _
                                   ByVal asset As clsColAsset, ByVal keyRank As Object) As String
     If Not asset.HasRendered Then Exit Function
     Dim ws As Worksheet, lo As ListObject, lc As ListColumn
-    Dim helperCol As Long, owned As Boolean
+    Dim helperCol As Long, owned As Boolean, nCols As Long, rightEmpty As Boolean, resized As Boolean
     Dim errNum As Long, errDesc As String
     Set ws = rngFilterArea.Parent
     Set lo = rngFilterArea.ListObject
     On Error GoTo Fail
+    nCols = rngFilterArea.Columns.Count
+    helperCol = rngFilterArea.Column + nCols
+    ' 사용자 데이터를 덮어쓰지 않도록 빈 열일 때만 바로 오른쪽 열을 보조열로 쓴다
+    If helperCol <= ws.Columns.Count Then
+        rightEmpty = (Application.WorksheetFunction.CountA(rngFilterArea.Columns(nCols).Offset(0, 1)) = 0)
+    End If
     If lo Is Nothing Then
-        helperCol = rngFilterArea.Column + rngFilterArea.Columns.Count
-        If helperCol > ws.Columns.Count Then
-            SortVisibleByRank = "시트 오른쪽 끝까지 데이터가 있어 붙여넣은 순서로 정렬하지 못했습니다."
-            Exit Function
-        End If
-        ' 사용자 데이터를 덮어쓰지 않도록 빈 열일 때만 보조열로 쓴다
-        If Application.WorksheetFunction.CountA(rngFilterArea.Columns(1).Offset(0, helperCol - rngFilterArea.Column)) > 0 Then
+        If Not rightEmpty Then
             SortVisibleByRank = "필터 범위 바로 오른쪽 열이 비어 있지 않아 붙여넣은 순서로 정렬하지 못했습니다."
             Exit Function
         End If
+    ElseIf rightEmpty Then
+        lo.Resize rngFilterArea.Resize(, nCols + 1)
+        resized = True
     Else
         Set lc = lo.ListColumns.Add
         helperCol = lc.Range.Column
@@ -144,7 +149,9 @@ Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As
     Else
         With lo.Sort
             .SortFields.Clear
-            .SortFields.Add Key:=lc.DataBodyRange, SortOn:=xlSortOnValues, Order:=xlAscending
+            .SortFields.Add Key:=ws.Range(ws.Cells(rngBody.Row, helperCol), _
+                                          ws.Cells(rngBody.Row + rngBody.Rows.Count - 1, helperCol)), _
+                            SortOn:=xlSortOnValues, Order:=xlAscending
             .Header = xlYes
             .Apply
             .SortFields.Clear
@@ -159,6 +166,7 @@ Cleanup:
     On Error Resume Next
     If owned Then
         If lc Is Nothing Then
+            If resized Then lo.Resize rngFilterArea
             ws.Range(ws.Cells(rngFilterArea.Row, helperCol), _
                      ws.Cells(rngFilterArea.Row + rngFilterArea.Rows.Count - 1, helperCol)).ClearContents
         Else

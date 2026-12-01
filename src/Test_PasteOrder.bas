@@ -55,6 +55,39 @@ Public Sub Test_PO_Table()
     LogShim.AssertEq "po_table_cols", 2, lo.ListColumns.Count
     LogShim.AssertEq "po_table_range", "$A$1:$B$9", lo.Range.Address
     LogShim.AssertEq "po_table_no_warning", "", CStr(r("WarningMessage"))
+    LogShim.AssertEq "po_table_helper_clear", 0, Application.WorksheetFunction.CountA(ws.Columns(3))
+    DropSheet
+End Sub
+
+' @desc 표 오른쪽 열이 차 있으면 열 추가 경로로 대체해 데이터를 지키고, 합계 행이 있어도 정렬되는지 검증함
+Public Sub Test_PO_TableBusyAndTotals()
+    Dim ws As Worksheet, lo As ListObject, r As Object
+    Set ws = PrepSheet()
+    ws.Range("C5").Value2 = "keep"            ' 표 생성 뒤에 쓰면 표가 자동 확장되므로 먼저 쓴다
+    Set lo = ws.ListObjects.Add(xlSrcRange, ws.Range("A1:B9"), , xlYes)
+    Set r = modFilterRun.RunFilter(lo.DataBodyRange.Columns(1), lo.Range, 1, PASTE, False, False, False, _
+                                   bValueCorrection:=True, bPasteOrder:=True)
+    LogShim.AssertEq "po_tbusy_order", EXPECT_SORTED, VisibleOrig(ws)
+    LogShim.AssertEq "po_tbusy_data_kept", "keep", CStr(ws.Range("C5").Value2)
+    LogShim.AssertEq "po_tbusy_cols", 2, lo.ListColumns.Count
+    LogShim.AssertEq "po_tbusy_no_warning", "", CStr(r("WarningMessage"))
+
+    ws.Range("C5").ClearContents
+    lo.AutoFilter.ShowAllData
+    lo.Sort.SortFields.Clear
+    lo.Sort.SortFields.Add Key:=lo.ListColumns(2).DataBodyRange, Order:=xlAscending
+    lo.Sort.Apply
+    lo.Sort.SortFields.Clear
+    lo.ShowTotals = True
+    lo.ListColumns(2).TotalsCalculation = xlTotalsCalculationSum
+    Set r = modFilterRun.RunFilter(lo.DataBodyRange.Columns(1), lo.Range, 1, PASTE, False, False, False, _
+                                   bValueCorrection:=True, bPasteOrder:=True)
+    LogShim.AssertEq "po_totals_ok", True, r("Ok")
+    LogShim.AssertEq "po_totals_order", EXPECT_SORTED, VisibleOrig(ws)
+    LogShim.AssertEq "po_totals_range", "$A$1:$B$10", lo.Range.Address
+    LogShim.AssertEq "po_totals_sum", 23, ws.Range("B10").Value2   ' SUBTOTAL: 가시 3+6+2+4+7+1
+    LogShim.AssertEq "po_totals_helper_clear", 0, Application.WorksheetFunction.CountA(ws.Columns(3))
+    LogShim.AssertEq "po_totals_no_warning", "", CStr(r("WarningMessage"))
     DropSheet
 End Sub
 

@@ -3348,3 +3348,168 @@ Done:
     modCache.ClearCache
     On Error GoTo 0
 End Sub
+
+' @desc fixture 실열에서 붙여넣은 순서 정렬의 추가 비용/정합성/정렬 후 재스캔 비용을 측정해 반환
+Public Function BenchPasteOrder() As String
+    Dim wb As Workbook, ws As Worksheet, out As String, prevEv As Boolean
+    prevEv = Application.EnableEvents
+    Application.EnableEvents = False
+    On Error GoTo Fail
+    LogShim.Reset
+    modCache.ClearCache
+    Set wb = Workbooks.Open(FixturePath())
+    Set ws = wb.Sheets("DW")
+    Dim col As Variant, m As Variant
+    For Each col In Array(1, 3, 2)
+        For Each m In Array(20, 200, 2000)
+            out = out & PasteOrderOne(ws, CLng(col), CLng(m), False) & vbLf
+        Next m
+    Next col
+    ' 표(ListObject) 경로: 같은 시트를 표로 바꿔 고카디널 열 재측정
+    ws.ListObjects.Add xlSrcRange, ws.Range("A1").CurrentRegion, , xlYes
+    For Each m In Array(20, 200, 2000)
+        out = out & PasteOrderOne(ws, 1, CLng(m), True) & vbLf
+    Next m
+    GoTo Cleanup
+Fail:
+    out = out & "FATAL " & Err.Number & " " & Err.Description & vbLf
+    Resume Cleanup
+Cleanup:
+    On Error Resume Next
+    Utilities.OptimizedMode False
+    If Not wb Is Nothing Then wb.Close SaveChanges:=False
+    modCache.ClearCache
+    Application.EnableEvents = prevEv
+    BenchPasteOrder = out
+End Function
+
+' 순서: 웜 기준(정렬 없음) -> 정렬 켬 -> 다음 실행(정렬로 바뀐 열의 재스캔 비용) -> 가시 순서 검증
+Private Function PasteOrderOne(ByVal ws As Worksheet, ByVal field As Long, ByVal m As Long, _
+                               ByVal asTable As Boolean) As String
+    Dim area As Range, body As Range, lastRow As Long
+    If asTable Then
+        Set area = ws.ListObjects(1).Range
+        Set body = ws.ListObjects(1).DataBodyRange.Columns(field)
+    Else
+        On Error Resume Next
+        ws.ShowAllData
+        On Error GoTo 0
+        lastRow = ws.Cells(ws.Rows.Count, field).End(xlUp).Row
+        Set area = ws.Range("A1").CurrentRegion
+        Set body = area.Columns(field).Offset(1, 0).Resize(area.Rows.Count - 1, 1)
+        If Not ws.AutoFilterMode Then area.AutoFilter
+    End If
+    modApply.ResetFilters area
+
+    ' 붙여넣기: 열의 고유 표시키를 7919 보폭 순열로 m개 (행 순서와 무관한 순서)
+    Dim asset As clsColAsset, uniq As Object, i As Long, k As String, keys As Variant
+    Set asset = modCache.GetColumnAsset(body)
+    Set uniq = CreateObject("Scripting.Dictionary")
+    uniq.CompareMode = vbTextCompare
+    For i = 1 To asset.RowCount
+        k = asset.RowKey(i)
+        If Len(k) > 0 Then
+            If Not uniq.exists(k) Then uniq.Add k, uniq.Count
+        End If
+    Next i
+    keys = uniq.keys
+    Dim nU As Long, j As Long, pick As Object, txt As String
+    nU = uniq.Count
+    If m > nU Then m = nU
+    Set pick = CreateObject("Scripting.Dictionary")
+    pick.CompareMode = vbTextCompare
+    j = 0
+    Do While pick.Count < m
+        k = CStr(keys((CDbl(j) * 7919# + 13#) - Int((CDbl(j) * 7919# + 13#) / nU) * nU))
+        If Not pick.exists(k) Then pick.Add k, pick.Count + 1
+        j = j + 1
+    Loop
+    txt = Join(pick.keys, vbLf)
+
+    Dim t As Double, baseMs As Double, sortMs As Double, nextMs As Double, r As Object, warn As String
+    t = ApplyProbeClock()
+    Set r = modFilterRun.RunFilter(body, area, field, txt, False, False, False)
+    baseMs = (ApplyProbeClock() - t) * 1000#
+    t = ApplyProbeClock()
+    Set r = modFilterRun.RunFilter(body, area, field, txt, False, False, False, bPasteOrder:=True)
+    sortMs = (ApplyProbeClock() - t) * 1000#
+    warn = CStr(r("WarningMessage"))
+    t = ApplyProbeClock()
+    Set r = modFilterRun.RunFilter(body, area, field, txt, False, False, False)
+    nextMs = (ApplyProbeClock() - t) * 1000#
+
+    ' 검증: 가시행 키의 붙여넣기 순번이 비감소인지 (같은 키 안 원순서는 정렬 안정성이 보장 - P18)
+    Dim vis As Range, ar As Range, rr As Long, prevR As Long, nVis As Long, nAreas As Long, bad As String
+    Set asset = modCache.GetColumnAsset(body)
+    Set vis = body.SpecialCells(xlCellTypeVisible)
+    nAreas = vis.Areas.Count
+    For Each ar In vis.Areas
+        For i = ar.Row To ar.Row + ar.Rows.Count - 1
+            nVis = nVis + 1
+            k = asset.RowKey(i - body.Row + 1)
+            If pick.exists(k) Then rr = pick(k) Else rr = 2147483647
+            If rr < prevR And Len(bad) = 0 Then bad = "rank@" & i
+            prevR = rr
+        Next i
+    Next ar
+    If Len(bad) = 0 Then bad = "OK"
+
+    PasteOrderOne = IIf(asTable, "table", "range") & " col=" & field & " rows=" & body.Rows.Count & _
+        " uniq=" & nU & " m=" & m & " visible=" & nVis & " areas=" & nAreas & _
+        " baseMs=" & Format$(baseMs, "0") & " withSortMs=" & Format$(sortMs, "0") & _
+        " sortCostMs=" & Format$(sortMs - baseMs, "0") & " nextRunMs=" & Format$(nextMs, "0") & _
+        " order=" & bad & IIf(Len(warn) > 0, " WARN=" & warn, "")
+    LogShim.LogD "info", PasteOrderOne
+End Function
+
+' @desc fixture 표에서 보조열 구조 조작(열 추가/삭제 대 표 범위 늘림/줄임)만 반복 측정해 반환
+Public Function BenchTableHelperOps() As String
+    Dim wb As Workbook, ws As Worksheet, lo As ListObject, out As String, prevEv As Boolean
+    Dim body As Range, i As Long, t As Double, txt As String, r As Object, lc As ListColumn
+    Dim nCols As Long, helper As Range, residue As String
+    prevEv = Application.EnableEvents
+    Application.EnableEvents = False
+    On Error GoTo Fail
+    modCache.ClearCache
+    Set wb = Workbooks.Open(FixturePath())
+    Set ws = wb.Sheets("DW")
+    Set lo = ws.ListObjects.Add(xlSrcRange, ws.Range("A1").CurrentRegion, , xlYes)
+    nCols = lo.ListColumns.Count
+    Set body = lo.DataBodyRange.Columns(1)
+    ' 실사용 상태 모사: 고카디널 열에 200개 필터 적용
+    For i = 1 To 200
+        txt = txt & body.Cells(i * 400, 1).Text & vbLf
+    Next i
+    Set r = modFilterRun.RunFilter(body, lo.Range, 1, txt, False, False, False)
+    Utilities.OptimizedMode True
+    For i = 1 To 5
+        t = ApplyProbeClock()
+        Set lc = lo.ListColumns.Add
+        lc.Delete
+        out = out & "addcol+delete #" & i & " " & Format$((ApplyProbeClock() - t) * 1000#, "0") & "ms" & vbLf
+    Next i
+    For i = 1 To 5
+        t = ApplyProbeClock()
+        lo.Resize lo.Range.Resize(, nCols + 1)
+        lo.Resize lo.Range.Resize(, nCols)
+        Set helper = lo.Range.Columns(nCols).Offset(0, 1)
+        helper.ClearContents
+        out = out & "resize+/- #" & i & " " & Format$((ApplyProbeClock() - t) * 1000#, "0") & "ms" & vbLf
+    Next i
+    ' 늘림/줄임 뒤 보조열에 서식 잔재가 남는지
+    residue = "fmt=" & helper.Cells(2, 1).NumberFormat & " interior=" & helper.Cells(2, 1).Interior.ColorIndex & _
+              " counta=" & Application.WorksheetFunction.CountA(helper) & " cols=" & lo.ListColumns.Count & _
+              " filter=" & ws.FilterMode & " visible=" & modApply.CountVisibleRows(lo.Range)
+    out = out & residue & vbLf
+    GoTo Cleanup
+Fail:
+    out = out & "FATAL " & Err.Number & " " & Err.Description & vbLf
+    Resume Cleanup
+Cleanup:
+    On Error Resume Next
+    Utilities.OptimizedMode False
+    If Not wb Is Nothing Then wb.Close SaveChanges:=False
+    modCache.ClearCache
+    Application.EnableEvents = prevEv
+    BenchTableHelperOps = out
+End Function
