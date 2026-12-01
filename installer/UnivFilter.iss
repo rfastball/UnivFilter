@@ -123,7 +123,8 @@ end;
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
   MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
-  Result := '설치 위치:' + NewLine + Space + ExpandConstant('{#AddinDir}\UnivFilter.xlam') + NewLine + NewLine +
+  // 사용자 이름이 든 전체 경로 대신 설명서와 같은 표기를 보인다(시험용 빌드도 같은 화면)
+  Result := '설치 위치:' + NewLine + Space + '%APPDATA%\Microsoft\AddIns\UnivFilter.xlam' + NewLine + NewLine +
     'Excel 추가 기능에 등록되어 Excel을 켤 때마다 자동으로 열립니다.';
 end;
 

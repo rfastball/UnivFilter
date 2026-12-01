@@ -2,20 +2,34 @@
 
 고객 코드나 품목 번호를 목록째 복사한 뒤, 찾을 열에서 **Ctrl + Shift + Q**를 누르면 해당 행만 남습니다. Windows용 Excel에서 쓰는 필터 추가 기능입니다.
 
-[최신 버전 다운로드](https://github.com/rfastball/UnivFilter/releases/latest) · [사용 설명서 다운로드 (PDF, 3쪽)](https://github.com/rfastball/UnivFilter/raw/refs/heads/main/output/pdf/UnivFilter-guide-ko.pdf) · [설치](#설치) · [퀵 필터 사용법](#퀵-필터-사용법) · [필터 설정](#필터-설정)
+**[최신 버전 다운로드](https://github.com/rfastball/UnivFilter/releases/latest)** · [사용 설명서 (PDF)](docs/manual/UnivFilter_사용설명서.pdf) · [연습 파일](docs/manual/UnivFilter_연습파일.xlsx)
+
+## 할 수 있는 일
+
+| 단축키 | 하는 일 |
+|---|---|
+| **Ctrl + Shift + Q** | 복사한 목록과 같은 값의 행만 보기 ([퀵 필터](#퀵-필터-사용법)) |
+| **Ctrl + Shift + U** | [필터 설정](#필터-설정) 창 열기: 제외, 단어 포함 검색, 거른 결과 안에서 다시 거르기. 셀 우클릭 → **UnivFilter 실행**과 같습니다 |
+| **Ctrl + Shift + C** | 띄엄띄엄 고른 칸 중 [보이는 칸만 텍스트로 복사](#띄엄띄엄-선택한-셀만-복사) |
+| **Ctrl + Shift + V** | 필터로 거른 상태에서 [보이는 행에만 붙여넣기](#필터된-행에만-붙여넣기) |
+
+추가 기능이 켜져 있는 동안 이 단축키들은 Excel의 원래 기능(예: Ctrl + Shift + U 수식 입력줄 펼치기) 대신 실행됩니다.
 
 ## 설치
 
 1. Excel을 모두 닫습니다.
-2. 최신 릴리스의 **Assets**에서 **UnivFilter_v버전_setup.exe**를 받아 실행합니다. 관리자 권한은 필요 없습니다.
-   "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**을 누릅니다. 코드 서명이 없는 무료 배포 파일이라 뜨는 경고입니다.
-3. Excel을 열고 데이터가 있는 표에서 셀 하나를 우클릭해 **UnivFilter 실행**을 선택합니다. 설정 창에 그 열의 이름이 뜨면 설치가 끝났습니다.
+2. [최신 릴리스](https://github.com/rfastball/UnivFilter/releases/latest)의 **Assets**에서 **UnivFilter_v버전_setup.exe**를 받아 실행하고 **설치**를 누릅니다.
+   "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**을 누릅니다. 코드 서명이 없는 무료 배포 파일이라 뜨는 확인 창입니다.
+3. Excel을 열고 표의 셀 하나를 우클릭해 **UnivFilter 실행**을 고릅니다. 설정 창에 그 열의 이름이 뜨면 설치가 끝났습니다.
 
-새 버전도 같은 방법으로 설치하면 덮어씁니다. 지우려면 **설정 → 앱 → 설치된 앱**에서 **UnivFilter**를 제거합니다. 끄기만 하려면 **파일 → 옵션 → 추가 기능 → 이동**에서 체크를 해제합니다.
+- **업데이트**: 새 버전의 설치 파일을 같은 방법으로 실행하면 덮어씁니다.
+- **끄기**: Excel의 **파일 → 옵션 → 추가 기능 → 이동**에서 **UnivFilter** 체크를 해제합니다.
+- **제거**: Windows **설정 → 앱 → 설치된 앱**에서 **UnivFilter (Excel 추가 기능)** 항목을 제거합니다.
 
-### 직접 설치
+<details>
+<summary>설치 파일을 실행할 수 없을 때 (직접 설치)</summary>
 
-설치 파일을 실행할 수 없는 PC라면 XLAM을 직접 넣습니다. 파일 탐색기 주소창에 아래 경로를 붙여넣고 **Enter**를 누르면 **XLAM을 넣을 폴더**가 열립니다.
+파일 탐색기 주소창에 아래 경로를 붙여넣고 **Enter**를 누르면 **XLAM을 넣을 폴더**가 열립니다.
 
 ```text
 %APPDATA%\Microsoft\AddIns
@@ -28,6 +42,8 @@
 3. **찾아보기**로 방금 복사한 파일을 엽니다. 목록에서 **UnivFilter**에 체크하고 **확인**을 누릅니다.
 4. 데이터가 있는 표에서 셀 하나를 우클릭해 **UnivFilter 실행**을 선택합니다. 설정 창에 그 열의 이름이 뜨면 설치가 끝났습니다.
 
+</details>
+
 ## 퀵 필터 사용법
 
 아래 표에서 고객 코드가 **C001** 또는 **C003**인 행만 찾는 예입니다. Excel 표 대신 일반 범위를 쓴다면 머리글을 포함해 범위를 선택하고 **데이터 → 필터**를 먼저 켭니다.
@@ -38,7 +54,7 @@
 
 ![찾을 코드 E2:E3을 복사한 뒤 고객 코드 열의 A2를 클릭한 화면](docs/images/quick-select.png)
 
-3. **Ctrl + Shift + Q**를 누르면 **가람상사(C001)**와 **다온산업(C003)**만 남습니다. 전체 목록을 다시 보려면 표 안을 클릭하고 **데이터 → 지우기**를 누릅니다.
+3. **Ctrl + Shift + Q**를 누르면 **가람상사**(C001)와 **다온산업**(C003)만 남습니다. 전체 목록을 다시 보려면 표 안을 클릭하고 **데이터 → 지우기**를 누릅니다.
 
 ![필터를 걸어 가람상사와 다온산업이 있는 2행과 4행만 남은 표](docs/images/quick-result.png)
 
@@ -47,7 +63,7 @@
 ## 필터 설정
 
 1. 찾을 열에서 **Ctrl + Shift + U**를 누릅니다. 셀을 우클릭해 **UnivFilter 실행**을 골라도 됩니다.
-2. 창 왼쪽 위에서 열 이름을 확인합니다. 예제에서는 **[고객 코드]**입니다. 가운데 흰 칸에 값 목록을 붙여넣습니다.
+2. 창 왼쪽 위에서 열 이름을 확인합니다. 예제에서는 **고객 코드**입니다. 가운데 흰 칸에 값 목록을 붙여넣습니다.
 3. 조건을 고르고 **확인**을 누릅니다. 입력란에 커서가 있으면 **F5**로도 실행할 수 있습니다.
 
 ![고객 코드 열의 필터 설정 창에서 아래쪽 옵션을 펼친 모습](docs/images/filter-settings.png)
@@ -94,6 +110,6 @@ Ctrl을 누른 채 떨어진 셀을 골라 Ctrl + C로 복사하면, 메신저�
 
 ## 개발 및 라이선스
 
-개발용 통합 문서는 `UnivFilter.xlsm`입니다. [개발 안내](AGENTS.md)에 빌드 절차가, [모듈 구조](src/CLAUDE.md)에 VBA 코드 설명이 있습니다.
+개발용 통합 문서는 `UnivFilter.xlsm`입니다. [개발 안내](AGENTS.md)에 빌드 절차가, [installer/UnivFilter.iss](installer/UnivFilter.iss)에 설치 파일(Inno Setup 6) 빌드 방법이, [모듈 구조](src/CLAUDE.md)에 VBA 코드 설명이 있습니다.
 
 [MIT License](LICENSE) · Copyright (c) 2026 JM. 재배포할 때는 `LICENSE`의 저작권 및 허가 고지를 함께 포함하세요.
