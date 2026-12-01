@@ -39,9 +39,12 @@ Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef 
     Dim lines As Collection, nR As Long, nC As Long, grid As Variant, exact As Boolean
     Set lines = modInputParse.SplitGrid(sClip, True)
     If lines.Count = 0 Then sMsg = "클립보드가 비어 있습니다.": Exit Function
+    Dim src As Range
+    If Application.CutCopyMode <> 0 Then Set src = LinkSource()
+    If Not src Is Nothing Then DropHiddenLeadBlank lines, src
     nR = lines.Count
     nC = MaxFields(lines)
-    exact = TryExactSource(nR, nC, grid)
+    exact = TryExactSource(src, nR, nC, grid)
     If Not exact Then grid = TextGrid(lines, nR, nC)
 
     Dim ws As Worksheet, rowNos() As Long, colNos() As Long
@@ -100,11 +103,18 @@ Private Function TextGrid(ByVal lines As Collection, ByVal nR As Long, ByVal nC 
     TextGrid = g
 End Function
 
+' 수동 숨김 행으로 시작하는 원본은 Excel 텍스트 앞에 빈 줄이 하나 붙는다(3차 실측). 필터는 Link가 보이는
+' 사각형으로 줄어 첫 행이 숨지 않는다. 줄 수가 보이는 행 + 1이고 첫 줄이 빈 한 칸일 때만 그 줄을 뺀다.
+Private Sub DropHiddenLeadBlank(ByVal lines As Collection, ByVal src As Range)
+    Dim idx() As Long
+    If Not src.Rows(1).EntireRow.Hidden Then Exit Sub
+    If lines.Count <> VisibleIndexes(src, True, idx) + 1 Then Exit Sub
+    If lines(1).Count <> 1 Then Exit Sub
+    If Len(lines(1)(1)) = 0 Then lines.Remove 1
+End Sub
+
 ' 같은 Excel의 복사 중이고 원본의 보이는 행/열 수가 텍스트와 같을 때만 원본 실제 값을 쓴다
-Private Function TryExactSource(ByVal nR As Long, ByVal nC As Long, ByRef grid As Variant) As Boolean
-    If Application.CutCopyMode = 0 Then Exit Function
-    Dim src As Range
-    Set src = LinkSource()
+Private Function TryExactSource(ByVal src As Range, ByVal nR As Long, ByVal nC As Long, ByRef grid As Variant) As Boolean
     If src Is Nothing Then Exit Function
 
     Dim rIdx() As Long, cIdx() As Long

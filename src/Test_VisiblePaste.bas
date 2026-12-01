@@ -75,6 +75,16 @@ Public Sub Test_VP_ExactSource()
     DropSheet
 End Sub
 
+' @desc 수동 숨김 행으로 시작하는 원본의 Excel 텍스트 앞 빈 줄 때문에 한 줄씩 밀리지 않는지 검증함
+Public Sub Test_VP_SourceLeadingHidden()
+    Dim ws As Worksheet, msg As String
+    Set ws = PrepSheet("hidden")
+    ws.Range("B3:B9").Copy
+    LogShim.AssertEq "vp_lead_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), ClipboardAPI.GetClipboardText(), msg)
+    LogShim.AssertEq "vp_lead_cells", "b4,_,b6,_,b8,_,_,_", DumpC(ws)
+    DropSheet
+End Sub
+
 ' @desc 복사 모드가 없으면 텍스트(표시 문자열) 경로를 쓰는지 검증함
 Public Sub Test_VP_NoCopyModeUsesText()
     Dim ws As Worksheet, msg As String, txt As String

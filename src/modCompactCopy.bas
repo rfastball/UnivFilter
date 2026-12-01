@@ -5,6 +5,8 @@ Attribute VB_Name = "modCompactCopy"
 ' @depends modInputParse, ClipboardAPI, modReport, AutoCloseMsgAPI
 Option Explicit
 
+Private Const BUSY_MSG As String = "다른 프로그램이 클립보드를 쓰고 있어 복사하지 못했습니다. 다시 시도해 주세요."
+
 ' Excel은 다중 영역 복사의 텍스트/HTML을 감싸는 사각형 전체로 렌더한다
 ' (docs/tasks/2026-12-01_multiarea_copy_probe.md). 연속 영역 하나의 텍스트는 정확하므로
 ' 영역마다 Excel에 렌더시키고 행/열 좌표로 다시 모은다. 서식/따옴표 처리는 Excel 것 그대로다.
@@ -69,61 +71,89 @@ Fail:
     Err.Raise errNum, "modCompactCopy", errDesc
 End Function
 
-' 연속 영역 하나를 Excel로 렌더해 보이는 행/열 좌표에 필드를 넣는다
+' 연속 영역 하나를 Excel로 렌더해 보이는 행/열 좌표에 필드를 넣는다.
+' 숨김이 섞이면 Excel의 텍스트/Link 규칙이 모드마다 다르다(docs/tasks/2026-12-01_multiarea_copy_probe.md 3차):
+' 필터는 Link를 보이는 셀 사각형으로 줄이고, 수동 숨김 행으로 시작하면 텍스트 앞에 빈 줄이 붙는다.
+' 그래서 통째 복사는 보이는 행/열 수와 맞을 때만 쓰고, 아니면 완전히 보이는 조각마다 복사한다.
 Private Sub CollectArea(ByVal rng As Range, ByVal rowMap As Object, ByVal colSeen As Object)
-    Dim rowNos() As Long, rowVis() As Boolean, nVisR As Long
-    Dim colNos() As Long, colVis() As Boolean, nVisC As Long
-    nVisR = Visibility(rng.Rows.Count, rng.Row, True, rng.Worksheet, rowNos, rowVis)
-    nVisC = Visibility(rng.Columns.Count, rng.Column, False, rng.Worksheet, colNos, colVis)
-    If nVisR = 0 Or nVisC = 0 Then Exit Sub
+    Dim ws As Worksheet, visRows() As Long, visCols() As Long, nR As Long, nC As Long
+    Set ws = rng.Worksheet
+    nR = VisibleNos(rng.Rows.Count, rng.Row, True, ws, visRows)
+    nC = VisibleNos(rng.Columns.Count, rng.Column, False, ws, visCols)
+    If nR = 0 Or nC = 0 Then Exit Sub
 
-    ' 클립보드 감시 프로그램(클립보드 기록 등)과 겹치면 Copy가 반영되지 않아 이전 영역 내용이 남을 수 있다.
-    ' Link가 이 영역을 가리킬 때까지 다시 복사한다. Link를 먼저 확인해야 뒤에 읽은 텍스트도 이 복사의 것이다.
-    Dim txt As String, want As String, t0 As Single
-    want = "[" & rng.Worksheet.Parent.Name & "]" & rng.Worksheet.Name & "!" & rng.Address(ReferenceStyle:=xlR1C1)
+    Dim full As String, vbox As String, lines As Collection, piece As Range
+    full = rng.Address(ReferenceStyle:=xlR1C1)
+    If nR = rng.Rows.Count And nC = rng.Columns.Count Then
+        Set lines = CopyLines(rng, full, full)
+        If lines Is Nothing Then Err.Raise vbObjectError + 702, "modCompactCopy", BUSY_MSG
+        If Not Fits(lines, nR, nC) Then Err.Raise vbObjectError + 701, "modCompactCopy", _
+            "Excel 복사 텍스트의 모양이 선택(" & nR & "행 x " & nC & "열)과 다릅니다."
+        PutLines lines, visRows, visCols, rowMap, colSeen
+        Exit Sub
+    End If
+
+    vbox = ws.Range(ws.Cells(visRows(1), visCols(1)), ws.Cells(visRows(nR), visCols(nC))).Address(ReferenceStyle:=xlR1C1)
+    Set lines = CopyLines(rng, full, vbox)
+    If Not lines Is Nothing Then
+        If Fits(lines, nR, nC) Then
+            PutLines lines, visRows, visCols, rowMap, colSeen
+            Exit Sub
+        End If
+    End If
+    ' 숨김과 보이는 칸이 섞인 영역은 2칸 이상이라 SpecialCells가 시트 전체로 번지지 않는다
+    For Each piece In Application.Intersect(rng, rng.SpecialCells(xlCellTypeVisible)).Areas
+        CollectArea piece, rowMap, colSeen
+    Next piece
+End Sub
+
+' 클립보드 감시 프로그램(클립보드 기록 등)과 겹치면 Copy가 반영되지 않아 이전 내용이 남을 수 있다.
+' Link가 이 영역(want1 또는 want2)을 가리킬 때까지 1초 동안 다시 복사하고, 못 맞추면 Nothing.
+' Link를 먼저 확인해야 뒤에 읽은 텍스트도 이 복사의 것이다.
+Private Function CopyLines(ByVal rng As Range, ByVal want1 As String, ByVal want2 As String) As Collection
+    Dim prefix As String, got As String, txt As String, t0 As Single
+    prefix = "[" & rng.Worksheet.Parent.Name & "]" & rng.Worksheet.Name & "!"
     t0 = Timer
     Do
         rng.Copy
-        If LinkItem(ClipboardAPI.GetClipboardLink()) = want Then
+        got = LinkItem(ClipboardAPI.GetClipboardLink())
+        If got = prefix & want1 Or got = prefix & want2 Then
             txt = ClipboardAPI.GetClipboardText()
-            If Len(txt) > 0 Then Exit Do
+            If Len(txt) > 0 Then
+                Set CopyLines = modInputParse.SplitGrid(txt, False)
+                Exit Function
+            End If
         End If
-        If Abs(Timer - t0) >= 1 Then
-            Err.Raise vbObjectError + 702, "modCompactCopy", "다른 프로그램이 클립보드를 쓰고 있어 복사하지 못했습니다. 다시 시도해 주세요."
-        End If
+        If Abs(Timer - t0) >= 1 Then Exit Function
         DoEvents
     Loop
-    Dim lines As Collection
-    Set lines = modInputParse.SplitGrid(txt, False)
+End Function
 
-    ' Excel 텍스트는 숨김 행을 뺀다(실측). 숨김 열은 미실측이라 어느 쪽이든 받고 숨김은 버린다.
-    Dim useAllRows As Boolean, useAllCols As Boolean
-    useAllRows = MatchCount(lines.Count, nVisR, rng.Rows.Count, "행")
+' 텍스트가 nR행이고 모든 행이 nC필드인지
+Private Function Fits(ByVal lines As Collection, ByVal nR As Long, ByVal nC As Long) As Boolean
+    Dim f As Collection
+    If lines.Count <> nR Then Exit Function
+    For Each f In lines
+        If f.Count <> nC Then Exit Function
+    Next f
+    Fits = True
+End Function
 
-    Dim fields As Collection, li As Long, ri As Long, fi As Long, ci As Long
-    Dim r As Long, rowD As Object
-    ri = 0
+' i번째 줄 j번째 필드를 (visRows(i), visCols(j)) 자리에 둔다
+Private Sub PutLines(ByVal lines As Collection, ByRef visRows() As Long, ByRef visCols() As Long, _
+                     ByVal rowMap As Object, ByVal colSeen As Object)
+    Dim li As Long, fi As Long, rowD As Object
     For li = 1 To lines.Count
-        ri = NextIndex(ri, rowVis, useAllRows)
-        Set fields = lines(li)
-        If li = 1 Then useAllCols = MatchCount(fields.Count, nVisC, rng.Columns.Count, "열")
-        If rowVis(ri) Then
-            r = rowNos(ri)
-            If rowMap.Exists(r) Then
-                Set rowD = rowMap(r)
-            Else
-                Set rowD = CreateObject("Scripting.Dictionary")
-                rowMap.Add r, rowD
-            End If
-            ci = 0
-            For fi = 1 To fields.Count
-                ci = NextIndex(ci, colVis, useAllCols)
-                If colVis(ci) Then
-                    rowD(colNos(ci)) = fields(fi)
-                    colSeen(colNos(ci)) = True
-                End If
-            Next fi
+        If rowMap.Exists(visRows(li)) Then
+            Set rowD = rowMap(visRows(li))
+        Else
+            Set rowD = CreateObject("Scripting.Dictionary")
+            rowMap.Add visRows(li), rowD
         End If
+        For fi = 1 To lines(li).Count
+            rowD(visCols(fi)) = lines(li)(fi)
+            colSeen(visCols(fi)) = True
+        Next fi
     Next li
 End Sub
 
@@ -136,41 +166,17 @@ Private Function LinkItem(ByVal raw As String) As String
     If lb > 0 Then LinkItem = Mid$(parts(1), lb) & "!" & parts(2)
 End Function
 
-' 행/열 번호와 표시 여부를 채우고 보이는 개수를 돌려준다
-Private Function Visibility(ByVal n As Long, ByVal start As Long, ByVal isRow As Boolean, ByVal ws As Worksheet, _
-                            ByRef nos() As Long, ByRef vis() As Boolean) As Long
-    Dim i As Long, hidden As Boolean
-    ReDim nos(1 To n): ReDim vis(1 To n)
-    For i = 1 To n
-        nos(i) = start + i - 1
-        If isRow Then hidden = ws.Rows(nos(i)).Hidden Else hidden = ws.Columns(nos(i)).Hidden
-        vis(i) = Not hidden
-        If vis(i) Then Visibility = Visibility + 1
+' 보이는 행(또는 열) 번호를 앞에서부터 채우고 개수를 돌려준다
+Private Function VisibleNos(ByVal n As Long, ByVal start As Long, ByVal isRow As Boolean, ByVal ws As Worksheet, _
+                            ByRef nos() As Long) As Long
+    Dim i As Long, isHidden As Boolean, k As Long
+    ReDim nos(1 To n)
+    For i = start To start + n - 1
+        If isRow Then isHidden = ws.Rows(i).Hidden Else isHidden = ws.Columns(i).Hidden
+        If Not isHidden Then k = k + 1: nos(k) = i
     Next i
+    VisibleNos = k
 End Function
-
-' 텍스트 개수가 보이는 개수면 False, 전체 개수면 True(숨김 포함 렌더), 둘 다 아니면 오류
-Private Function MatchCount(ByVal got As Long, ByVal nVisible As Long, ByVal nAll As Long, ByVal what As String) As Boolean
-    If got = nVisible Then
-        MatchCount = False
-    ElseIf got = nAll Then
-        MatchCount = True
-    Else
-        Err.Raise vbObjectError + 701, "modCompactCopy", _
-            "Excel 복사 텍스트의 " & what & " 수(" & got & ")가 선택(" & nVisible & ")과 다릅니다."
-    End If
-End Function
-
-' 다음 텍스트 필드가 대응하는 인덱스: 숨김 포함 렌더면 다음 칸, 아니면 다음 보이는 칸
-Private Function NextIndex(ByVal cur As Long, ByRef vis() As Boolean, ByVal useAll As Boolean) As Long
-    NextIndex = cur + 1
-    If Not useAll Then
-        Do While Not vis(NextIndex)
-            NextIndex = NextIndex + 1
-        Loop
-    End If
-End Function
-
 
 ' 행/열 번호 순으로 TSV를 만든다. 선택되지 않은 격자 칸은 빈 필드다.
 Private Function BuildText(ByVal rowMap As Object, ByVal colSeen As Object) As String

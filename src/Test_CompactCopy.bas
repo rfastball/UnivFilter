@@ -37,6 +37,28 @@ Public Sub Test_CC_Hidden()
     DropSheet
 End Sub
 
+' @desc 필터 중 숨은 행으로 시작/끝나는 범위와 띄엄띄엄 선택이 보이는 선택 셀만 나오는지 검증함
+' 필터는 Link를 보이는 셀 사각형으로 줄인다(3차 실측) - 숨은 끝 행이 있으면 범위 주소와 다르다.
+Public Sub Test_CC_FilteredEdges()
+    Dim ws As Worksheet: Set ws = PrepSheet()
+    ws.Range("A1:C10").AutoFilter Field:=1, Criteria1:=Array("a2", "a4", "a6", "a8", "a10"), Operator:=xlFilterValues
+    AssertText "cc_flt_trail", ws.Range("B2:B9"), "b2|b4|b6|b8", 4, 1
+    AssertText "cc_flt_lead_trail", ws.Range("B3:B9"), "b4|b6|b8", 3, 1
+    AssertText "cc_flt_multi", ws.Range("B2,B6"), "b2|b6", 2, 1
+    AssertText "cc_flt_block_cell", ws.Range("B2:B5,B8"), "b2|b4|b8", 3, 1
+    DropSheet
+End Sub
+
+' @desc 수동 숨김 행으로 시작하는 범위에서 Excel 텍스트 앞 빈 줄이 섞이지 않는지 검증함
+Public Sub Test_CC_ManualHiddenLeading()
+    Dim ws As Worksheet, r As Long
+    Set ws = PrepSheet()
+    For r = 3 To 9 Step 2: ws.Rows(r).Hidden = True: Next r
+    AssertText "cc_man_lead", ws.Range("B3:B9"), "b4|b6|b8", 3, 1
+    AssertText "cc_man_multi", ws.Range("B2:B4,B8"), "b2|b4|b8", 3, 1
+    DropSheet
+End Sub
+
 ' @desc 서식 표시값과 셀 안 줄바꿈 따옴표가 Excel 복사와 같은지 검증함
 Public Sub Test_CC_ExcelRendering()
     Dim ws As Worksheet: Set ws = PrepSheet()
