@@ -104,7 +104,9 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 ### 실행 중단과 설정 복원
 
 RunFilter(폼/퀵 공용)는 EnableCancelKey를 xlErrorHandler로 바꾸어 Esc/Ctrl+Break를
-오류 18로 받고, 알림 없이(ErrMsg 빈 문자열, Excel 기본 동작처럼 조용히) 실패 결과로 반환한다. 오류 처리/복원 동안 xlDisabled로 재중단을 막는다.
+오류 18로 받고, 알림 없이(ErrMsg 빈 문자열, Excel 기본 동작처럼 조용히) 실패 결과로 반환한다.
+중단은 스캔/토큰화/매칭(시트를 바꾸지 않는 구간)에서만 받는다. 적용 단계부터는 xlDisabled라 Esc가
+"전혀 안 바뀜" 아니면 "끝까지 적용" 둘 중 하나가 된다(반쯤 적용된 필터 없음, 되돌리기 없음). 오류 처리/복원 동안 xlDisabled로 재중단을 막는다.
 Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의 중단 설정을 돌려준다.
 커서는 변경하지 않는다. 회귀 소유자는 Test_PL_RestoresSettings이며 실제 키 및 재중단
 검증 기록은 [중단 복원 검증](docs/tasks/2026-10-22_interrupt_restore.md)에 있다.
@@ -182,7 +184,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   오른쪽 열이 차 있는 표만 `ListColumns.Add/Delete`(실 fixture 86ms 대 Resize 8ms). `CustomOrder`/`AddCustomList`는
   콤마 분해/등록 한도로 기각. 실 fixture 91k행 추가 비용: 일반 범위 붙여넣기 20/200/2000개 12/18/82ms, 표 17/48/113ms,
   가시 8.2만행이 3천 Area로 흩어진 최악 437ms. 많은 행이 옮겨지면 다음 필터 1회가 재스캔(+80ms).
-- 실패는 필터를 유지한 채 `WarningMessage`로 안내하고, Esc(오류 18)만 RunFilter 중단으로 전파한다.
+- 실패는 필터를 유지한 채 `WarningMessage`로 안내한다(정렬 시점에는 RunFilter가 중단 키를 막고 있다. 직접 호출 시의 오류 18만 호출부로 전파).
   VBA 정렬이라 Ctrl+Z로 되돌릴 수 없다. 회귀 소유자: `Test_PasteOrder`.
 
 ### 압축 복사 계약 (docs/tasks/2026-12-01_multiarea_copy_probe.md)

@@ -66,6 +66,10 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     matchedRows = outcome("MatchedRows")
 
     ' 4. 적용
+    ' 여기까지는 시트를 바꾸지 않았다. 여기부터는 중단 키를 막아 Esc가 "전혀 안 바뀜" 아니면
+    ' "끝까지 적용" 둘 중 하나만 되게 한다(반쯤 적용된 필터 없음). 조건을 읽어 두었다 되돌리는
+    ' 방식은 읽지 못하는 조건 종류가 있고 정렬은 되돌릴 수 없어 쓰지 않는다.
+    Application.EnableCancelKey = xlDisabled
     Dim applyInfo As Object
     Dim expectedRows As Long
     expectedRows = -1
