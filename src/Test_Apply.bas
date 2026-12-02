@@ -260,6 +260,48 @@ Public Sub Test_AP_WildcardLiteral()
     DropSheet
 End Sub
 
+' @desc 연산자로 시작하는 텍스트 값의 배열 리터럴 적용을 검증함(P19)
+Public Sub Test_AP_OperatorText()
+    Dim ws As Worksheet
+    Set ws = PrepSheet()
+    ws.Range("A:A").NumberFormat = "@"
+    ' 행: 2=>10 3=<5 4==x 5=x 6=a
+    PutTextCol ws, Array(">10", "<5", "'=x", "x", "a")
+    Dim area As Range
+    Set area = ws.Range("A1:A6")
+
+    Dim sel As New clsSet
+    sel.Add ">10"
+    modApply.ApplyDisplays area, 1, sel, False, False
+    LogShim.AssertEq "ap_op_gt_visible", CLng(1), modApply.CountVisibleRows(area)
+    LogShim.AssertEq "ap_op_gt_row", False, ws.Rows(2).Hidden
+
+    ' = 로 시작하는 값이 x 행을 끌어오면 안 된다
+    sel.Clear
+    sel.Add "=x"
+    modApply.ApplyDisplays area, 1, sel, False, False
+    LogShim.AssertEq "ap_op_eq_visible", CLng(1), modApply.CountVisibleRows(area)
+    LogShim.AssertEq "ap_op_eq_row", False, ws.Rows(4).Hidden
+
+    sel.Clear
+    sel.Add "<5"
+    sel.Add "a"
+    modApply.ApplyDisplays area, 1, sel, False, False
+    LogShim.AssertEq "ap_op_pair_visible", CLng(2), modApply.CountVisibleRows(area)
+
+    ' 제외 여집합: 연산자 값이 섞여도 "a"만 숨긴다
+    Dim comp As New clsSet
+    comp.Add ">10"
+    comp.Add "<5"
+    comp.Add "=x"
+    comp.Add "x"
+    modApply.ApplyDisplays area, 1, comp, False, False
+    LogShim.AssertEq "ap_op_exclude_visible", CLng(4), modApply.CountVisibleRows(area)
+    LogShim.AssertEq "ap_op_exclude_a_hidden", True, ws.Rows(6).Hidden
+
+    DropSheet
+End Sub
+
 ' @desc 회계 열 스캔-값브리지-적용 e2e를 검증함 (실측 P6 확정 경로)
 Public Sub Test_AP_AccountingE2E()
     Dim ws As Worksheet

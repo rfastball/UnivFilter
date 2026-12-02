@@ -77,7 +77,12 @@ Public Function ApplyDisplays(ByVal rngFilterArea As Range, ByVal lField As Long
         Dim i As Long
         ' 숫자 인덱스 반복 조회는 대규모 Collection에서 급격히 느려진다.
         For Each vKey In shortItems
-            arr(i) = vKey
+            ' 배열 항목도 앞 글자 < > 는 1004, = 는 등호 연산자로 소비된다(P19, 항목 수 무관).
+            ' "="를 하나 더 붙이면 모든 항목 수에서 리터럴로 매칭된다.
+            Select Case Left$(vKey, 1)
+                Case "=", "<", ">": arr(i) = "=" & vKey
+                Case Else: arr(i) = vKey
+            End Select
             i = i + 1
         Next vKey
         If bIncludeBlanks Then arr(n - 1) = "="

@@ -22,7 +22,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유다:
 - 61-포맷 전수: `../../AutoFilterTest/src/docs/reference/winner_table.csv`
-- 갭 프로브 P1~P17: `../../AutoFilterTest/src/docs/reference/gap-probe-findings.md`
+- 갭 프로브 P1~P19: `../../AutoFilterTest/src/docs/reference/gap-probe-findings.md`
 
 핵심 사실:
 1. **AutoFilter 등호/xlFilterValues는 렌더링된 표시 문자열로 매칭한다** (값 아님).
@@ -46,6 +46,9 @@ AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유�
    ID 14/22, 통화 5/7, 회계 44)을 미국식으로 돌려줘 틀린다(`1/3/2024`, `($1,234)`). 로컬 서식은 맞지만 TEXT가
    못 읽는 토큰 3종만 `modColumnScan.NormFmt`가 바꾼다: 따옴표 밖 이스케이프 `!c` -> `"c"`(구 `!` 일괄 제거는
    `0\0`을 `12`로 조용히 틀림), 로컬 색 이름(`[빨강]`, `[녹청]`, `[색N]` 등 9종) -> 영문, `G/표준` -> `General`.
+10. **연산자로 시작하는 값(P19)**: 배열 항목은 항목 수와 무관하게 앞 글자 `<` `>`면 오류 1004, `=`면 등호
+   연산자로 소비된다(`"=x"`가 `x`를 매칭). 그런 항목만 앞에 `=`를 하나 더 붙이면 리터럴로 매칭된다
+   (`modApply.ApplyDisplays`). 와일드카드 규칙(6번)과는 독립이다.
 
 **이 사실들에 반하는 "개선"(서식 파싱 재도입, 타입 잠금 부활, 날짜 특례 추가)을 하지 말 것.**
 새 동작 의문이 생기면 추측하지 말고 AutoFilterTest에 프로브를 추가해 실측한다.
