@@ -9,7 +9,7 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 열 표시키 집합/값 지도/지문 보관 담당
+' @desc 열 렌더키 배열/표시키 집합/지문 보관 담당
 Option Explicit
 
 ' 지연 우주(docs/tasks/2026-07-10_lazy_universe_design.md): 우주의 원본은 행별
@@ -18,9 +18,6 @@ Option Explicit
 
 ' 표시 키 집합: AutoFilter가 실제로 매칭하는 문자열의 우주 (빈칸 제외)
 Private mDisplays As clsSet
-' 값 지도: CStr(Value2) -> 그 값을 렌더링하는 표시 키들의 vbNullChar 연결 문자열
-' (숫자/날짜 셀만. clsSet 대신 문자열인 이유 = 값당 객체 생성 비용, modColumnScan 참조)
-Private mValueMap As Object
 ' 행수 지도: 표시 키 -> 해당 키의 행수 (적용 자가검증용)
 Private mRowCountByKey As Object
 Private mBlankCount As Long
@@ -36,11 +33,10 @@ Private mFallbackFormats As Collection
 Private mIndexesBuilt As Boolean
 
 ' @desc 스캔 산출물 주입받아 자산을 초기화함
-Public Sub Init(ByVal displaySet As clsSet, ByVal valueMap As Object, _
-                ByVal rowCountByKey As Object, ByVal lBlankCount As Long, _
-                ByVal lRowCount As Long, ByVal sID As String, ByVal sig As clsColSig)
+Public Sub Init(ByVal displaySet As clsSet, ByVal rowCountByKey As Object, _
+                ByVal lBlankCount As Long, ByVal lRowCount As Long, _
+                ByVal sID As String, ByVal sig As clsColSig)
     Set mDisplays = displaySet
-    Set mValueMap = valueMap
     Set mRowCountByKey = rowCountByKey
     mBlankCount = lBlankCount
     mRowCount = lRowCount
@@ -88,7 +84,6 @@ Public Sub PatchRendered(ByRef rowsChanged() As Long, ByRef newKeys() As String,
     ' 지연 인덱스 무효화 - 다음 소비자 접근 시 RenderedVec에서 재구축
     mIndexesBuilt = False
     Set mDisplays = Nothing
-    Set mValueMap = Nothing
     Set mRowCountByKey = Nothing
 End Sub
 
@@ -131,11 +126,6 @@ Public Property Get Displays() As clsSet
     Set Displays = mDisplays
 End Property
 
-Public Property Get ValueMap() As Object
-    EnsureIndexes
-    Set ValueMap = mValueMap
-End Property
-
 Public Property Get RowCountByKey() As Object
     EnsureIndexes
     Set RowCountByKey = mRowCountByKey
@@ -172,16 +162,14 @@ Public Function ExpectedRows(ByVal keySet As clsSet, ByVal bWithBlanks As Boolea
     ExpectedRows = n
 End Function
 
-' 지연 인덱스 구축: RenderedVec + 지문 ContentVec 1패스로 집합/값지도/행수지도 생성.
-' 누적 규칙은 구 렌더 경로와 동일(빈칸 제외, Double만 값지도, 대소문자 무시 키).
+' 지연 인덱스 구축: RenderedVec + 지문 ContentVec 1패스로 집합/행수지도 생성.
+' 누적 규칙은 구 렌더 경로와 동일(빈칸 제외, 대소문자 무시 키).
 Private Sub EnsureIndexes()
     If mIndexesBuilt Then Exit Sub
 
     Dim rowByKey As Object
     Set rowByKey = CreateObject("Scripting.Dictionary")
     rowByKey.CompareMode = vbTextCompare
-    Dim vm As Object
-    Set vm = CreateObject("Scripting.Dictionary")
 
     Dim v2 As Variant
     v2 = mSignature.ContentVec
@@ -191,7 +179,6 @@ Private Sub EnsureIndexes()
         If Not IsEmpty(v2(i, 1)) Then
             k = mRenderedVec(i)
             rowByKey(k) = rowByKey(k) + 1
-            If VarType(v2(i, 1)) = vbDouble Then AppendVm vm, CStr(v2(i, 1)), k
         End If
     Next i
 
@@ -199,18 +186,6 @@ Private Sub EnsureIndexes()
     displays.LoadFromArray rowByKey.Keys
 
     Set mDisplays = displays
-    Set mValueMap = vm
     Set mRowCountByKey = rowByKey
     mIndexesBuilt = True
-End Sub
-
-' 값 지도에 표시 키를 vbNullChar로 이어붙인다.
-Private Sub AppendVm(ByVal vm As Object, ByVal vk As String, ByVal key As String)
-    If vm.exists(vk) Then
-        If InStr(1, vbNullChar & vm(vk) & vbNullChar, vbNullChar & key & vbNullChar) = 0 Then
-            vm(vk) = vm(vk) & vbNullChar & key
-        End If
-    Else
-        vm(vk) = key
-    End If
 End Sub

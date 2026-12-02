@@ -120,7 +120,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 전체숨김/필드해제, 가시행 계수, 붙여넣은 순서 정렬 |
 | `modReport` | 상태/누락/보정/경고 메시지 구성 + 누락 클립보드 복사 |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
-| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(Displays/ValueMap/RowCountByKey) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) |
+| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(Displays/RowCountByKey) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
@@ -154,8 +154,8 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
   균일/혼합 서식은 지문의 블록 서식을 사용한다. 분할 예산 초과 시에는 셀별 스캔에서
   숫자/텍스트/빈칸을 포함한 모든 행의 고유 서식을 관측해 FallbackFormats에 보관한다.
   후보 멤버십은 해당 서식의 행에 한정하지 않고 열 전체에서 판정한다.
-- **수동 인덱스 자산**: 테스트/벤치가 Init으로 직접 주입한 자산은 기존 ValueMap 조회를
-  유지한다. 실제 비어 있지 않은 열을 스캔한 자산은 이 경로를 사용하지 않는다.
+- **수동 인덱스 자산**: Init으로 직접 주입한 자산(렌더 배열 없음)은 표시 레인만 쓴다.
+  값 레인 검증은 시트를 스캔한 자산으로 한다(Test_MT_ValueBridge).
 - **부분일치**: 기존 표시키 부분 문자열 검색을 유지하며 값 보정을 하지 않는다.
 
 회귀 소유자: Test_CS_FallbackMatch. 강제 폴백 훅과 분할 실패 지문을 사용해

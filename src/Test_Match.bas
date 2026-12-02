@@ -2,11 +2,13 @@ Attribute VB_Name = "Test_Match"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc modMatch 2레인 매칭 계약 단위테스트 담당
-' @depends modMatch, modInputParse, clsColAsset, clsSet, LogShim
+' @depends modMatch, modColumnScan, clsColAsset, clsSet, LogShim
 Option Explicit
 
-' 2026-07 재설계 스펙: 인메모리 자산으로 시트 없이 매칭 로직을 고정한다.
-' 자산: 표시 {"0.50","50%","1,000","Apple"}, 값지도 {0.5->[0.50,50%], 1000->[1,000]}
+Private Const SHEET_NAME As String = "UF_MatchTest"
+
+' 표시 레인/부분일치는 인메모리 자산으로 시트 없이 고정한다: 표시 {"0.50","50%","1,000","Apple"}.
+' 값 레인은 실제 경로(렌더 배열 + 블록 서식 후보)라 같은 표시를 시트로 만든다.
 
 ' @desc 표시 레인 완전일치(대소문자 무시 포함)를 검증함
 Public Sub Test_MT_DisplayExact()
@@ -25,8 +27,18 @@ End Sub
 
 ' @desc 값 레인 브리지(값쌍둥이 전개 + 자동보정 기록)를 검증함
 Public Sub Test_MT_ValueBridge()
+    Dim ws As Worksheet
+    Set ws = PrepSheet()
+    ws.Range("A1").NumberFormat = "0.00"
+    ws.Range("A1").Value = 0.5
+    ws.Range("A2").NumberFormat = "0%"
+    ws.Range("A2").Value = 0.5
+    ws.Range("A3").NumberFormat = "#,##0"
+    ws.Range("A3").Value = 1000
+    ws.Range("A4").Value = "Apple"
     Dim asset As clsColAsset
-    Set asset = BuildTestAsset()
+    Set asset = modColumnScan.BuildAsset(ws.Range("A1:A4"), "T")
+    LogShim.AssertEq "mt_bridge_rendered", True, asset.HasRendered
 
     ' "0.5"는 표시에 없음 -> 값 0.5의 표시쌍둥이 2개로 전개 (FACT 3 의미론)
     Dim r As Object
@@ -50,6 +62,7 @@ Public Sub Test_MT_ValueBridge()
     ' 표시 레인 적중 시 값 레인 미가동 (0.50은 보정 없이 그 표시만)
     Set r = modMatch.Execute(Array("0.50"), asset, False, True)
     LogShim.AssertEq "mt_display_wins", CLng(1), r("Matched").Count
+    DropSheet
 End Sub
 
 ' @desc 누락 판정과 혼합 입력 분류를 검증함
@@ -103,7 +116,7 @@ Public Sub Test_MT_PartialHybrid()
         Next value
         Set emptyMap = CreateObject("Scripting.Dictionary")
         Set asset = New clsColAsset
-        asset.Init displays, emptyMap, emptyMap, 0, displays.Count, "혼합 단위검증", Nothing
+        asset.Init displays, emptyMap, 0, displays.Count, "혼합 단위검증", Nothing
         ReDim tokens(1 To n)
         For i = 1 To n
             tokens(i) = "MISS" & CStr(i)
@@ -167,12 +180,6 @@ Private Function BuildTestAsset() As clsColAsset
     displays.Add "1,000"
     displays.Add "Apple"
 
-    ' 값 지도 값은 vbNullChar 연결 문자열 (modColumnScan 성능 계약)
-    Dim vm As Object
-    Set vm = CreateObject("Scripting.Dictionary")
-    vm(CStr(0.5)) = "0.50" & vbNullChar & "50%"
-    vm(CStr(1000#)) = "1,000"
-
     Dim rbk As Object
     Set rbk = CreateObject("Scripting.Dictionary")
     rbk.CompareMode = vbTextCompare
@@ -182,9 +189,34 @@ Private Function BuildTestAsset() As clsColAsset
     rbk("Apple") = 1
 
     Dim asset As New clsColAsset
-    asset.Init displays, vm, rbk, 1, 5, "TEST!A1", Nothing
+    asset.Init displays, rbk, 1, 5, "TEST!A1", Nothing
     Set BuildTestAsset = asset
 End Function
+
+Private Function PrepSheet() As Worksheet
+    Dim ws As Worksheet
+    On Error Resume Next
+    Set ws = ThisWorkbook.Worksheets(SHEET_NAME)
+    On Error GoTo 0
+    If ws Is Nothing Then
+        Set ws = ThisWorkbook.Worksheets.Add( _
+            After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+        ws.Name = SHEET_NAME
+    End If
+    ws.AutoFilterMode = False
+    ws.Cells.Clear
+    Set PrepSheet = ws
+End Function
+
+Private Sub DropSheet()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SHEET_NAME).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
 
 Private Function MissingCount(ByVal r As Object) As Long
     Dim arr As Variant

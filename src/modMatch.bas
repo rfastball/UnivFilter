@@ -5,12 +5,12 @@ Attribute VB_Name = "modMatch"
 ' @depends modInputParse, modColumnScan, clsSet, clsColAsset, clsColSig
 Option Explicit
 
-' 지연 우주(Stage C): RenderedVec 보유 자산의 완전일치는 인덱스(집합/지도) 없이
+' 지연 우주(Stage C): RenderedVec 보유 자산의 완전일치는 인덱스(집합) 없이
 ' 자산 내부 렌더키 1패스 멤버십(ScanCount, 실측 91k행 ~10ms)으로 매칭하고, 매칭
 ' 행수를 부산물(MatchedRows)로 반환해 자가검증이 스캔에 공짜로 얹힌다. 값 레인은
 ' "파싱값이 블록 서식으로 렌더되면 우주에 어떤 키인가"(RenderValueKey) 후보의
-' 멤버십 - 셀별 폴백도 같은 경로를 사용한다. 부분일치/수동 인덱스 자산은
-' 기존 인덱스 경로 유지(지연 구축 1회, MatchedRows=-1).
+' 멤버십 - 셀별 폴백도 같은 경로를 사용한다. 부분일치는 지연 인덱스 경로
+' (구축 1회, MatchedRows=-1). 렌더 배열이 없는 Init 자산(빈 범위/테스트)은 표시 레인만.
 
 ' @desc 토큰 배열과 자산 받아 매칭/누락/보정 결과 반환, 토큰 없으면 빈 결과 반환
 Public Function Execute(ByVal vTokens As Variant, ByVal asset As clsColAsset, _
@@ -40,7 +40,7 @@ Public Function Execute(ByVal vTokens As Variant, ByVal asset As clsColAsset, _
         End If
         For i = LBound(vTokens) To UBound(vTokens)
             t = CStr(vTokens(i))
-            If Not MatchToken(t, asset, bPartial, matched, corrections, keys, bValueCorrection) Then
+            If Not MatchToken(t, asset, bPartial, matched, keys) Then
                 missing.Add t
             End If
         Next i
@@ -204,11 +204,10 @@ Private Function BlockFormats(ByVal asset As clsColAsset) As Collection
     Set BlockFormats = c
 End Function
 
-' 토큰 1개를 표시 레인 -> 값 레인 순으로 매칭한다. 성공 시 True.
+' 토큰 1개를 매칭한다(부분일치 또는 렌더 배열 없는 자산의 표시 레인). 성공 시 True.
 Private Function MatchToken(ByVal t As String, ByVal asset As clsColAsset, _
                             ByVal bPartial As Boolean, ByVal matched As clsSet, _
-                            ByVal corrections As Object, ByRef keys As Variant, _
-                            ByVal bValueCorrection As Boolean) As Boolean
+                            ByRef keys As Variant) As Boolean
     Dim hit As Boolean
 
     If bPartial Then
@@ -220,33 +219,9 @@ Private Function MatchToken(ByVal t As String, ByVal asset As clsColAsset, _
                 hit = True
             End If
         Next k
-    Else
-        ' 표시 레인: 보이는 그대로 입력한 경우
-        If asset.Displays.Contains(t) Then
-            matched.Add t
-            hit = True
-        ElseIf bValueCorrection Then
-            ' 값 레인: 숫자/날짜 해석 -> 값 지도 -> 표시 키 합류 (자동보정 기록)
-            ' 값 지도 값은 vbNullChar 연결 문자열 (성능 계약 - modColumnScan 참조)
-            Dim cands As Variant
-            cands = modInputParse.TryParseValues(t)
-
-            Dim j As Long, key As String, corr As String
-            Dim parts() As String, d As Long
-            For j = LBound(cands) To UBound(cands)
-                key = CStr(cands(j))
-                If asset.ValueMap.exists(key) Then
-                    parts = Split(asset.ValueMap(key), vbNullChar)
-                    For d = 0 To UBound(parts)
-                        matched.Add parts(d)
-                        If Len(corr) > 0 Then corr = corr & ", "
-                        corr = corr & parts(d)
-                    Next d
-                    hit = True
-                End If
-            Next j
-            If hit Then corrections(t) = corr
-        End If
+    ElseIf asset.Displays.Contains(t) Then
+        matched.Add t
+        hit = True
     End If
 
     MatchToken = hit

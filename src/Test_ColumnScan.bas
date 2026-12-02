@@ -24,7 +24,6 @@ Public Sub Test_CS_UniformNumber()
 
     LogShim.AssertEq "cs_num_displays", CLng(2), asset.Displays.Count
     LogShim.AssertEq "cs_num_has_comma", True, asset.Displays.Contains("1,000")
-    LogShim.AssertEq "cs_num_vmap", True, asset.ValueMap.exists(CStr(1000#))
     LogShim.AssertEq "cs_num_blank", CLng(1), asset.BlankCount
     LogShim.AssertEq "cs_num_rows", CLng(4), asset.RowCount
     LogShim.AssertEq "cs_num_rowbykey", CLng(2), CLng(asset.RowCountByKey("1,000"))
@@ -142,7 +141,7 @@ Public Sub Test_CS_Accounting()
     DropSheet
 End Sub
 
-' @desc 혼합 서식(값쌍둥이) 열의 표시 분리와 값 지도 통합을 검증함
+' @desc 혼합 서식(값쌍둥이) 열이 표시 키로 분리되는지 검증함
 Public Sub Test_CS_MixedFormats()
     Dim ws As Worksheet
     Set ws = PrepSheet()
@@ -157,8 +156,6 @@ Public Sub Test_CS_MixedFormats()
     LogShim.AssertEq "cs_mix_displays", CLng(2), asset.Displays.Count
     LogShim.AssertEq "cs_mix_050", True, asset.Displays.Contains("0.50")
     LogShim.AssertEq "cs_mix_50pct", True, asset.Displays.Contains("50%")
-    LogShim.AssertEq "cs_mix_vmap_twins", CLng(2), _
-        CLng(UBound(Split(asset.ValueMap(CStr(0.5)), vbNullChar)) + 1)
 
     DropSheet
 End Sub
@@ -212,10 +209,6 @@ Public Sub Test_CS_GeneralNarrow()
     LogShim.AssertEq "cs_gennar_frac", True, asset.Displays.Contains(expFrac)
     ' 잘린 현재폭형이 키로 새면 안 된다
     LogShim.AssertEq "cs_gennar_no_trunc", False, asset.Displays.Contains(narrowBig)
-    ' 값 지도도 캐논형으로 연결
-    LogShim.AssertEq "cs_gennar_vmap", True, _
-        (InStr(vbNullChar & asset.ValueMap(CStr(123456789012#)) & vbNullChar, _
-               vbNullChar & expBig & vbNullChar) > 0)
     ' 폭 복원
     LogShim.AssertEq "cs_gennar_width_restored", CDbl(6), ws.Columns("A").ColumnWidth
 
@@ -236,9 +229,6 @@ Public Sub Test_CS_DateAndText()
 
     LogShim.AssertEq "cs_date_one_key", CLng(1), asset.Displays.Count
     LogShim.AssertEq "cs_date_two_rows", CLng(2), CLng(asset.RowCountByKey("2024-01-03"))
-    ' 값 지도에는 실제 날짜만 (시리얼 키)
-    LogShim.AssertEq "cs_date_vmap", True, _
-        asset.ValueMap.exists(CStr(CDbl(DateSerial(2024, 1, 3))))
 
     DropSheet
 End Sub
@@ -268,9 +258,6 @@ Public Sub Test_CS_BlockMixed()
     ' 행수 누적: 블록1 2행, 블록2 2행
     LogShim.AssertEq "cs_block_rows1", CLng(2), CLng(asset.RowCountByKey("1,000"))
     LogShim.AssertEq "cs_block_rows2", CLng(2), CLng(asset.RowCountByKey("2000"))
-    ' 값 지도: 같은 값 1000/2000이 서로 다른 표시로 분리
-    LogShim.AssertEq "cs_block_vmap_1000", "1,000", CStr(asset.ValueMap(CStr(1000#)))
-    LogShim.AssertEq "cs_block_vmap_2000", "2000", CStr(asset.ValueMap(CStr(2000#)))
 
     DropSheet
 End Sub
@@ -625,33 +612,16 @@ Private Sub AssertEquiv(ByVal cas As String, ByVal rng As Range)
     LogShim.AssertEq cas & "_bulk_ok", True, okBulk
     If Not okBulk Then Exit Sub
 
-    ' 집계: 현행 누적 규칙과 동일(빈칸 제외 행수 합산, Double만 값지도, 대소문자 무시 키)
+    ' 집계: 현행 누적 규칙과 동일(빈칸 제외 행수 합산, 대소문자 무시 키)
     Dim rbk2 As Object
     Set rbk2 = CreateObject("Scripting.Dictionary")
     rbk2.CompareMode = vbTextCompare
-    Dim vm2 As Object
-    Set vm2 = CreateObject("Scripting.Dictionary")
-    Dim i As Long, vk As String
+    Dim i As Long
     For i = 1 To nRows
-        If Not IsEmpty(v2(i, 1)) Then
-            rbk2(keys(i)) = rbk2(keys(i)) + 1
-            If Not IsError(v2(i, 1)) Then
-                If VarType(v2(i, 1)) = vbDouble Then
-                    vk = CStr(v2(i, 1))
-                    If vm2.exists(vk) Then
-                        If InStr(1, vbNullChar & vm2(vk) & vbNullChar, _
-                                 vbNullChar & keys(i) & vbNullChar) = 0 Then
-                            vm2(vk) = vm2(vk) & vbNullChar & keys(i)
-                        End If
-                    Else
-                        vm2(vk) = keys(i)
-                    End If
-                End If
-            End If
-        End If
+        If Not IsEmpty(v2(i, 1)) Then rbk2(keys(i)) = rbk2(keys(i)) + 1
     Next i
 
-    ' 전수 대조: 빈칸 수 / 키 집합+행수 / 값지도
+    ' 전수 대조: 빈칸 수 / 키 집합+행수
     LogShim.AssertEq cas & "_blank", CLng(asset.BlankCount), CLng(blank2)
     LogShim.AssertEq cas & "_nkeys", CLng(asset.Displays.Count), CLng(rbk2.Count)
 
@@ -665,19 +635,6 @@ Private Sub AssertEquiv(ByVal cas As String, ByVal rng As Range)
         End If
     Next k
     LogShim.AssertEq cas & "_keys_equiv", "", mis
-
-    Dim vmMis As String
-    LogShim.AssertEq cas & "_vm_n", CLng(asset.ValueMap.Count), CLng(vm2.Count)
-    For Each k In vm2.Keys
-        If Not asset.ValueMap.exists(k) Then
-            If Len(vmMis) < 150 Then vmMis = vmMis & "+[" & k & "]"
-        ElseIf CStr(asset.ValueMap(k)) <> CStr(vm2(k)) Then
-            If Len(vmMis) < 150 Then vmMis = vmMis & "#[" & k & " " & _
-                Replace(CStr(asset.ValueMap(k)), vbNullChar, "|") & "/" & _
-                Replace(CStr(vm2(k)), vbNullChar, "|") & "]"
-        End If
-    Next k
-    LogShim.AssertEq cas & "_vm_equiv", "", vmMis
 End Sub
 
 ' 회계 원화(* 패딩 + fmtLocal ! 이스케이프 유발) 영문 서식을 만든다.

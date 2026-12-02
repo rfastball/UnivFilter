@@ -1,7 +1,7 @@
 Attribute VB_Name = "modColumnScan"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 열 1회 스캔해 표시키/값지도 자산 구축 담당
+' @desc 열 1회 스캔해 행별 표시키 자산 구축 담당
 ' @depends clsColAsset, clsColSig, clsSet, modLogger
 Option Explicit
 
@@ -18,13 +18,12 @@ Option Explicit
 ' 성능 계약 (지연 우주 - docs/tasks/2026-07-10_lazy_universe_design.md):
 '  - 균일/혼합 블록: 블록별 Application.Text(배열) 1회 벌크 렌더(RenderBlockBulk)로
 '    행별 표시키 배열(RenderedVec)을 생산한다. 실측 91,235행 = COM 1회 ~100ms.
-'    집합/지도 인덱스는 자산(clsColAsset)이 소비자 최초 접근 시 지연 구축.
+'    집합/행수 인덱스는 자산(clsColAsset)이 소비자 최초 접근 시 지연 구축.
 '  - 혼합 서식: 실데이터는 셀별 랜덤이 아니라 '서식 블록'이다. NumberFormatLocal이
 '    혼합 범위에서 Null인 성질을 이진 분할로 재귀해 블록 경계만 찾는다(TryPartition,
 '    O(블록수 x logN) 프로브 - 지문 계산이 수행).
 '  - 병리적(셀마다 다른 서식, 예산 초과) 또는 벌크 실패(희소): 셀별 렌더 폴백
 '    (BuildPerCell)도 렌더키 배열을 구축해 같은 매칭 경로를 사용한다.
-'  - 값 지도 값은 clsSet 대신 vbNullChar 연결 문자열 - 값당 객체 생성 비용 회피.
 
 Private Const PARTITION_BUDGET As Long = 2000
 
@@ -80,19 +79,12 @@ End Function
 ' 지문이 이미 읽은 Value2/서식분할을 재사용한다(렌더만 수행, 추가 Value2 COM 없음).
 Public Function BuildAssetFromSig(ByVal rngCol As Range, ByVal sID As String, _
                                   ByVal sig As clsColSig) As clsColAsset
-    Dim displays As New clsSet
-    Dim vm As Object
-    Set vm = CreateObject("Scripting.Dictionary")
-    Dim rowByKey As Object
-    Set rowByKey = CreateObject("Scripting.Dictionary")
-    rowByKey.CompareMode = vbTextCompare
-
     Dim asset As New clsColAsset
     Dim rTarget As Range
     Set rTarget = ResolveTarget(rngCol)
 
     If rTarget Is Nothing Then
-        asset.Init displays, vm, rowByKey, 0, 0, sID, sig
+        asset.Init New clsSet, CreateObject("Scripting.Dictionary"), 0, 0, sID, sig
         Set BuildAssetFromSig = asset
         Exit Function
     End If
