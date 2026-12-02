@@ -150,7 +150,8 @@ Private Function VisibleIndexes(ByVal rng As Range, ByVal isRow As Boolean, ByRe
 End Function
 
 ' 클립보드 Link 형식("Excel\0경로\[통합문서]시트\0R1C1참조\0\0")이 가리키는 원본 범위, 못 찾으면 Nothing
-Private Function LinkSource() As Range
+' @desc 클립보드 Link 받아 엑셀 복사 원본 범위 반환, 못 찾으면 Nothing 반환
+Public Function LinkSource() As Range
     Dim raw As String, parts() As String, topic As String, lb As Long, rb As Long
     raw = ClipboardAPI.GetClipboardLink()
     If Len(raw) = 0 Then Exit Function

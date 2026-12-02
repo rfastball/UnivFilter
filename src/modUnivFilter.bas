@@ -2,7 +2,7 @@ Attribute VB_Name = "modUnivFilter"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 메뉴 진입과 폼 기동 담당
-' @depends frmFilter01, modCache, modLogger, AutoCloseMsgAPI
+' @depends frmFilter01, modCache, modLogger, modVisiblePaste, AutoCloseMsgAPI
 Option Explicit
 
 ' ==============================================================================
@@ -40,7 +40,7 @@ Public Sub OpenFilterForm(ByVal targetCell As Range, Optional ByVal atCursor As 
     bAuto = EnsureAutoFilter(targetCell)
     Set frm = GetFilterForm(targetCell)
     If frm Is Nothing Then
-        If bAuto Then targetCell.Parent.AutoFilterMode = False
+        If bAuto Then SetAutoFilter targetCell, False
         AutoCloseMsgAPI.AutoCloseMsgBox_Popup "표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.", 1, "UnivFilter 알림"
         Exit Sub
     End If
@@ -95,10 +95,23 @@ Public Function EnsureAutoFilter(ByVal targetCell As Range) As Boolean
     If rgn.Rows.Count < 2 Then Exit Function
     ' 보호된 시트나 표와 겹친 영역은 켜지 못한다 - 기존 안내로 넘긴다
     On Error Resume Next
-    rgn.AutoFilter
+    SetAutoFilter rgn, True
     If Err.Number = 0 Then EnsureAutoFilter = ws.AutoFilterMode
     On Error GoTo 0
 End Function
+
+' 자동 필터를 켜고 끄면 Excel이 복사 모드(점선)를 풀며 클립보드를 비운다 - 원본을 다시 복사해 되살린다.
+' @desc 범위와 켜기 여부 받아 자동 필터를 켜거나 끄되 복사 상태를 유지함
+Public Sub SetAutoFilter(ByVal rng As Range, ByVal turnOn As Boolean)
+    Dim mode As Long, src As Range
+    mode = Application.CutCopyMode
+    If mode <> 0 Then Set src = modVisiblePaste.LinkSource()
+    If turnOn Then rng.AutoFilter Else rng.Worksheet.AutoFilterMode = False
+    If src Is Nothing Then Exit Sub
+    If Application.CutCopyMode <> 0 Then Exit Sub
+    ' shortcut: Ctrl로 띄엄띄엄 고른 복사는 Link가 감싸는 사각형이라 사각형으로 다시 복사된다
+    If mode = xlCut Then src.Cut Else src.Copy
+End Sub
 
 ' @desc 대상 셀 받아 본문/필터영역/필드/헤더 반환, 대상 없으면 False
 Public Function ResolveFilterTarget(ByVal targetCell As Range, ByRef rngBody As Range, _

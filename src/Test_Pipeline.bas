@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_Pipeline"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc modFilterRun 파이프라인 e2e 계약 테스트 담당
-' @depends modFilterRun, modCache, modApply, modUnivFilter, modReport, frmFilter01, clsSet, Utilities, LogShim
+' @depends modFilterRun, modCache, modApply, modUnivFilter, modReport, frmFilter01, clsSet, Utilities, ClipboardAPI, LogShim
 Option Explicit
 
 Private Declare PtrSafe Function GetClipboardOwner Lib "user32" () As LongPtr
@@ -189,6 +189,17 @@ Public Sub Test_PL_EnsureAutoFilter()
         modUnivFilter.ResolveFilterTarget(ws.Range("A3"), body, area, field, header)
     ' 이미 켜져 있으면 다시 켜지 않는다
     LogShim.AssertEq "pl_auto_again", False, modUnivFilter.EnsureAutoFilter(ws.Range("A3"))
+
+    ' 복사 중에 끄고 켜도 복사 상태와 클립보드가 남는다
+    Dim clip As String
+    ws.Range("A2").Copy
+    clip = ClipboardAPI.GetClipboardText()
+    modUnivFilter.SetAutoFilter ws.Range("A3"), False
+    LogShim.AssertEq "pl_auto_copy_off", True, (Application.CutCopyMode <> 0)
+    LogShim.AssertEq "pl_auto_copy_on", True, modUnivFilter.EnsureAutoFilter(ws.Range("A3"))
+    LogShim.AssertEq "pl_auto_copy_kept", True, (Application.CutCopyMode <> 0)
+    LogShim.AssertEq "pl_auto_copy_clip", clip, ClipboardAPI.GetClipboardText()
+    Application.CutCopyMode = False
 
     ' 다른 범위에 필터가 있으면 기존 필터를 지키고 켜지 않는다
     ws.Range("C1").Value2 = "K"
