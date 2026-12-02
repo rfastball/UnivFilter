@@ -46,11 +46,12 @@ Public Sub Test_PO_SavedOrientation()
     DropSheet
 End Sub
 
-' @desc 본문에 수식이 있으면 필터만 걸고 정렬은 건너뛰며 안내하는지 검증함
+' @desc 다른 행을 읽는 수식이 있으면 필터만 걸고 정렬은 건너뛰며 안내하는지 검증함
 Public Sub Test_PO_FormulaSkipped()
     Dim ws As Worksheet, r As Object
     Set ws = PrepSheet()
-    ws.Range("B4").Formula = "=1+2"
+    ' 윗행을 읽는 수식(값은 원번호 3 그대로)
+    ws.Range("B4").Formula = "=B3+1"
     Set r = modFilterRun.RunFilter(ws.Range("A2:A9"), ws.Range("A1:B9"), 1, PASTE, False, False, False, _
                                    bValueCorrection:=True, bPasteOrder:=True)
     LogShim.AssertEq "po_formula_ok", True, r("Ok")
@@ -58,6 +59,68 @@ Public Sub Test_PO_FormulaSkipped()
     LogShim.AssertEq "po_formula_filter_kept", True, ws.FilterMode
     LogShim.AssertEq "po_formula_warning", True, InStr(CStr(r("WarningMessage")), "수식") > 0
     LogShim.AssertEq "po_formula_helper_clear", 0, Application.WorksheetFunction.CountA(ws.Columns(3))
+    DropSheet
+End Sub
+
+' @desc 같은 행만 참조하는 수식은 정렬되고 행을 따라가 값이 유지되는지 검증함
+Public Sub Test_PO_RowSafeFormulaSorted()
+    Dim ws As Worksheet, r As Object, i As Long, bad As Long
+    Set ws = PrepSheet()
+    ws.Range("C1").Value2 = "F"
+    ws.Range("C2:C9").Formula = "=B2*10"
+    ' 값 사이에 낀 수식 한 칸도 같은 행만 보면 정렬한다
+    ws.Range("B4").Formula = "=1+2"
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A9"), ws.Range("A1:C9"), 1, PASTE, False, False, False, _
+                                   bValueCorrection:=True, bPasteOrder:=True)
+    LogShim.AssertEq "po_safe_ok", True, r("Ok")
+    LogShim.AssertEq "po_safe_order", EXPECT_SORTED, VisibleOrig(ws)
+    LogShim.AssertEq "po_safe_no_warning", "", CStr(r("WarningMessage"))
+    For i = 2 To 9
+        If ws.Cells(i, 3).Value2 <> ws.Cells(i, 2).Value2 * 10 Then bad = bad + 1
+    Next i
+    LogShim.AssertEq "po_safe_values", 0, bad
+    LogShim.AssertEq "po_safe_formula", "=B2*10", ws.Range("C2").Formula
+    LogShim.AssertEq "po_safe_helper_clear", 0, Application.WorksheetFunction.CountA(ws.Columns(4))
+    DropSheet
+End Sub
+
+' @desc 수식 종류별로 정렬 허용과 거절이 실측 기준대로 갈리는지 검증함
+Public Sub Test_PO_SortSafeFormulas()
+    Dim ws As Worksheet, body As Range, f As Variant, i As Long
+    Set ws = PrepSheet()
+    Set body = ws.Range("A2:C9")
+    LogShim.AssertEq "po_ss_values", True, modApply.SortSafeFormulas(body)
+    f = Array("=B2*2", "=$B2&""-""&A2", "=SUMIF(A:A,A2,B:B)", "=B2/SUM(B:B)", "=IF(B2>3,""H"",""L"")")
+    For i = 0 To UBound(f)
+        ws.Range("C2:C9").Formula = f(i)
+        LogShim.AssertEq "po_ss_safe_" & (i + 1), True, modApply.SortSafeFormulas(body)
+    Next i
+    f = Array("=B2+N(C1)", "=B3", "=B2/$B$2", "=B2*$Z$1", "=COUNTIF(A$2:A2,A2)", "=ROW()-1", _
+              "=OFFSET(B2,-1,0)", "=INDIRECT(""B""&2)")
+    For i = 0 To UBound(f)
+        ws.Range("C2:C9").Formula = f(i)
+        LogShim.AssertEq "po_ss_unsafe_" & (i + 1), False, modApply.SortSafeFormulas(body)
+    Next i
+
+    ' 한 열에 서로 다른 수식이 섞이면 거절, 값과 한 가지 수식이 섞이면 허용
+    ws.Range("C2:C9").Formula = "=B2*2"
+    ws.Range("C5").Formula = "=B5*3"
+    LogShim.AssertEq "po_ss_mixed_formulas", False, modApply.SortSafeFormulas(body)
+    ws.Range("C5").Value2 = 7
+    LogShim.AssertEq "po_ss_mixed_values", True, modApply.SortSafeFormulas(body)
+
+    ' 필터로 숨은 행의 수식도 본다
+    ws.Range("C6").Formula = "=B5*2"
+    ws.Range("A1:C9").AutoFilter Field:=1, Criteria1:="a"
+    LogShim.AssertEq "po_ss_hidden_row", False, modApply.SortSafeFormulas(body)
+    ws.AutoFilterMode = False
+
+    ' 한 행은 자리를 바꿀 상대가 없고, 보호된 시트는 가려낼 수 없어 거절
+    LogShim.AssertEq "po_ss_one_row", True, modApply.SortSafeFormulas(ws.Range("A6:C6"))
+    ws.Range("C2:C9").Formula = "=B2*2"
+    ws.Protect
+    LogShim.AssertEq "po_ss_protected", False, modApply.SortSafeFormulas(body)
+    ws.Unprotect
     DropSheet
 End Sub
 

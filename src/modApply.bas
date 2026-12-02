@@ -5,6 +5,8 @@ Attribute VB_Name = "modApply"
 ' @depends clsSet, clsColAsset, modLogger, Utilities
 Option Explicit
 
+Private Const SAFE_MAX_AREAS As Long = 1000
+
 ' 실측 근거 (AutoFilterTest gap-probe-findings.md):
 '  - xlFilterValues 배열이 단일 Tier (날짜/회계 접힌형/분수 전부 소화, P2/P5/P6)
 '  - 배열 항목 255자 초과는 조용히 0건(P1) -> 등호 스칼라(<=2건) 또는 탈락 기록
@@ -119,10 +121,9 @@ End Function
 Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As Range, _
                                   ByVal asset As clsColAsset, ByVal keyRank As Object) As String
     If Not asset.HasRendered Then Exit Function
-    ' 표의 특정 칸이나 다른 행을 가리키는 수식은 정렬 뒤 다른 행의 값을 읽고 되돌릴 수도 없다(실측).
-    ' 안전한 수식만 가려내려면 수식을 해석해야 하므로 본문에 수식이 있으면 정렬하지 않는다. 표 밖 수식은 보지 않는다.
-    If Utilities.AnyFormula(Intersect(rngFilterArea, rngBody.EntireRow)) Then
-        SortVisibleByRank = "표에 수식이 있어 붙여넣은 순서로 정렬하지 않았습니다."
+    ' 표의 특정 칸이나 다른 행을 가리키는 수식은 정렬 뒤 다른 행의 값을 읽고 되돌릴 수도 없다(실측). 표 밖 수식은 보지 않는다.
+    If Not SortSafeFormulas(Intersect(rngFilterArea, rngBody.EntireRow)) Then
+        SortVisibleByRank = "정렬하면 값이 달라질 수 있는 수식이 표에 있어 붙여넣은 순서로 정렬하지 않았습니다."
         Exit Function
     End If
     Dim ws As Worksheet, lo As ListObject, lc As ListColumn
@@ -192,6 +193,58 @@ Cleanup:
         SortVisibleByRank = "붙여넣은 순서로 정렬하지 못했습니다(오류 " & errNum & ": " & errDesc & ")."
         Log "SortVisibleByRank: " & SortVisibleByRank, lvlWarning
     End If
+End Function
+
+' 같은 행만 참조하는 수식은 행과 함께 옮겨져 값이 유지된다(실측: 같은 행 계산, 열 전체를 찾는 VLOOKUP/SUMIF, 표의 [@열]).
+' R1C1 표기에서는 다른 행이나 고정된 행을 가리킬 때만 R 뒤에 대괄호나 숫자가 붙으므로 수식을 해석하지 않고 글자로 가린다.
+' 열마다 수식 하나만 읽고 나머지는 ColumnDifferences로 같은 수식인지 본다(필터로 숨은 행의 다른 수식도 잡는다 - 실측).
+' 수식이 많은 표에서 SpecialCells(수식)는 느리다(10만 행 x 수식 5열에 690ms) - 첫 칸이 값인 열에만 쓴다(수식이 없으면 1ms).
+' 한 열에 서로 다른 수식이 섞여 있으면 따져 보지 않고 거절한다.
+' 다른 시트의 고정 범위나 고정 칸($A$1)을 가리키는 수식은 안전해도 거절된다(참조마다 시트와 행을 따져야 해서 받지 않는다).
+' @desc 본문 범위 받아 정렬해도 값이 유지되는 수식뿐인지 반환, 가려낼 수 없으면 False 반환
+Public Function SortSafeFormulas(ByVal body As Range) As Boolean
+    Dim col As Range, first As Range, part As Range, diff As Range
+    If body Is Nothing Then SortSafeFormulas = True: Exit Function
+    ' 한 행은 자리를 바꿀 상대가 없다
+    If body.Rows.Count = 1 Then SortSafeFormulas = True: Exit Function
+    ' 보호된 시트는 SpecialCells가 수식이 있어도 1004다 - 가려낼 수 없으므로 수식이 있으면 거절
+    If body.Worksheet.ProtectContents Then SortSafeFormulas = Not Utilities.AnyFormula(body): Exit Function
+    For Each col In body.Columns
+        Set first = col.Cells(1)
+        If Not CBool(first.HasFormula) Then
+            ' 첫 칸이 값인 열: 아래에 수식이 있으면 그 첫 수식을 기준으로 삼는다
+            Set part = Nothing
+            On Error Resume Next
+            Set part = col.SpecialCells(xlCellTypeFormulas)
+            On Error GoTo 0
+            If part Is Nothing Then Set first = Nothing Else Set first = part.Areas(1).Cells(1)
+        End If
+        If Not first Is Nothing Then
+            If Not RowSafe(first.FormulaR1C1) Then Exit Function
+            Set diff = Nothing
+            On Error Resume Next
+            Set diff = col.ColumnDifferences(first)     ' 다른 칸이 없으면 1004
+            On Error GoTo 0
+            ' 값 칸은 달라도 된다. 기준 수식과 다른 수식 칸이 있으면 거절
+            If Not diff Is Nothing Then
+                ' shortcut: 다른 칸 조각이 SAFE_MAX_AREAS개를 넘는 열은 따져 보지 않고 거절한다, 그런 표에서 정렬이 필요해지면 조각별 확인으로 올린다
+                If diff.Areas.Count > SAFE_MAX_AREAS Then Exit Function
+                If Utilities.AnyFormula(diff) Then Exit Function
+            End If
+        End If
+    Next col
+    SortSafeFormulas = True
+End Function
+
+' ROW()로 행 번호를 계산해 다른 행을 읽는 수식(=INDEX(C:C,ROW()-1))은 글자로 구분되지 않아 ROW( 자체를 막는다.
+' 연번 수식 =ROW()-1도 함께 막힌다(사용자 결정). 상대 참조로 정의한 이름은 글자에 이름만 보여 놓친다.
+Private Function RowSafe(ByVal sR1C1 As String) As Boolean
+    If sR1C1 Like "*R[[]*" Then Exit Function
+    If sR1C1 Like "*R#*" Then Exit Function
+    If InStr(1, sR1C1, "OFFSET(", vbTextCompare) > 0 Then Exit Function
+    If InStr(1, sR1C1, "INDIRECT(", vbTextCompare) > 0 Then Exit Function
+    If InStr(1, sR1C1, "ROW(", vbTextCompare) > 0 Then Exit Function
+    RowSafe = True
 End Function
 
 ' 가시 Area마다 그 행들의 순번 조각만 쓴다. 단일 셀 SpecialCells는 시트 전체로 확장되므로 따로 처리.
