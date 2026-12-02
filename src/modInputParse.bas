@@ -25,7 +25,8 @@ Public Function Tokenize(ByVal sRaw As String) As Variant
         ' Excel이 복사한 셀 안 줄바꿈/탭은 따옴표로 감싼 한 값이다(짝이 맞는 셀만 해제)
         If Mid$(s, first, 1) = """" Then closing = ClosingCellQuote(s, first, separators)
         If closing > 0 Then
-            t = Replace(Mid$(s, first + 1, closing - first - 1), """""", """")
+            ' 열의 표시키는 앞뒤 공백을 지운 값이다(P16) - 셀 안 값도 같은 규칙
+            t = Trim$(Replace(Mid$(s, first + 1, closing - first - 1), """""", """"))
             boundary = closing + 1
         Else
             t = Trim$(Mid$(s, first, boundary - first))

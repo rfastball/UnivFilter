@@ -35,6 +35,10 @@ Public Sub Test_IP_Tokenize()
 
     arr = modInputParse.Tokenize(q & "이름" & q & vbLf & q & "미완성" & vbLf & "다음")
     LogShim.AssertEq "tok_literal_quotes", q & "이름" & q & "|" & q & "미완성|다음", Join(arr, "|")
+
+    ' 여러 줄 셀의 앞뒤 공백도 표시키처럼 지운다
+    arr = modInputParse.Tokenize(q & " a" & vbLf & "b " & q & vbCrLf & "c")
+    LogShim.AssertEq "tok_quoted_trim", "a" & vbLf & "b|c", Join(arr, "|")
 End Sub
 
 ' @desc 숫자/콤마/통화/괄호음수 값 해석을 검증함
