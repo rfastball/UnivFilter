@@ -2,7 +2,7 @@
 
 고객 코드나 품목 번호를 목록째 복사한 뒤, 찾을 열에서 **Ctrl + Shift + Q**를 누르면 해당 행만 남습니다. Windows용 Excel에서 쓰는 필터 추가 기능입니다.
 
-**[최신 버전 다운로드](https://github.com/rfastball/UnivFilter/releases/latest)** · [사용 설명서 (PDF)](docs/manual/UnivFilter_사용설명서.pdf) · [연습 파일](docs/manual/UnivFilter_연습파일.xlsx)
+**[최신 버전 다운로드](https://github.com/rfastball/UnivFilter/releases/latest)** · [사용 설명서 (PDF)](docs/manual/UnivFilter_사용설명서.pdf)
 
 ## 할 수 있는 일
 
