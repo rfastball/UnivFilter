@@ -2,7 +2,7 @@ Attribute VB_Name = "modApply"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 표시 키 집합의 AutoFilter 적용 담당
-' @depends clsSet, clsColAsset, modLogger
+' @depends clsSet, clsColAsset, modLogger, Utilities
 Option Explicit
 
 ' 실측 근거 (AutoFilterTest gap-probe-findings.md):
@@ -119,6 +119,12 @@ End Function
 Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As Range, _
                                   ByVal asset As clsColAsset, ByVal keyRank As Object) As String
     If Not asset.HasRendered Then Exit Function
+    ' 표의 특정 칸이나 다른 행을 가리키는 수식은 정렬 뒤 다른 행의 값을 읽고 되돌릴 수도 없다(실측).
+    ' 안전한 수식만 가려내려면 수식을 해석해야 하므로 본문에 수식이 있으면 정렬하지 않는다. 표 밖 수식은 보지 않는다.
+    If Utilities.AnyFormula(Intersect(rngFilterArea, rngBody.EntireRow)) Then
+        SortVisibleByRank = "표에 수식이 있어 붙여넣은 순서로 정렬하지 않았습니다."
+        Exit Function
+    End If
     Dim ws As Worksheet, lo As ListObject, lc As ListColumn
     Dim helperCol As Long, owned As Boolean, nCols As Long, rightEmpty As Boolean, resized As Boolean
     Dim errNum As Long, errDesc As String

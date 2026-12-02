@@ -46,6 +46,21 @@ Public Sub Test_PO_SavedOrientation()
     DropSheet
 End Sub
 
+' @desc 본문에 수식이 있으면 필터만 걸고 정렬은 건너뛰며 안내하는지 검증함
+Public Sub Test_PO_FormulaSkipped()
+    Dim ws As Worksheet, r As Object
+    Set ws = PrepSheet()
+    ws.Range("B4").Formula = "=1+2"
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A9"), ws.Range("A1:B9"), 1, PASTE, False, False, False, _
+                                   bValueCorrection:=True, bPasteOrder:=True)
+    LogShim.AssertEq "po_formula_ok", True, r("Ok")
+    LogShim.AssertEq "po_formula_order", EXPECT_ORIGINAL, VisibleOrig(ws)
+    LogShim.AssertEq "po_formula_filter_kept", True, ws.FilterMode
+    LogShim.AssertEq "po_formula_warning", True, InStr(CStr(r("WarningMessage")), "수식") > 0
+    LogShim.AssertEq "po_formula_helper_clear", 0, Application.WorksheetFunction.CountA(ws.Columns(3))
+    DropSheet
+End Sub
+
 ' @desc 오른쪽 열에 데이터가 있으면 덮어쓰지 않고 정렬을 건너뛰며 안내하는지 검증함
 Public Sub Test_PO_RightColumnBusy()
     Dim ws As Worksheet, r As Object
