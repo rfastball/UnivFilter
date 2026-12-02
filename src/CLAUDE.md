@@ -216,7 +216,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 - VBA `And`/`Or`는 단락평가가 없다 — Null/Nothing 가드는 중첩 If로.
 - 폼 기능키는 F1~F4(모드)와 F5(실행)뿐이다. **옵션 항목과 옵션 펼치기에는 기능키를 붙이지 않는다**(신규 옵션 포함).
 - 폼은 **모드리스**(`.Show vbModeless`). `G_OpenForms` 재활성화 경로를 이해하기 전에 모달 전환 금지.
-- `OnAction` 문자열 간접 호출: 컨텍스트 메뉴 → `CallFilterFromMenu`. 해당 Public Sub 이름 변경 시 `modUnivFilter`의 `.OnAction =` 할당도 함께 갱신.
+- 문자열 간접 호출(OnKey/OnAction/OnTime)은 모두 `Utilities.MacroRef("모듈.프로시저")`로 통합 문서까지 한정한다 (다른 열린 통합 문서의 동명 매크로와 분리). 대상 Sub 이름을 바꾸면 그 문자열도 함께 갱신.
 - `Public` const/enum 전역: `SetRetMode`(clsSet), `LogLevel`(modLogger), `DbIndexBackend`(modIndexKey, 벤더링 부산물). 구 `FilterDataType`/`ModePolicy`는 삭제됨.
 
 ## 설계 문서

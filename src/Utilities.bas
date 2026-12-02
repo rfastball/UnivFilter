@@ -1,7 +1,7 @@
 Attribute VB_Name = "Utilities"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 화면 갱신/계산 일시 최적화 토글 담당
+' @desc 앱 속성 일시 토글과 매크로 참조 조립 담당
 Option Explicit
 
 ' 필터 파이프라인에 필요한 3속성만 저장-복원한다.
@@ -12,6 +12,12 @@ Private originalCalcMode As XlCalculation
 Private originalScreenUpdating As Boolean
 Private originalEnableEvents As Boolean
 Private isOptimized As Boolean
+
+' @desc "모듈.프로시저" 받아 이 통합 문서로 한정한 매크로 참조 반환
+' OnKey/OnAction/OnTime 문자열용: 다른 열린 통합 문서의 동명 매크로와 섞이지 않는다.
+Public Function MacroRef(ByVal sModuleProc As String) As String
+    MacroRef = "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!" & sModuleProc
+End Function
 
 ' @desc 화면갱신/이벤트/계산 3속성을 일시 최적화하거나 원상 복원함
 Public Sub OptimizedMode(ByVal enable As Boolean)

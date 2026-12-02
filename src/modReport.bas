@@ -2,7 +2,7 @@ Attribute VB_Name = "modReport"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 누락/보정 리포트 구성과 클립보드 복사 담당
-' @depends ClipboardAPI, modLogger
+' @depends ClipboardAPI, modLogger, Utilities
 Option Explicit
 
 Private Const MISSING_PREVIEW_MAX As Long = 5
@@ -10,6 +10,8 @@ Private Const STATUS_CLEAR_SECS As Long = 7
 
 ' 상태바 자동 소거 예약 관리 (재표시 시 이전 예약 취소용)
 Private mStatusClearAt As Date
+' 예약에 쓴 매크로 문자열 - 취소는 같은 문자열이어야 한다
+Private mStatusProc As String
 Private mStatusPending As Boolean
 
 ' @desc 매칭 결과 받아 상태/누락/보정 메시지 딕셔너리 반환
@@ -86,12 +88,13 @@ End Function
 Public Sub ShowStatusBar(ByVal sMsg As String)
     On Error Resume Next
     If mStatusPending Then
-        Application.OnTime mStatusClearAt, "modReport.ClearStatusBar", , False
+        Application.OnTime mStatusClearAt, mStatusProc, , False
         mStatusPending = False
     End If
     Application.StatusBar = sMsg
     mStatusClearAt = Now + TimeSerial(0, 0, STATUS_CLEAR_SECS)
-    Application.OnTime mStatusClearAt, "modReport.ClearStatusBar"
+    mStatusProc = Utilities.MacroRef("modReport.ClearStatusBar")
+    Application.OnTime mStatusClearAt, mStatusProc
     mStatusPending = True
     On Error GoTo 0
 End Sub

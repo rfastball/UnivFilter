@@ -2,7 +2,7 @@ Attribute VB_Name = "modUnivFilter"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 메뉴 진입과 폼 기동 담당
-' @depends frmFilter01, modCache, modLogger, modVisiblePaste, AutoCloseMsgAPI
+' @depends frmFilter01, modCache, modLogger, modVisiblePaste, AutoCloseMsgAPI, Utilities
 Option Explicit
 
 ' ==============================================================================
@@ -293,7 +293,7 @@ Sub SetupContextMenu()
             With btnRun
                 .Caption = "UnivFilter 실행"
                 .FaceId = 25
-                .OnAction = "CallFilterFromMenu"
+                .OnAction = Utilities.MacroRef("modUnivFilter.CallFilterFromMenu")
                 .tag = "UniversalFilterContext"
                 .BeginGroup = True
             End With

@@ -13,7 +13,7 @@ Attribute VB_Exposed = True
 ' [ThisWorkbook] UnivFilter 전역 감시 및 설정
 ' ==========================================================
 ' @desc 워크북 단축키/메뉴 바인딩 담당
-' @depends modCache, modUnivFilter
+' @depends modCache, modUnivFilter, Utilities
 Option Explicit
 
 ' 캐시 무효화는 이벤트가 아니라 지문 관측이 담당한다(modCache). 앱 이벤트는 우클릭 메뉴 복구에만 쓴다.
@@ -23,10 +23,10 @@ Private WithEvents AppEvents As Application
 
 Private Sub Workbook_Open()
     ' 단축키 바인딩
-    Application.OnKey "^+Q", "UnivFilter_QuickHandler"
-    Application.OnKey "^+U", "UnivFilter_UIHandler"
-    Application.OnKey "^+C", "modCompactCopy.CompactCopy"
-    Application.OnKey "^+V", "modVisiblePaste.VisiblePaste"
+    Application.OnKey "^+Q", Utilities.MacroRef("modShortcuts.UnivFilter_QuickHandler")
+    Application.OnKey "^+U", Utilities.MacroRef("modShortcuts.UnivFilter_UIHandler")
+    Application.OnKey "^+C", Utilities.MacroRef("modCompactCopy.CompactCopy")
+    Application.OnKey "^+V", Utilities.MacroRef("modVisiblePaste.VisiblePaste")
 
     SetupContextMenu
     Set AppEvents = Application
