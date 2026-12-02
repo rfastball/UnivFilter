@@ -85,6 +85,32 @@ Public Sub Test_VP_SourceLeadingHidden()
     DropSheet
 End Sub
 
+' @desc 수동 숨김 열로 시작하는 원본이 한 줄로 밀리지 않고 원본 모양대로 들어가는지 검증함
+Public Sub Test_VP_SourceLeadingHiddenCol()
+    Dim ws As Worksheet, msg As String
+    Set ws = PrepSheet("none")
+    ws.Columns(1).Hidden = True
+    ws.Range("A2:B4").Copy
+    LogShim.AssertEq "vp_leadcol_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), ClipboardAPI.GetClipboardText(), msg)
+    LogShim.AssertEq "vp_leadcol_cells", "b2,b3,b4,_,_,_,_,_", DumpC(ws)
+    LogShim.AssertEq "vp_leadcol_msg", "보이는 행 붙여넣기: 3행 x 1열", msg
+    DropSheet
+End Sub
+
+' @desc 열 전체를 복사한 원본이 사용 범위 끝까지만 실제 값으로 들어가는지 검증함
+Public Sub Test_VP_SourceWholeColumn()
+    Dim ws As Worksheet, msg As String
+    Set ws = PrepSheet("none")
+    ws.Range("B2").Value2 = 1.41
+    ws.Range("B2").NumberFormat = "0.0"
+    ws.Columns(2).Copy
+    LogShim.AssertEq "vp_wholecol_ok", True, modVisiblePaste.PasteVisible(ws.Range("C1"), ClipboardAPI.GetClipboardText(), msg)
+    LogShim.AssertEq "vp_wholecol_msg", "보이는 행 붙여넣기: 9행 x 1열", msg
+    LogShim.AssertEq "vp_wholecol_head", "val", CStr(ws.Range("C1").Value2)
+    LogShim.AssertEq "vp_wholecol_cells", "1.41,b3,b4,b5,b6,b7,b8,b9", DumpC(ws)
+    DropSheet
+End Sub
+
 ' @desc 복사 모드가 없으면 텍스트(표시 문자열) 경로를 쓰는지 검증함
 Public Sub Test_VP_NoCopyModeUsesText()
     Dim ws As Worksheet, msg As String, txt As String

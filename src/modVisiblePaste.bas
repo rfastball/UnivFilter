@@ -47,15 +47,16 @@ Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef 
     Application.EnableCancelKey = xlErrorHandler
 
     Dim lines As Collection, nR As Long, nC As Long, grid As Variant, exact As Boolean
-    Set lines = modInputParse.SplitGrid(sClip, True)
-    If lines.Count = 0 Then sMsg = "클립보드가 비어 있습니다.": GoTo Done
     Dim src As Range
     If Application.CutCopyMode <> 0 Then Set src = LinkSource()
-    If Not src Is Nothing Then DropHiddenLeadBlank lines, src
-    nR = lines.Count
-    nC = MaxFields(lines)
-    exact = TryExactSource(src, nR, nC, grid)
-    If Not exact Then grid = TextGrid(lines, nR, nC)
+    exact = SourceGrid(src, nR, nC, grid)
+    If Not exact Then
+        Set lines = modInputParse.SplitGrid(sClip, True)
+        If lines.Count = 0 Then sMsg = "클립보드가 비어 있습니다.": GoTo Done
+        nR = lines.Count
+        nC = MaxFields(lines)
+        grid = TextGrid(lines, nR, nC)
+    End If
 
     Dim ws As Worksheet, rowNos() As Long, colNos() As Long
     Set ws = start.Worksheet
@@ -132,23 +133,23 @@ Private Function TextGrid(ByVal lines As Collection, ByVal nR As Long, ByVal nC 
     TextGrid = g
 End Function
 
-' 수동 숨김 행으로 시작하는 원본은 Excel 텍스트 앞에 빈 줄이 하나 붙는다(3차 실측). 필터는 Link가 보이는
-' 사각형으로 줄어 첫 행이 숨지 않는다. 줄 수가 보이는 행 + 1이고 첫 줄이 빈 한 칸일 때만 그 줄을 뺀다.
-Private Sub DropHiddenLeadBlank(ByVal lines As Collection, ByVal src As Range)
-    Dim idx() As Long
-    If Not src.Rows(1).EntireRow.Hidden Then Exit Sub
-    If lines.Count <> VisibleIndexes(src, True, idx) + 1 Then Exit Sub
-    If lines(1).Count <> 1 Then Exit Sub
-    If Len(lines(1)(1)) = 0 Then lines.Remove 1
-End Sub
-
-' 같은 Excel의 복사 중이고 원본의 보이는 행/열 수가 텍스트와 같을 때만 원본 실제 값을 쓴다
-Private Function TryExactSource(ByVal src As Range, ByVal nR As Long, ByVal nC As Long, ByRef grid As Variant) As Boolean
+' 원본을 알면 텍스트를 보지 않고 원본의 보이는 행 x 열과 실제 값을 쓴다. Excel 텍스트는 그 원본으로 만든 사본인데
+' 수동 숨김 행으로 시작하면 빈 줄이 붙고 수동 숨김 열로 시작하면 한 줄로 뭉친다
+' (docs/tasks/2026-12-01_multiarea_copy_probe.md 3차, 5차). 끝은 Excel 텍스트처럼 사용 범위 끝에서 자른다(열/행 전체 선택).
+Private Function SourceGrid(ByVal src As Range, ByRef nR As Long, ByRef nC As Long, ByRef grid As Variant) As Boolean
     If src Is Nothing Then Exit Function
 
+    Dim used As Range, lastR As Long, lastC As Long
+    Set used = src.Worksheet.UsedRange
+    lastR = Application.Min(src.Row + src.Rows.Count - 1, used.Row + used.Rows.Count - 1)
+    lastC = Application.Min(src.Column + src.Columns.Count - 1, used.Column + used.Columns.Count - 1)
+    If lastR < src.Row Or lastC < src.Column Then Exit Function
+    Set src = src.Resize(lastR - src.Row + 1, lastC - src.Column + 1)
+
     Dim rIdx() As Long, cIdx() As Long
-    If VisibleIndexes(src, True, rIdx) <> nR Then Exit Function
-    If VisibleIndexes(src, False, cIdx) <> nC Then Exit Function
+    nR = VisibleIndexes(src, True, rIdx)
+    nC = VisibleIndexes(src, False, cIdx)
+    If nR = 0 Or nC = 0 Then Exit Function
 
     Dim v As Variant, g() As Variant, i As Long, j As Long
     v = src.Value2
@@ -163,7 +164,7 @@ Private Function TryExactSource(ByVal src As Range, ByVal nR As Long, ByVal nC A
         g(1, 1) = v
     End If
     grid = g
-    TryExactSource = True
+    SourceGrid = True
 End Function
 
 ' 범위 안 보이는 행(또는 열)의 상대 인덱스를 채우고 개수를 돌려준다
