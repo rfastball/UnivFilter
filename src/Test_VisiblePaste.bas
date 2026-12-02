@@ -126,6 +126,11 @@ Public Sub Test_VP_Handler()
     ws.Range("C2").Select
     modVisiblePaste.VisiblePaste
     LogShim.AssertEq "vp_handler_cells", "h1,_,h2,_,_,_,_,_", DumpC(ws)
+    LogShim.AssertEq "vp_handler_selection", "$C$2,$C$4", Selection.Address
+    ClipboardAPI.SetClipboardText "s1" & vbCrLf
+    ws.Range("C6").Select
+    modVisiblePaste.VisiblePaste
+    LogShim.AssertEq "vp_handler_single_selection", "$C$6", Selection.Address
     DropSheet
 End Sub
 

@@ -93,13 +93,17 @@ Private Function MaxFields(ByVal lines As Collection) As Long
 End Function
 
 Private Function TextGrid(ByVal lines As Collection, ByVal nR As Long, ByVal nC As Long) As Variant
-    Dim g() As Variant, i As Long, j As Long
+    ' Collection 인덱스 접근은 앞에서부터 세므로 For Each로 돈다(2만 행에서 수 초 차이)
+    Dim g() As Variant, i As Long, j As Long, f As Collection, fld As Variant
     ReDim g(1 To nR, 1 To nC)
-    For i = 1 To nR
-        For j = 1 To lines(i).Count
-            g(i, j) = lines(i)(j)
-        Next j
-    Next i
+    For Each f In lines
+        i = i + 1
+        j = 0
+        For Each fld In f
+            j = j + 1
+            g(i, j) = fld
+        Next fld
+    Next f
     TextGrid = g
 End Function
 
@@ -217,7 +221,10 @@ End Function
 Private Sub WriteBlocks(ByVal ws As Worksheet, ByRef rowNos() As Long, ByRef colNos() As Long, ByVal grid As Variant, _
                         ByVal guardText As Boolean)
     Dim rr As Variant, cr As Variant, blk() As Variant, i As Long, j As Long, target As Range
-    Set mLastRange = Nothing
+    ' 쓴 칸 = 감싸는 사각형의 보이는 칸. 블록마다 Union을 누적하면 Area 수에 대해 세제곱으로 느려진다(4천 행 17초).
+    ' 단일 셀 SpecialCells는 시트 전체로 번지므로 그대로 쓴다(시작 칸은 보이는 칸).
+    Set target = ws.Range(ws.Cells(rowNos(1), colNos(1)), ws.Cells(rowNos(UBound(rowNos)), colNos(UBound(colNos))))
+    If target.CountLarge = 1 Then Set mLastRange = target Else Set mLastRange = target.SpecialCells(xlCellTypeVisible)
     For Each rr In Runs(rowNos)
         For Each cr In Runs(colNos)
             ReDim blk(1 To rr(1), 1 To cr(1))
@@ -228,7 +235,6 @@ Private Sub WriteBlocks(ByVal ws As Worksheet, ByRef rowNos() As Long, ByRef col
             Next i
             Set target = ws.Cells(rowNos(rr(0)), colNos(cr(0))).Resize(rr(1), cr(1))
             WriteValues target, blk, guardText
-            If mLastRange Is Nothing Then Set mLastRange = target Else Set mLastRange = Union(mLastRange, target)
         Next cr
     Next rr
 End Sub
