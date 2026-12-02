@@ -98,7 +98,8 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 - 퀵 모드(Ctrl+Shift+Q): 항상 즉시 실행(완전일치/포함/초기화 고정). **매칭 0건이면 아무것도 적용하지 않고 알림만** (필터/폼/클립보드 원상태).
 - 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 0건/오류/빈 클립보드면 켰던 필터를 끈다. Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 보호된 시트는 `CurrentRegion`부터 1004라(실측) 켜지 않고 `NoTargetMessage`가 보호 해제를 안내한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
-- 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V + SetupContextMenu), 해제는 Workbook_BeforeClose.
+- 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V/H + SetupContextMenu), 해제는 Workbook_BeforeClose.
+  우클릭 메뉴는 "UnivFilter 실행", "복사한 머리글대로 열 맞추기" 두 줄이다.
   열린 통합 문서를 모두 닫으면 Excel이 VBA로 붙인 우클릭 메뉴를 지우므로(실측), `AppEvents_WorkbookActivate`가 매번 SetupContextMenu로 다시 붙인다(중복 없음은 Test_ContextMenu).
 
 ### 실행 중단과 설정 복원
@@ -136,6 +137,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임) |
 | `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
+| `modColAlign` | Ctrl+Shift+H 열 맞춤: 복사한 머리글 목록의 열만 보이게 하고 그 순서로 표 앞쪽에 잘라 끼워 넣음, 자체 실행 취소(OnUndo) 제공 |
 
 인프라(불변): `clsSet`+`modIndexKey`(UnivDB 벤더링 - vendor.manifest, 직접 수정 금지),
 `LogShim`(vbaloop 관리), `modLogger`(기본 OFF), Win32 shim 3종, `Utilities.OptimizedMode`.
@@ -184,12 +186,12 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   오른쪽 열이 차 있는 표만 `ListColumns.Add/Delete`(실 fixture 86ms 대 Resize 8ms). `CustomOrder`/`AddCustomList`는
   콤마 분해/등록 한도로 기각. 실 fixture 91k행 추가 비용: 일반 범위 붙여넣기 20/200/2000개 12/18/82ms, 표 17/48/113ms,
   가시 8.2만행이 3천 Area로 흩어진 최악 437ms. 많은 행이 옮겨지면 다음 필터 1회가 재스캔(+80ms).
-- 실패는 필터를 유지한 채 `WarningMessage`로 안내한다(정렬 시점에는 RunFilter가 중단 키를 막고 있다. 직접 호출 시의 오류 18만 호출부로 전파).
-  VBA 정렬이라 Ctrl+Z로 되돌릴 수 없다. 회귀 소유자: `Test_PasteOrder`.
 - **수식**: 본문(필터 범위에서 머리글과 표의 요약 행을 뺀 행)에 수식이 하나라도 있으면 정렬하지 않고 필터만 건 채
   안내한다(`Utilities.AnyFormula`). 표의 특정 칸이나 다른 행을 가리키는 수식은 정렬 뒤 다른 행의 값을 읽고(필터로 숨은 행의
   계산값도 바뀐다) 글자는 그대로라 알아챌 수 없다(실측). 같은 행만 참조하는 수식은 안전하지만 가려내려면 수식 해석이 필요해
   수식이 있으면 모두 건너뛴다. 표 밖에서 표를 가리키는 수식은 보지 않는다(손으로 정렬해도 같은 결과다 - 사용자 결정).
+- 실패는 필터를 유지한 채 `WarningMessage`로 안내한다(정렬 시점에는 RunFilter가 중단 키를 막고 있다. 직접 호출 시의 오류 18만 호출부로 전파).
+  VBA 정렬이라 Ctrl+Z로 되돌릴 수 없다. 회귀 소유자: `Test_PasteOrder`.
 
 ### 압축 복사 계약 (docs/tasks/2026-12-01_multiarea_copy_probe.md)
 
@@ -229,6 +231,43 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 - **실행 취소**: 쓰기 전 대상 셀의 값(수식이면 수식)과 표시 형식을 저장하고 `Application.OnUndo`로 Ctrl+Z에 연결한다.
   쓰기 중 오류도 이 스냅숏으로 되돌린다. 회귀 소유자: `Test_VisiblePaste`.
 
+### 열 맞춤 계약 (docs/tasks/2026-12-03_col_align_design.md, 실측 docs/reference/2026-12-03_col_probe_findings.md)
+
+실험 브랜치 `exp/col-align`. 실제 Ctrl+Z 키 입력, Ctrl+Shift+H 충돌, 확인 창 모양은 손 확인 전이다.
+
+- **결과는 목록에만 달려 있다**: 목록에 있는 열은 보이고(미리 숨겨져 있었어도) 목록 순서로 대상의 첫 열부터 채운다.
+  나머지는 원래 순서로 뒤에 숨긴다. 같은 이름 머리글은 모두 가져온다. 비교는 앞뒤 공백/대소문자/줄바꿈 무시이고,
+  숫자/날짜 머리글은 Value2와 표시 문자열(`RenderValueKey`, 숨긴 열의 `.Text`는 빈 문자열) 어느 쪽이든 맞으면 같다.
+- **옮기는 방법**: 정렬이 아니라 범위 부분의 열을 잘라내어 끼워 넣는다(표에서 되고 열 간 수식이 따라온다. 좌우 정렬은
+  표에서 1004이고 열 간 수식을 `#REF!`로 만든다). 범위 밖 셀은 움직이지 않는다. 너비와 숨김은 위치에 남아 직접 옮긴다.
+  **Range 변수는 옮겨진 셀을 따라가며 모양이 바뀐다(실측)** - 옮긴 뒤에는 기억한 주소로 범위를 다시 잡는다.
+- **끼워 넣는 자리**(`MoveCol`): 첫 열과 마지막 열 자리는 바로 안쪽에 끼운 뒤 가장자리 열을 그 뒤로 넘긴다. 범위의 바깥
+  가장자리에 끼운 열은 표 전체를 가리키던 범위 참조에서 빠지고(`=SUM(A2:E2)`가 `=SUM(C2:E2)`) 되돌려도 안 돌아온다(실측).
+  2열 범위는 안쪽 자리가 없어 그대로 끼운다.
+- **대상**(`TargetArea`): 표(본문이 없어도), 자동 필터 범위, `AutoFilterCandidate`가 고른 현재 영역 순. 필터 없는 일반 범위는
+  맞춤이 성공한 뒤에만 필터를 켠다(0건/이미 맞음/취소/실패에서 끌 것이 없다). 보호된 시트는 시작 전에 안내한다.
+- **목록**(`HeaderNames`): 복사 중이고 Link 원본을 찾으면 원본의 첫 보이는 행(한 열이면 그 열), 아니면 클립보드 텍스트의
+  이름이 나온 첫 줄(한 열짜리면 전체). 숨긴 열로 시작하는 여러 행 복사는 텍스트가 한 줄로 뭉쳐 데이터가 섞인다.
+- **필터**: 옮길 것이 있을 때만 조건을 푼다(필터로 숨은 행이 있으면 옮기기가 1004). 시트 자동 필터는 껐다가 같은 범위에
+  다시 켠다(켠 채 첫 열 자리에 끼워 넣으면 필터 범위가 오른쪽으로 밀린다). 다른 범위의 필터는 건드리지 않는다.
+  숨김만으로 끝나면 조건을 그대로 둔다. 풀린 조건은 되돌리기로 돌아오지 않고 확인 창이 미리 알린다.
+- **병합**: 옮길 것이 있고 범위에 병합된 칸이 있으면 시작하지 않는다. 병합 칸의 열을 떼어 옮기면 1004이고, 병합 칸 사이에
+  끼워 넣으면 오류 없이 병합이 풀리며 되돌려도 돌아오지 않는다(실측).
+- **수식**: 옮길 것이 있고 본문(표는 `DataBodyRange`, 범위는 머리글 아래)에 수식이 있으면 시작하지 않는다
+  (`Utilities.AnyFormula`). 표의 일부 열만 가리키는 범위 참조(`=SUM(B2:D2)`)는 옮기면 글자가 바뀌고 되돌려도 안 돌아온다(실측).
+  숨김만으로 끝나면 진행한다. 표의 요약 행(구조적 참조)과 표 밖의 수식은 보지 않는다(사용자 결정). 표 밖 수식의 실측:
+  한 칸/한 열/표 전체 너비 참조는 따라가거나 그대로이고, 일부 열 범위와 그런 이름 정의는 글자가 바뀐 채 남으며,
+  열 전체 참조(`C:C`)와 열 번호를 박은 수식(VLOOKUP의 n번째 열)은 맞춘 동안 다른 열을 읽고 되돌리면 돌아온다.
+- **되거나 안 되거나**: 옮기기부터 `xlDisabled`, 오류는 이동 기록을 역순으로 되옮겨 원래대로 둔다.
+- **복사 상태**: 열 옮기기와 필터 켜기가 복사 모드와 클립보드를 지우므로 끝난 뒤 원본을 다시 복사한다. 대상 범위 안의
+  원본과 텍스트만 있던 클립보드는 텍스트로 되살린다(`OutsideSource`, `RestoreCopy`).
+- **실행 취소**: `Application.OnUndo`. 맞춘 직후의 머리글과 다르면(그 사이 열이 바뀜) 되돌리지 않고 안내한다. 이번에 켠
+  필터는 끈다. 100행 x 200열 20개 맞춤 557 ms, 되돌리기 377 ms.
+- **확인 창**: 핸들러(`ColAlign`)만 `MsgBox`를 띄운다. 계획(`PlanAlign`), 문구(`ConfirmText`), 실행(`ApplyAlign`),
+  되돌리기(`UndoCore`)는 창 없이 테스트한다. 회귀 소유자: `Test_ColAlign`.
+- 한계: 숨김과 너비는 시트 열 단위라 같은 열에 걸친 표 밖 데이터도 함께 숨고 너비가 바뀐다. Ctrl+Z를 놓치면 열 순서가
+  남는다.
+
 ## Conventions specific to this codebase
 
 - 주석·로그·사용자 문자열은 전부 **한국어**.
@@ -242,6 +281,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 
 ## 설계 문서
 
+- `docs/tasks/2026-12-03_col_align_design.md` — 열 맞춤 확정 설계(ColFilterTest 사본) + UnivFilter 구현에서 달라진 것
 - `docs/tasks/2026-07-10_text_bypass_plan.md` — .Text 우회 + 고정비 감량: P11/P12 캐논 게이트, 행숨김 이력 .Text 저하 실측, 증분 패치 (완료)
 - `docs/tasks/2026-07-10_lazy_universe_design.md` — 지연 우주 재설계: 실측 기록 + 스테이지 구현 (완료)
 - `docs/tasks/2026-07-09_cache_fingerprint_design.md` — 캐시 지문 재설계 관측기록 + 결정 (P8 실측 완료)

@@ -27,6 +27,7 @@ Private Sub Workbook_Open()
     Application.OnKey "^+U", Utilities.MacroRef("modShortcuts.UnivFilter_UIHandler")
     Application.OnKey "^+C", Utilities.MacroRef("modCompactCopy.CompactCopy")
     Application.OnKey "^+V", Utilities.MacroRef("modVisiblePaste.VisiblePaste")
+    Application.OnKey "^+H", Utilities.MacroRef("modColAlign.ColAlign")
 
     SetupContextMenu
     Set AppEvents = Application
@@ -44,6 +45,7 @@ Private Sub Workbook_BeforeClose(Cancel As Boolean)
     Application.OnKey "^+U"
     Application.OnKey "^+C"
     Application.OnKey "^+V"
+    Application.OnKey "^+H"
     RemoveContextMenu
 
     ' 2. 메모리 정리

@@ -136,7 +136,8 @@ End Function
 ' 원본을 알면 텍스트를 보지 않고 원본의 보이는 행 x 열과 실제 값을 쓴다. Excel 텍스트는 그 원본으로 만든 사본인데
 ' 수동 숨김 행으로 시작하면 빈 줄이 붙고 수동 숨김 열로 시작하면 한 줄로 뭉친다
 ' (docs/tasks/2026-12-01_multiarea_copy_probe.md 3차, 5차). 끝은 Excel 텍스트처럼 사용 범위 끝에서 자른다(열/행 전체 선택).
-Private Function SourceGrid(ByVal src As Range, ByRef nR As Long, ByRef nC As Long, ByRef grid As Variant) As Boolean
+' @desc 복사 원본 범위 받아 보이는 행 x 열의 값 격자 채우고 성공 여부 반환, 원본 없으면 False 반환
+Public Function SourceGrid(ByVal src As Range, ByRef nR As Long, ByRef nC As Long, ByRef grid As Variant) As Boolean
     If src Is Nothing Then Exit Function
 
     Dim used As Range, lastR As Long, lastC As Long

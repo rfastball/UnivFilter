@@ -92,20 +92,34 @@ End Function
 ' 시트당 자동 필터는 하나라 다른 범위에 이미 있으면 켜지 않는다(기존 조건 보존).
 ' @desc 대상 셀 받아 현재 영역에 자동 필터를 켰는지 반환, 켤 수 없으면 False
 Public Function EnsureAutoFilter(ByVal targetCell As Range) As Boolean
+    Dim rgn As Range
+    Set rgn = AutoFilterCandidate(targetCell)
+    If rgn Is Nothing Then Exit Function
+    On Error Resume Next
+    SetAutoFilter rgn, True
+    If Err.Number = 0 Then EnsureAutoFilter = rgn.Worksheet.AutoFilterMode
+    On Error GoTo 0
+End Function
+
+' 켜지는 않고 고르기만 한다 - 열 맞춤은 성공한 뒤에만 켠다(modColAlign).
+' @desc 대상 셀 받아 자동 필터를 켤 현재 영역 반환, 켤 수 없으면 Nothing 반환
+Public Function AutoFilterCandidate(ByVal targetCell As Range) As Range
     If targetCell Is Nothing Then Exit Function
     If Not targetCell.ListObject Is Nothing Then Exit Function
     Dim ws As Worksheet: Set ws = targetCell.Parent
     If ws.AutoFilterMode Then Exit Function
-    ' 보호된 시트는 CurrentRegion부터 1004다(실측). 표와 겹친 영역도 켜지 못한다 - 호출부 안내로 넘긴다
-    Dim rgn As Range
+    ' 보호된 시트는 CurrentRegion부터 1004다(실측) - 호출부 안내로 넘긴다
+    Dim rgn As Range, lo As ListObject
     On Error Resume Next
     Set rgn = targetCell.CurrentRegion
+    On Error GoTo 0
     If rgn Is Nothing Then Exit Function
     If rgn.Rows.Count < 2 Then Exit Function
-    Err.Clear
-    SetAutoFilter rgn, True
-    If Err.Number = 0 Then EnsureAutoFilter = ws.AutoFilterMode
-    On Error GoTo 0
+    ' 표와 겹친 영역에는 자동 필터를 켜지 못한다
+    For Each lo In ws.ListObjects
+        If Not Intersect(lo.Range, rgn) Is Nothing Then Exit Function
+    Next lo
+    Set AutoFilterCandidate = rgn
 End Function
 
 ' @desc 대상 셀 받아 필터 대상 없음 안내문 반환, 필터 없는 보호 시트면 보호 안내 반환
@@ -300,13 +314,21 @@ Sub SetupContextMenu()
     RemoveContextMenu
     Dim cBar As CommandBar, menuName As Variant
     Dim btnRun As CommandBarButton
-    
+
     For Each menuName In Array("Cell", "List Range Popup")
         On Error Resume Next
         Set cBar = Application.CommandBars(menuName)
         On Error GoTo 0
-        
+
         If Not cBar Is Nothing Then
+            ' 열 맞춤 버튼 - 먼저 넣어 실행 버튼 아래(둘째)에 오게 한다
+            With cBar.Controls.Add(Type:=msoControlButton, Before:=1, Temporary:=True)
+                .Caption = "복사한 머리글대로 열 맞추기"
+                .OnAction = Utilities.MacroRef("modColAlign.ColAlign")
+                .tag = "UniversalFilterContext"
+                .BeginGroup = True
+            End With
+
             ' 실행 버튼
             Set btnRun = cBar.Controls.Add(Type:=msoControlButton, Before:=1, Temporary:=True)
             With btnRun

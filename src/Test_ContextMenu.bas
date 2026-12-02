@@ -7,13 +7,15 @@ Option Explicit
 
 Private Const MENU_TAG As String = "UniversalFilterContext"
 
-' @desc 메뉴를 거듭 붙여도 메뉴마다 맨 위에 하나만 남고 제거하면 없어지는지 검증함
+' @desc 메뉴를 거듭 붙여도 메뉴마다 맨 위에 단추 둘만 남고 제거하면 없어지는지 검증함
 Public Sub Test_CM_SetupIdempotent()
     modUnivFilter.SetupContextMenu
     modUnivFilter.SetupContextMenu
-    LogShim.AssertEq "cm_cell_once", 1, CountTagged("Cell")
-    LogShim.AssertEq "cm_list_once", 1, CountTagged("List Range Popup")
+    LogShim.AssertEq "cm_cell_once", 2, CountTagged("Cell")
+    LogShim.AssertEq "cm_list_once", 2, CountTagged("List Range Popup")
     LogShim.AssertEq "cm_cell_first", MENU_TAG, Application.CommandBars("Cell").Controls(1).tag
+    LogShim.AssertEq "cm_cell_second", "modColAlign.ColAlign", _
+        Mid$(Application.CommandBars("Cell").Controls(2).OnAction, InStrRev(Application.CommandBars("Cell").Controls(2).OnAction, "!") + 1)
 
     modUnivFilter.RemoveContextMenu
     LogShim.AssertEq "cm_cell_removed", 0, CountTagged("Cell")
