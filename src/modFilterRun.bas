@@ -116,7 +116,8 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     If expectedRows >= 0 And Not bStack Then
         Dim vis As Long
         vis = modApply.CountVisibleRows(rngFilterArea)
-        If vis <> expectedRows Then
+        ' -1: 필터 범위의 열이 모두 숨겨져 셀 수 없음 - 검증 생략
+        If vis >= 0 And vis <> expectedRows Then
             result("SelfCheckNote") = "적용 결과(" & vis & "행)가 기대(" & _
                                       expectedRows & "행)와 다릅니다."
             Log "RunFilter: 자가검증 불일치 vis=" & vis & " expected=" & expectedRows, lvlWarning
@@ -177,11 +178,12 @@ Fail:
     Application.EnableCancelKey = xlDisabled
     result("Ok") = False
     If Err.Number = 18 Then
-        result("ErrMsg") = "필터 실행을 중단했습니다."
+        ' Esc 중단은 Excel 기본 동작처럼 알림 없이 끝낸다 - ErrMsg를 비워 호출부가 팝업을 띄우지 않는다
+        Log "RunFilter: 사용자 중단", lvlInfo
     Else
         result("ErrMsg") = "오류 " & Err.Number & ": " & Err.Description
+        Log "RunFilter: " & result("ErrMsg"), lvlError
     End If
-    Log "RunFilter: " & result("ErrMsg"), lvlError
     Resume Cleanup
 End Function
 

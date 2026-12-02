@@ -17,7 +17,7 @@ Public Sub UnivFilter_QuickHandler()
     bAuto = modUnivFilter.EnsureAutoFilter(ActiveCell)
     If Not modUnivFilter.ResolveFilterTarget(ActiveCell, rngBody, rngArea, lField, sHeader) Then
         If bAuto Then modUnivFilter.SetAutoFilter ActiveCell, False
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.", 1, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup modUnivFilter.NoTargetMessage(ActiveCell), 2, "UnivFilter 알림"
         Exit Sub
     End If
 
@@ -40,7 +40,10 @@ Public Sub UnivFilter_QuickHandler()
     ' 3. 결과 알림: 팝업은 실행 가능 정보(오류/0건/누락)만.
     ' 자동보정은 결정론 동작이라 결과가 곧 피드백 - 상태바 한 줄로만 알린다.
     If Not result("Ok") Then
-        AutoCloseMsgBox_Popup result("ErrMsg"), 3, "오류"
+        ' Esc 중단은 ErrMsg가 비어 있다 - 알림 없음
+        If Len(result("ErrMsg")) > 0 Then
+            AutoCloseMsgBox_Popup result("ErrMsg"), 3, "오류"
+        End If
     ElseIf result("QuickNoMatch") Then
         ' 0건: 필터/폼/클립보드 전부 원상태 유지
         AutoCloseMsgBox_Popup "일치하는 값이 없어 필터를 적용하지 않았습니다.", 2, "알림"

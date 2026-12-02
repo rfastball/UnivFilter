@@ -29,6 +29,23 @@ Public Sub Test_PO_PlainRange()
     DropSheet
 End Sub
 
+' @desc 시트에 좌우 정렬 설정이 남아 있어도 행 기준으로 정렬하는지 검증함
+Public Sub Test_PO_SavedOrientation()
+    Dim ws As Worksheet, r As Object
+    Set ws = PrepSheet()
+    ' Range.Sort는 생략한 Orientation을 시트에 기억된 값으로 채운다 - 좌우 정렬을 한 번 남겨 둔다
+    ws.Range("E1:F1").Value2 = Array(2, 1)
+    ws.Range("E1:F1").Sort Key1:=ws.Range("E1"), Order1:=xlAscending, Header:=xlNo, Orientation:=xlLeftToRight
+    ws.Range("E1:F1").ClearContents
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A9"), ws.Range("A1:B9"), 1, PASTE, False, False, False, _
+                                   bValueCorrection:=True, bPasteOrder:=True)
+    LogShim.AssertEq "po_orient_ok", True, r("Ok")
+    LogShim.AssertEq "po_orient_order", EXPECT_SORTED, VisibleOrig(ws)
+    LogShim.AssertEq "po_orient_headers", "K,N", ws.Range("A1").Value2 & "," & ws.Range("B1").Value2
+    LogShim.AssertEq "po_orient_no_warning", "", CStr(r("WarningMessage"))
+    DropSheet
+End Sub
+
 ' @desc 오른쪽 열에 데이터가 있으면 덮어쓰지 않고 정렬을 건너뛰며 안내하는지 검증함
 Public Sub Test_PO_RightColumnBusy()
     Dim ws As Worksheet, r As Object

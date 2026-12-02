@@ -140,6 +140,18 @@ Public Function GetClipboardLink() As String
     CloseClipboard
 End Function
 
+' Excel은 Link를 ANSI로 써서 CP949에 없는 글자가 "?"가 된다(실측). 이름을 Link와 견주려면 같은 변환을 거친다.
+' @desc 통합 문서/시트 이름 받아 Link 형식에 실리는 ANSI 왕복 이름 반환
+Public Function LinkName(ByVal sName As String) As String
+    ' StrConv는 비슷한 글자로 바꿔 넣지만(e 악센트 -> e) Excel은 그러지 않는다(실측) - 그대로 돌아오지 않는 글자는 "?"
+    Dim i As Long, ch As String
+    LinkName = sName
+    For i = 1 To Len(sName)
+        ch = Mid$(sName, i, 1)
+        If StrConv(StrConv(ch, vbFromUnicode), vbUnicode) <> ch Then Mid$(LinkName, i, 1) = "?"
+    Next i
+End Function
+
 ' 클립보드 기록(Win+V) 같은 감시 프로세스가 변경 직후 클립보드를 잠깐 연다. 0.5초까지 재시도한다.
 Private Function OpenClipboardRetry(ByVal hwnd As LongPtr) As Boolean
     Dim t0 As Single

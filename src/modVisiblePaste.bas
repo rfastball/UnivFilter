@@ -2,7 +2,7 @@ Attribute VB_Name = "modVisiblePaste"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 클립보드 값을 보이는 행에만 차례로 붙여넣기 담당
-' @depends modInputParse, ClipboardAPI, modReport, AutoCloseMsgAPI
+' @depends modInputParse, ClipboardAPI, modReport, AutoCloseMsgAPI, Utilities
 Option Explicit
 
 ' Excel의 여러 행 붙여넣기는 필터/수동 숨김/표 모두 숨은 행을 덮어쓴다
@@ -20,25 +20,35 @@ Private mLastRange As Range
 
 ' @desc 클립보드 값을 활성 셀부터 보이는 행에만 붙여넣음
 Public Sub VisiblePaste()
+    Dim sMsg As String, prevKey As XlEnableCancelKey
+    prevKey = Application.EnableCancelKey
+    ' Esc는 PasteVisible이 오류 18로 받아 되돌린다 - 그 앞뒤의 선택/알림에서는 VBA 중단 대화상자가 뜨지 않게 막는다
+    Application.EnableCancelKey = xlDisabled
     If TypeName(Selection) <> "Range" Then
         AutoCloseMsgAPI.AutoCloseMsgBox_Popup "셀을 선택한 뒤 실행해 주세요.", 1, "UnivFilter 알림"
-        Exit Sub
-    End If
-    Dim sMsg As String
-    If PasteVisible(ActiveCell, ClipboardAPI.GetClipboardText(), sMsg) Then
+    ElseIf PasteVisible(ActiveCell, ClipboardAPI.GetClipboardText(), sMsg) Then
         mLastRange.Select
         modReport.ShowStatusBar sMsg
-        Application.OnUndo "보이는 행 붙여넣기 취소", "modVisiblePaste.UndoVisiblePaste"
-    Else
+        Application.OnUndo "보이는 행 붙여넣기 취소", Utilities.MacroRef("modVisiblePaste.UndoVisiblePaste")
+    ElseIf Len(sMsg) > 0 Then
         AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 2, "UnivFilter 알림"
     End If
+    Application.EnableCancelKey = prevKey
 End Sub
 
-' @desc 시작 셀과 클립보드 텍스트 받아 보이는 행에 쓰고 성공 여부 반환, 행 부족 시 False 반환
+' @desc 시작 셀과 클립보드 텍스트 받아 보이는 행에 쓰고 성공 여부 반환, 행 부족/중단 시 False 반환
 Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef sMsg As String) As Boolean
+    Dim prevScreen As Boolean, prevCalc As XlCalculation, prevKey As XlEnableCancelKey, saved As Boolean
+    prevScreen = Application.ScreenUpdating
+    prevCalc = Application.Calculation
+    prevKey = Application.EnableCancelKey
+    On Error GoTo Fail
+    ' Esc/Ctrl+Break를 오류 18로 받는다 - 기본값(VBA 중단 대화상자)은 반쯤 쓴 채 멈추고 "종료"가 스냅숏을 지운다
+    Application.EnableCancelKey = xlErrorHandler
+
     Dim lines As Collection, nR As Long, nC As Long, grid As Variant, exact As Boolean
     Set lines = modInputParse.SplitGrid(sClip, True)
-    If lines.Count = 0 Then sMsg = "클립보드가 비어 있습니다.": Exit Function
+    If lines.Count = 0 Then sMsg = "클립보드가 비어 있습니다.": GoTo Done
     Dim src As Range
     If Application.CutCopyMode <> 0 Then Set src = LinkSource()
     If Not src Is Nothing Then DropHiddenLeadBlank lines, src
@@ -51,30 +61,45 @@ Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef 
     Set ws = start.Worksheet
     If Not VisibleRun(ws, start.Row, nR, RowLimit(start), True, rowNos) Then
         sMsg = "붙여넣을 " & nR & "행이 남은 보이는 행보다 많아 붙여넣지 않았습니다."
-        Exit Function
+        GoTo Done
     End If
     If Not VisibleRun(ws, start.Column, nC, ws.Columns.Count, False, colNos) Then
         sMsg = "붙여넣을 " & nC & "열이 시트 끝을 넘어 붙여넣지 않았습니다."
-        Exit Function
+        GoTo Done
     End If
 
-    Dim prevScreen As Boolean
-    prevScreen = Application.ScreenUpdating
     Application.ScreenUpdating = False
     SaveUndo ws, rowNos, colNos
-    On Error GoTo Fail
+    saved = True
+    ' 보이는 행 묶음마다 따로 쓰므로 자동 계산이면 묶음 수만큼 재계산이 돈다 - 쓰는 동안만 수동으로 둔다
+    Application.Calculation = xlCalculationManual
     WriteBlocks ws, rowNos, colNos, grid, exact
+    ' 다 쓴 뒤의 재계산은 끊지 않는다
+    Application.EnableCancelKey = xlDisabled
+    Application.Calculation = prevCalc
     Application.CutCopyMode = False
-    Application.ScreenUpdating = prevScreen
     sMsg = "보이는 행 붙여넣기: " & nR & "행 x " & nC & "열"
     PasteVisible = True
+Done:
+    Application.ScreenUpdating = prevScreen
+    Application.EnableCancelKey = prevKey
     Exit Function
 Fail:
-    sMsg = "붙여넣기에 실패해 원래 값으로 되돌렸습니다: " & Err.Description
+    Application.EnableCancelKey = xlDisabled
+    ' Esc 중단은 Excel 기본 동작처럼 조용히 되돌린다 - 안내문 없음
+    If Err.Number <> 18 Then sMsg = "붙여넣기에 실패해 원래 값으로 되돌렸습니다: " & Err.Description
+    ' 처리기 안에서는 On Error가 듣지 않는다 - Resume으로 빠져나와 되돌리기 중 오류를 넘긴다
+    Resume Recover
+Recover:
     On Error Resume Next
-    RestoreUndo
-    mHasUndo = False
+    ' 스냅숏이 다 찍힌 뒤에만 되돌린다 - 찍다 만 스냅숏으로 되돌리면 빈 값이 들어간다
+    If saved Then
+        RestoreUndo
+        mHasUndo = False
+    End If
+    Application.Calculation = prevCalc
     Application.ScreenUpdating = prevScreen
+    Application.EnableCancelKey = prevKey
 End Function
 
 ' @desc 마지막 보이는 행 붙여넣기의 대상 셀 값과 표시 형식을 되돌림
@@ -165,9 +190,23 @@ Public Function LinkSource() As Range
     lb = InStrRev(topic, "[")
     rb = InStrRev(topic, "]")
     If lb = 0 Or rb < lb Then Exit Function
+    ' Link의 이름은 ANSI 왕복형이라(ClipboardAPI.LinkName) 서로 다른 이름이 같아질 수 있다 - 하나로 정해질 때만 쓴다
+    Dim wbName As String, wsName As String, wb As Workbook, ws As Worksheet, hit As Worksheet, n As Long
+    wbName = Mid$(topic, lb + 1, rb - lb - 1)
+    wsName = Mid$(topic, rb + 1)
+    For Each wb In Application.Workbooks
+        If ClipboardAPI.LinkName(wb.Name) = wbName Then
+            For Each ws In wb.Worksheets
+                If ClipboardAPI.LinkName(ws.Name) = wsName Then
+                    n = n + 1
+                    Set hit = ws
+                End If
+            Next ws
+        End If
+    Next wb
+    If n <> 1 Then Exit Function
     On Error Resume Next
-    Set LinkSource = Workbooks(Mid$(topic, lb + 1, rb - lb - 1)).Worksheets(Mid$(topic, rb + 1)) _
-        .Range(Application.ConvertFormula(parts(2), xlR1C1, xlA1))
+    Set LinkSource = hit.Range(Application.ConvertFormula(parts(2), xlR1C1, xlA1))
     On Error GoTo 0
 End Function
 
@@ -263,6 +302,8 @@ End Sub
 
 Private Sub SaveUndo(ByVal ws As Worksheet, ByRef rowNos() As Long, ByRef colNos() As Long)
     Dim i As Long, j As Long, cell As Range
+    ' 찍는 도중 끊기면 이전 스냅숏도 못 쓴다
+    mHasUndo = False
     Set mUndoSheet = ws
     mUndoRows = rowNos
     mUndoCols = colNos

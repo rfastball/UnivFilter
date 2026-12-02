@@ -214,6 +214,16 @@ Public Sub Test_PL_EnsureAutoFilter()
     LogShim.AssertEq "pl_auto_single", False, modUnivFilter.EnsureAutoFilter(ws.Range("F10"))
     LogShim.AssertEq "pl_auto_single_mode", False, ws.AutoFilterMode
 
+    ' 보호된 시트는 CurrentRegion이 1004를 낸다 - 오류 없이 켜지 않고 원인을 안내한다
+    ws.Protect
+    LogShim.AssertEq "pl_auto_protected", False, modUnivFilter.EnsureAutoFilter(ws.Range("A3"))
+    LogShim.AssertEq "pl_auto_protected_mode", False, ws.AutoFilterMode
+    LogShim.AssertEq "pl_auto_protected_msg", True, _
+        InStr(modUnivFilter.NoTargetMessage(ws.Range("A3")), "보호") > 0
+    ws.Unprotect
+    LogShim.AssertEq "pl_auto_plain_msg", False, _
+        InStr(modUnivFilter.NoTargetMessage(ws.Range("F10")), "보호") > 0
+
     ' 표 안은 표 필터를 쓴다
     ws.ListObjects.Add xlSrcRange, ws.Range("A1:A4"), , xlYes
     LogShim.AssertEq "pl_auto_table", False, modUnivFilter.EnsureAutoFilter(ws.Range("A3"))
@@ -223,6 +233,40 @@ Public Sub Test_PL_EnsureAutoFilter()
     Exit Sub
 Fail:
     LogShim.AssertEq "pl_auto_error", "", Err.Description
+    DropSheet
+End Sub
+
+' @desc 필터 범위의 숨긴 열 때문에 가시 행수 검증이 잘못 경고하지 않는지 확인함
+Public Sub Test_PL_HiddenColumns()
+    Dim ws As Worksheet, r As Object
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    PutNumberCol ws
+    ws.Range("B1").Value = "K"
+    ws.Range("B2").Value = "x"
+    ws.Range("B3").Value = "y"
+    ws.Range("B4").Value = "x"
+
+    ' 첫 열 숨김: 보이는 열로 세어 경고 없음
+    ws.Columns(1).Hidden = True
+    Set r = modFilterRun.RunFilter(ws.Range("B2:B4"), ws.Range("A1:B4"), 2, "x", False, False, False)
+    LogShim.AssertEq "pl_hidcol_ok", True, r("Ok")
+    LogShim.AssertEq "pl_hidcol_visible", CLng(2), modApply.CountVisibleRows(ws.Range("A1:B4"))
+    LogShim.AssertEq "pl_hidcol_selfcheck_quiet", "", CStr(r("SelfCheckNote"))
+
+    ' 모든 열 숨김: 셀 수 없으므로 -1, 검증을 건너뛴다
+    ws.Columns(2).Hidden = True
+    Set r = modFilterRun.RunFilter(ws.Range("B2:B4"), ws.Range("A1:B4"), 2, "y", False, False, False)
+    LogShim.AssertEq "pl_hidall_ok", True, r("Ok")
+    LogShim.AssertEq "pl_hidall_unknown", CLng(-1), modApply.CountVisibleRows(ws.Range("A1:B4"))
+    LogShim.AssertEq "pl_hidall_selfcheck_quiet", "", CStr(r("SelfCheckNote"))
+    LogShim.AssertEq "pl_hidall_row_shown", False, ws.Rows(3).Hidden
+    LogShim.AssertEq "pl_hidall_row_hidden", True, ws.Rows(2).Hidden
+
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_hidcol_error", "", Err.Description
     DropSheet
 End Sub
 

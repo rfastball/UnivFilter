@@ -41,7 +41,7 @@ Public Sub OpenFilterForm(ByVal targetCell As Range, Optional ByVal atCursor As 
     Set frm = GetFilterForm(targetCell)
     If frm Is Nothing Then
         If bAuto Then SetAutoFilter targetCell, False
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.", 1, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup NoTargetMessage(targetCell), 2, "UnivFilter 알림"
         Exit Sub
     End If
     If atCursor Then
@@ -50,10 +50,15 @@ Public Sub OpenFilterForm(ByVal targetCell As Range, Optional ByVal atCursor As 
         MoveFormToCell_API frm, targetCell
     End If
     frm.Show vbModeless
-    On Error Resume Next
-    frm.Controls("txtFilterValues").SetFocus
+    ' 프리웜 중 Esc/Ctrl+Break는 오류 18로 받아 조용히 넘긴다(기본값은 VBA 중단 대화상자).
     ' 실행 시점에는 파이프라인이 지문을 다시 검증한다.
+    Dim prevKey As XlEnableCancelKey
+    prevKey = Application.EnableCancelKey
+    On Error Resume Next
+    Application.EnableCancelKey = xlErrorHandler
+    frm.Controls("txtFilterValues").SetFocus
     modCache.GetColumnAsset frm.InjectBodyRange
+    Application.EnableCancelKey = prevKey
     On Error GoTo 0
 End Sub
 
@@ -91,13 +96,27 @@ Public Function EnsureAutoFilter(ByVal targetCell As Range) As Boolean
     If Not targetCell.ListObject Is Nothing Then Exit Function
     Dim ws As Worksheet: Set ws = targetCell.Parent
     If ws.AutoFilterMode Then Exit Function
-    Dim rgn As Range: Set rgn = targetCell.CurrentRegion
-    If rgn.Rows.Count < 2 Then Exit Function
-    ' 보호된 시트나 표와 겹친 영역은 켜지 못한다 - 기존 안내로 넘긴다
+    ' 보호된 시트는 CurrentRegion부터 1004다(실측). 표와 겹친 영역도 켜지 못한다 - 호출부 안내로 넘긴다
+    Dim rgn As Range
     On Error Resume Next
+    Set rgn = targetCell.CurrentRegion
+    If rgn Is Nothing Then Exit Function
+    If rgn.Rows.Count < 2 Then Exit Function
+    Err.Clear
     SetAutoFilter rgn, True
     If Err.Number = 0 Then EnsureAutoFilter = ws.AutoFilterMode
     On Error GoTo 0
+End Function
+
+' @desc 대상 셀 받아 필터 대상 없음 안내문 반환, 필터 없는 보호 시트면 보호 안내 반환
+Public Function NoTargetMessage(ByVal targetCell As Range) As String
+    NoTargetMessage = "표(Table) 또는 자동 필터 범위 내에서 실행해 주세요."
+    If targetCell Is Nothing Then Exit Function
+    If Not targetCell.ListObject Is Nothing Then Exit Function
+    If targetCell.Worksheet.AutoFilterMode Then Exit Function
+    If targetCell.Worksheet.ProtectContents Then
+        NoTargetMessage = "보호된 시트라 필터를 켤 수 없습니다. 시트 보호를 해제한 뒤 실행해 주세요."
+    End If
 End Function
 
 ' 자동 필터를 켜고 끄면 Excel이 복사 모드(점선)를 풀며 클립보드를 비운다 - 원본을 다시 복사해 되살린다.

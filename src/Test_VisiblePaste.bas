@@ -106,8 +106,10 @@ Public Sub Test_VP_Undo()
     ws.Range("C2").Value2 = "keep2"
     ws.Range("C3").Formula = "=1+1"
     ws.Range("C4").Value2 = "'001"
+    Dim calc As XlCalculation: calc = Application.Calculation
     LogShim.AssertEq "vp_undo_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), _
         "2024-01-03" & vbCrLf & "y" & vbCrLf & "z" & vbCrLf, msg)
+    LogShim.AssertEq "vp_undo_calc_restored", calc, Application.Calculation
     LogShim.AssertEq "vp_undo_written", "z", CStr(ws.Range("C4").Value2)
     modVisiblePaste.UndoVisiblePaste
     LogShim.AssertEq "vp_undo_val", "keep2", CStr(ws.Range("C2").Value2)
@@ -117,14 +119,66 @@ Public Sub Test_VP_Undo()
     DropSheet
 End Sub
 
+' @desc CP949에 없는 글자가 든 시트 이름도 Link 원본을 찾고, 이름이 겹치면 찾지 않는지 검증함
+Public Sub Test_VP_LossyLinkName()
+    Dim ws As Worksheet, twin As Worksheet, msg As String, prev As Boolean
+    Set ws = PrepSheet("none")
+    ' Link는 ANSI라 간체(U+62A5, U+8BA2)와 e 악센트(U+00E9)가 원래 글자로 실리지 않는다
+    ws.Name = "UF_" & ChrW(&HE9) & ChrW(&H62A5) & ChrW(&H8BA2)
+    ws.Range("B2").Value2 = 1.41
+    ws.Range("B2").NumberFormat = "0.0"
+    ws.Range("B2:B3").Copy
+    LogShim.AssertEq "vp_lossy_found", False, modVisiblePaste.LinkSource() Is Nothing
+    LogShim.AssertEq "vp_lossy_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), ClipboardAPI.GetClipboardText(), msg)
+    LogShim.AssertEq "vp_lossy_exact", 1.41, ws.Range("C2").Value2
+    ' 글자 순서만 다른 시트는 Link에서 같은 이름이 된다 - 원본을 가릴 수 없으면 찾지 않는다(텍스트 경로)
+    Set twin = ThisWorkbook.Worksheets.Add(After:=ws)
+    twin.Name = "UF_" & ChrW(&HE9) & ChrW(&H8BA2) & ChrW(&H62A5)
+    ws.Range("B2:B3").Copy
+    LogShim.AssertEq "vp_lossy_ambiguous", True, modVisiblePaste.LinkSource() Is Nothing
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    twin.Delete
+    Application.DisplayAlerts = prev
+    ws.Name = SHEET_NAME
+    DropSheet
+End Sub
+
+' @desc 쓰다가 실패하면 먼저 쓴 묶음까지 되돌리고 중단 키/계산/화면 설정을 돌려놓는지 검증함
+Public Sub Test_VP_FailRollback()
+    Dim ws As Worksheet, msg As String
+    Dim key As XlEnableCancelKey, calc As XlCalculation, scr As Boolean
+    Set ws = PrepSheet("hidden")
+    ws.Range("C2").Value2 = "keep2"
+    ws.Range("C4").Value2 = "keep4"
+    ' 첫 묶음(C2)은 써지고 둘째 묶음(C4, 잠김)에서 1004가 난다
+    ws.Range("C2").Locked = False
+    ws.Protect AllowFormattingCells:=True
+    key = Application.EnableCancelKey
+    calc = Application.Calculation
+    scr = Application.ScreenUpdating
+    LogShim.AssertEq "vp_fail_result", False, modVisiblePaste.PasteVisible(ws.Range("C2"), _
+        "x1" & vbCrLf & "x2" & vbCrLf, msg)
+    LogShim.AssertEq "vp_fail_msg", True, InStr(msg, "되돌렸") > 0
+    LogShim.AssertEq "vp_fail_cancelkey", CLng(key), CLng(Application.EnableCancelKey)
+    LogShim.AssertEq "vp_fail_calc", CLng(calc), CLng(Application.Calculation)
+    LogShim.AssertEq "vp_fail_screen", scr, Application.ScreenUpdating
+    ws.Unprotect
+    LogShim.AssertEq "vp_fail_first_block", "keep2", CStr(ws.Range("C2").Value2)
+    LogShim.AssertEq "vp_fail_second_block", "keep4", CStr(ws.Range("C4").Value2)
+    DropSheet
+End Sub
+
 ' @desc 단축키 진입점이 클립보드를 읽어 보이는 행에 쓰는지 검증함
 Public Sub Test_VP_Handler()
     Dim ws As Worksheet
     Set ws = PrepSheet("filter")
+    Dim key As XlEnableCancelKey: key = Application.EnableCancelKey
     ClipboardAPI.SetClipboardText "h1" & vbCrLf & "h2" & vbCrLf
     ws.Activate
     ws.Range("C2").Select
     modVisiblePaste.VisiblePaste
+    LogShim.AssertEq "vp_handler_cancelkey", CLng(key), CLng(Application.EnableCancelKey)
     LogShim.AssertEq "vp_handler_cells", "h1,_,h2,_,_,_,_,_", DumpC(ws)
     LogShim.AssertEq "vp_handler_selection", "$C$2,$C$4", Selection.Address
     ClipboardAPI.SetClipboardText "s1" & vbCrLf

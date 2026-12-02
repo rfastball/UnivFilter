@@ -75,11 +75,22 @@ End Sub
 ' @desc 단축키 진입점이 클립보드에 압축 텍스트를 쓰고 복사 모드를 끄는지 검증함
 Public Sub Test_CC_HandlerClipboard()
     Dim ws As Worksheet: Set ws = PrepSheet()
+    Dim key As XlEnableCancelKey: key = Application.EnableCancelKey
     ws.Activate
     ws.Range("A2,A5").Select
     modCompactCopy.CompactCopy
+    LogShim.AssertEq "cc_handler_cancelkey", CLng(key), CLng(Application.EnableCancelKey)
     LogShim.AssertEq "cc_handler_clip", "a2" & vbCrLf & "a5" & vbCrLf, ClipboardAPI.GetClipboardText()
     LogShim.AssertEq "cc_handler_cutcopy", 0, CLng(Application.CutCopyMode)
+    DropSheet
+End Sub
+
+' @desc CP949에 없는 글자가 든 시트 이름에서도 Link 확인이 통과해 복사되는지 검증함
+Public Sub Test_CC_LossySheetName()
+    Dim ws As Worksheet: Set ws = PrepSheet()
+    ws.Name = "UF_" & ChrW(&HE9) & ChrW(&H62A5) & ChrW(&H8BA2)
+    AssertText "cc_lossy", ws.Range("A2:A3"), "a2|a3", 2, 1
+    ws.Name = SHEET_NAME
     DropSheet
 End Sub
 

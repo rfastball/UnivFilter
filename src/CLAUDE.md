@@ -96,7 +96,7 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 ```
 
 - 퀵 모드(Ctrl+Shift+Q): 항상 즉시 실행(완전일치/포함/초기화 고정). **매칭 0건이면 아무것도 적용하지 않고 알림만** (필터/폼/클립보드 원상태).
-- 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 0건/오류/빈 클립보드면 켰던 필터를 끈다. Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
+- 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 0건/오류/빈 클립보드면 켰던 필터를 끈다. Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 보호된 시트는 `CurrentRegion`부터 1004라(실측) 켜지 않고 `NoTargetMessage`가 보호 해제를 안내한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
 - 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V + SetupContextMenu), 해제는 Workbook_BeforeClose.
   열린 통합 문서를 모두 닫으면 Excel이 VBA로 붙인 우클릭 메뉴를 지우므로(실측), `AppEvents_WorkbookActivate`가 매번 SetupContextMenu로 다시 붙인다(중복 없음은 Test_ContextMenu).
@@ -104,10 +104,17 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 ### 실행 중단과 설정 복원
 
 RunFilter(폼/퀵 공용)는 EnableCancelKey를 xlErrorHandler로 바꾸어 Esc/Ctrl+Break를
-오류 18로 받고, 실패 결과로 반환한다. 오류 처리/복원 동안 xlDisabled로 재중단을 막는다.
+오류 18로 받고, 알림 없이(ErrMsg 빈 문자열, Excel 기본 동작처럼 조용히) 실패 결과로 반환한다. 오류 처리/복원 동안 xlDisabled로 재중단을 막는다.
 Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의 중단 설정을 돌려준다.
 커서는 변경하지 않는다. 회귀 소유자는 Test_PL_RestoresSettings이며 실제 키 및 재중단
 검증 기록은 [중단 복원 검증](docs/tasks/2026-10-22_interrupt_restore.md)에 있다.
+
+나머지 진입점도 같은 방식(xlErrorHandler -> 오류 18)이다. 보이는 행 붙여넣기(`PasteVisible`)는 중단되면
+스냅숏으로 되돌리고(스냅숏을 찍다 끊기면 되돌리지 않고 이전 실행 취소도 버린다), 압축 복사(`CompactText`)는
+복사 모드/화면 갱신을 정리한다(영역별 `Range.Copy`가 이미 클립보드를 덮었으므로 클립보드는 빈 채로 남는다).
+둘 다 Excel 기본 동작처럼 알림 없이 조용히 끝난다.
+두 단축키 핸들러는 그 앞뒤의 선택/알림 구간을 xlDisabled로 막는다. 폼 프리웜은 오류 18을 조용히 넘긴다.
+이 세 경로는 실제 키 검증 기록이 없다. 회귀 소유자: `Test_VP_FailRollback`(되돌리기와 설정 복원), 핸들러의 중단 키 복원 단언.
 
 ### 모듈 지도
 
@@ -170,6 +177,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 - **정렬**(`modApply.SortVisibleByRank`): 필터 중 정렬은 가시행끼리만 자리를 바꾸고 숨김행/필터는 그대로다.
   필터 범위 배열 쓰기는 가시 Area마다 첫 원소부터 다시 채우므로 **보조 순번열에 가시 Area별 조각 쓰기**
   후 네이티브 정렬 1회. 일반 범위는 바로 오른쪽 열이 비어 있을 때만 보조열로 쓰고(아니면 안내 후 건너뜀),
+  `Range.Sort`는 생략한 인수를 시트의 마지막 정렬 설정에서 가져오므로(좌우 정렬 뒤 행이 정렬되지 않음 - 실측) 방향을 명시한다.
   표는 빈 오른쪽 열을 `lo.Resize`로 잠시 편입했다 되돌린다(인접 셀 쓰기는 표 자동 확장, 표 밖 열 키 정렬은 1004).
   오른쪽 열이 차 있는 표만 `ListColumns.Add/Delete`(실 fixture 86ms 대 Resize 8ms). `CustomOrder`/`AddCustomList`는
   콤마 분해/등록 한도로 기각. 실 fixture 91k행 추가 비용: 일반 범위 붙여넣기 20/200/2000개 12/18/82ms, 표 17/48/113ms,
@@ -190,6 +198,11 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   복사 300회 중 약 3%가 열기 실패했다. `ClipboardAPI`는 열기를 0.5초 재시도하고, 압축 복사는 `Range.Copy`가
   반영되지 않아 이전 영역 내용이 남는 경우를 막으려고 Link(`[통합문서]시트!R1C1`)가 이 영역을 가리킬 때까지
   1초 동안 다시 복사한다. Link를 텍스트보다 먼저 확인해야 텍스트도 이 복사의 것이다.
+- **Link의 이름은 ANSI(실측)**: Excel은 Link를 ANSI로 쓰고 CP949에 없는 글자를 비슷한 글자 대체 없이 `?`로 바꾼다
+  (간체/e 악센트/NBSP -> `?`, 이모지 -> `??`). `StrConv` 왕복은 비슷한 글자로 바꾸므로(e 악센트 -> e) 쓰지 못한다.
+  이름을 Link와 견줄 때는 `ClipboardAPI.LinkName`(글자별 왕복, 안 돌아오면 `?`)을 거친다. `modVisiblePaste.LinkSource`는
+  서로 다른 이름이 같아질 수 있어 열린 통합 문서/시트 중 하나로 정해질 때만 원본으로 쓴다(아니면 텍스트 경로).
+  회귀 소유자: `Test_CC_LossySheetName`, `Test_VP_LossyLinkName`.
 - **숨김이 섞인 영역(3차 실측)**: 필터는 Link를 보이는 셀 사각형으로 줄이고, 수동 숨김 행으로 시작하면 텍스트 앞에
   빈 줄이 붙는다. 그래서 통째 복사는 Link가 범위 또는 보이는 사각형이고 텍스트가 보이는 행 x 열과 꼭 맞을 때만 쓰고,
   아니면 `SpecialCells(xlCellTypeVisible)`의 완전히 보이는 조각마다 복사한다(필터 연속 범위는 통째 1회로 끝남).

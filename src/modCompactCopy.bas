@@ -13,16 +13,16 @@ Private Const BUSY_MSG As String = "다른 프로그램이 클립보드를 쓰�
 
 ' @desc 선택 영역의 보이는 셀만 행 순서 텍스트로 클립보드에 복사함
 Public Sub CompactCopy()
+    Dim sText As String, nRows As Long, nCols As Long, prevKey As XlEnableCancelKey
+    prevKey = Application.EnableCancelKey
+    ' Esc는 CompactText가 오류 18로 받는다 - 그 앞뒤의 알림/클립보드 쓰기에서는 VBA 중단 대화상자가 뜨지 않게 막는다
+    Application.EnableCancelKey = xlDisabled
+    On Error GoTo Fail
     If TypeName(Selection) <> "Range" Then
         AutoCloseMsgAPI.AutoCloseMsgBox_Popup "셀을 선택한 뒤 실행해 주세요.", 1, "UnivFilter 알림"
-        Exit Sub
+        GoTo Done
     End If
-
-    Dim sText As String, nRows As Long, nCols As Long
-    On Error GoTo Fail
     sText = CompactText(Selection, nRows, nCols)
-    On Error GoTo 0
-
     If nRows = 0 Then
         AutoCloseMsgAPI.AutoCloseMsgBox_Popup "복사할 보이는 셀이 없습니다.", 1, "UnivFilter 알림"
     ElseIf ClipboardAPI.SetClipboardText(sText) Then
@@ -30,9 +30,15 @@ Public Sub CompactCopy()
     Else
         AutoCloseMsgAPI.AutoCloseMsgBox_Popup "클립보드에 쓰지 못했습니다. 다시 시도해 주세요.", 2, "오류"
     End If
+Done:
+    Application.EnableCancelKey = prevKey
     Exit Sub
 Fail:
-    AutoCloseMsgAPI.AutoCloseMsgBox_Popup "압축 복사에 실패했습니다: " & Err.Description, 3, "오류"
+    ' Esc 중단은 Excel 기본 동작처럼 조용히 끝낸다
+    If Err.Number <> 18 Then
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "압축 복사에 실패했습니다: " & Err.Description, 3, "오류"
+    End If
+    Resume Done
 End Sub
 
 ' @desc 범위 받아 보이는 셀만 모은 TSV 텍스트 반환, 보이는 셀 없으면 빈 문자열 반환
@@ -44,10 +50,13 @@ Public Function CompactText(ByVal sel As Range, ByRef nRows As Long, ByRef nCols
     Set cells = CreateObject("Scripting.Dictionary")    ' "행:열" -> Excel 원문 필드
     nRows = 0: nCols = 0
 
-    Dim prevScreen As Boolean, errNum As Long, errDesc As String
+    Dim prevScreen As Boolean, prevKey As XlEnableCancelKey, errNum As Long, errDesc As String
     prevScreen = Application.ScreenUpdating
-    Application.ScreenUpdating = False
+    prevKey = Application.EnableCancelKey
     On Error GoTo Fail
+    ' Esc/Ctrl+Break를 오류 18로 받아 복사 모드와 화면 갱신을 정리한 뒤 호출부에 넘긴다
+    Application.EnableCancelKey = xlErrorHandler
+    Application.ScreenUpdating = False
 
     Dim area As Range, clipped As Range, used As Range
     Set used = sel.Worksheet.UsedRange
@@ -60,16 +69,19 @@ Public Function CompactText(ByVal sel As Range, ByRef nRows As Long, ByRef nCols
     ' 영역별 Copy가 남긴 복사 모드를 끈다. 남겨 두면 엑셀 안 붙여넣기가 마지막 영역을 붙인다.
     Application.CutCopyMode = False
     Application.ScreenUpdating = prevScreen
-    If rowMap.Count = 0 Then Exit Function
-
-    CompactText = BuildText(rowMap, colSeen, cells)
-    nRows = rowMap.Count
-    nCols = colSeen.Count
+    If rowMap.Count > 0 Then
+        CompactText = BuildText(rowMap, colSeen, cells)
+        nRows = rowMap.Count
+        nCols = colSeen.Count
+    End If
+    Application.EnableCancelKey = prevKey
     Exit Function
 Fail:
     errNum = Err.Number: errDesc = Err.Description
+    Application.EnableCancelKey = xlDisabled
     Application.CutCopyMode = False
     Application.ScreenUpdating = prevScreen
+    Application.EnableCancelKey = prevKey
     Err.Raise errNum, "modCompactCopy", errDesc
 End Function
 
@@ -114,7 +126,8 @@ End Sub
 ' Link를 먼저 확인해야 뒤에 읽은 텍스트도 이 복사의 것이다.
 Private Function CopyLines(ByVal rng As Range, ByVal want1 As String, ByVal want2 As String) As Collection
     Dim prefix As String, got As String, txt As String, t0 As Single
-    prefix = "[" & rng.Worksheet.Parent.Name & "]" & rng.Worksheet.Name & "!"
+    prefix = "[" & ClipboardAPI.LinkName(rng.Worksheet.Parent.Name) & "]" & _
+             ClipboardAPI.LinkName(rng.Worksheet.Name) & "!"
     t0 = Timer
     Do
         rng.Copy

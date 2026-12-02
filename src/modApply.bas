@@ -149,8 +149,10 @@ Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As
                                ws.Cells(rngBody.Row + rngBody.Rows.Count - 1, helperCol)), _
                       asset, keyRank
     If lo Is Nothing Then
+        ' 생략한 인수는 시트에 기억된 마지막 정렬 설정을 따른다 - 좌우 정렬이 남아 있으면 행이 정렬되지 않는다(실측)
         rngFilterArea.Resize(, rngFilterArea.Columns.Count + 1).Sort _
-            Key1:=ws.Cells(rngFilterArea.Row, helperCol), Order1:=xlAscending, Header:=xlYes
+            Key1:=ws.Cells(rngFilterArea.Row, helperCol), Order1:=xlAscending, Header:=xlYes, _
+            OrderCustom:=1, MatchCase:=False, Orientation:=xlTopToBottom
     Else
         With lo.Sort
             .SortFields.Clear
@@ -235,14 +237,22 @@ Public Sub ResetFilters(ByVal rngFilterArea As Range)
     On Error GoTo 0
 End Sub
 
-' @desc 필터 영역의 가시 데이터 행수 반환, 전부 숨김이면 0 반환
+' @desc 필터 영역의 가시 데이터 행수 반환, 전부 숨김이면 0, 열이 모두 숨김이면 -1 반환
 Public Function CountVisibleRows(ByVal rngFilterArea As Range) As Long
+    Dim body As Range, c As Long
+    ' 숨긴 열의 셀은 보이는 셀로 잡히지 않는다 - 숨기지 않은 첫 열로 센다
+    For c = 1 To rngFilterArea.Columns.Count
+        If Not rngFilterArea.Columns(c).EntireColumn.Hidden Then Exit For
+    Next c
+    If c > rngFilterArea.Columns.Count Then
+        CountVisibleRows = -1
+        Exit Function
+    End If
     On Error GoTo Fail
-    Dim body As Range
-    ' 헤더 1행 제외한 본문 첫 열 기준
+    ' 헤더 1행 제외한 본문
     Set body = rngFilterArea.Parent.Range( _
-        rngFilterArea.Cells(2, 1), _
-        rngFilterArea.Cells(rngFilterArea.Rows.Count, 1))
+        rngFilterArea.Cells(2, c), _
+        rngFilterArea.Cells(rngFilterArea.Rows.Count, c))
     Dim lo As ListObject
     Set lo = rngFilterArea.ListObject
     If Not lo Is Nothing Then
