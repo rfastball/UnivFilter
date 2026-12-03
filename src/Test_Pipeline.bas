@@ -229,6 +229,14 @@ Public Sub Test_PL_EnsureAutoFilter()
     LogShim.AssertEq "pl_auto_table", False, modUnivFilter.EnsureAutoFilter(ws.Range("A3"))
     LogShim.AssertEq "pl_auto_table_mode", False, ws.AutoFilterMode
 
+    ' 머리글을 끈 표는 대상이 아니다 - 원인을 안내한다
+    ws.ListObjects(1).ShowHeaders = False
+    LogShim.AssertEq "pl_headerless_target", False, _
+        modUnivFilter.ResolveFilterTarget(ws.Range("A3"), body, area, field, header)
+    LogShim.AssertEq "pl_headerless_form", True, modUnivFilter.GetFilterForm(ws.Range("A3")) Is Nothing
+    LogShim.AssertEq "pl_headerless_msg", True, _
+        InStr(modUnivFilter.NoTargetMessage(ws.Range("A3")), "머리글") > 0
+
     DropSheet
     Exit Sub
 Fail:

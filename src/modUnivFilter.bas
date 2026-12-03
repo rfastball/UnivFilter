@@ -126,7 +126,12 @@ End Function
 Public Function NoTargetMessage(ByVal targetCell As Range) As String
     NoTargetMessage = "표(Table) 또는 자동 필터 범위 내에서 실행해 주세요."
     If targetCell Is Nothing Then Exit Function
-    If Not targetCell.ListObject Is Nothing Then Exit Function
+    If Not targetCell.ListObject Is Nothing Then
+        If Not targetCell.ListObject.ShowHeaders Then
+            NoTargetMessage = "머리글 행이 꺼진 표입니다. 표 디자인에서 머리글 행을 켠 뒤 실행해 주세요."
+        End If
+        Exit Function
+    End If
     If targetCell.Worksheet.AutoFilterMode Then Exit Function
     If targetCell.Worksheet.ProtectContents Then
         NoTargetMessage = "보호된 시트라 필터를 켤 수 없습니다. 시트 보호를 해제한 뒤 실행해 주세요."
@@ -158,6 +163,8 @@ Public Function ResolveFilterTarget(ByVal targetCell As Range, ByRef rngBody As 
     Dim ws As Worksheet: Set ws = targetCell.Parent
     Dim lo As ListObject: Set lo = targetCell.ListObject
     If Not lo Is Nothing Then
+        ' 머리글을 끈 표: 필터를 걸면 Excel이 머리글 행을 다시 켜고, 폼은 본문 위 칸을 머리글로 잡는다(실측)
+        If Not lo.ShowHeaders Then Exit Function
         If lo.DataBodyRange Is Nothing Then Exit Function
         Set rngArea = lo.Range
         lField = targetCell.Column - rngArea.Column + 1
