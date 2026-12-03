@@ -15,6 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - 테스트는 `Public Sub Test_*()` (인자 없음), 단언은 `LogShim.AssertEq`.
 - 시트를 만드는 테스트는 각자 스크래치 시트를 만들고 **반드시 삭제**한다 (떠돌이 문서 모듈이 `--prune`을 막는다). 캐시 무효화는 수동 호출이 불필요하다 — 신선도를 지문 관측이 담당하므로 값·서식을 바꾸면 다음 `GetColumnAsset`이 자동 감지한다 (시트 재생성 간 결정성만 필요하면 `modCache.ClearCache`).
+- 상태바를 띄우는 핸들러(`CompactCopy`, `VisiblePaste`, `UndoVisiblePaste`, `ColAlign`)를 부른 테스트는 끝에서 `modReport.ClearStatusBar`로 7초 뒤 소거 예약을 지운다. vbaloop는 이벤트를 끈 채 통합 문서를 닫아 `Workbook_BeforeClose`가 돌지 않고, 예약이 남으면 Excel이 닫힌 통합 문서를 그 시각에 다시 열어 쓰기 잠금을 잡는다 (실측 2026-12-03, rfastball/vbaloop#10).
 - 모듈 삭제(prune) 직후 스위트가 이유 없이 크래시하면 stale p-code 의심: 재push + `vbaloop session stop/start`.
 - 수동 동기화 도구는 폐지했다. 소스 동기화는 vbaloop push/pull/diff만 사용한다.
 

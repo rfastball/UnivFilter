@@ -102,6 +102,8 @@ End Sub
 ' @desc 상태바를 기본 상태로 되돌림 (OnTime 콜백)
 Public Sub ClearStatusBar()
     On Error Resume Next
+    ' 직접 불렸으면 남은 예약을 지운다 - 예약이 남은 채 통합 문서가 닫히면 Excel이 그 시각에 다시 연다(실측)
+    If mStatusPending Then Application.OnTime mStatusClearAt, mStatusProc, , False
     mStatusPending = False
     Application.StatusBar = False
     On Error GoTo 0

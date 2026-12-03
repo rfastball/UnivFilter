@@ -13,7 +13,7 @@ Attribute VB_Exposed = True
 ' [ThisWorkbook] UnivFilter 전역 감시 및 설정
 ' ==========================================================
 ' @desc 워크북 단축키/메뉴 바인딩 담당
-' @depends modCache, modUnivFilter, Utilities
+' @depends modCache, modReport, modUnivFilter, Utilities
 Option Explicit
 
 ' 캐시 무효화는 이벤트가 아니라 지문 관측이 담당한다(modCache). 앱 이벤트는 우클릭 메뉴 복구에만 쓴다.
@@ -47,6 +47,7 @@ Private Sub Workbook_BeforeClose(Cancel As Boolean)
     Application.OnKey "^+V"
     Application.OnKey "^+H"
     RemoveContextMenu
+    modReport.ClearStatusBar ' 예약된 상태바 소거가 남으면 닫은 뒤 Excel이 이 통합 문서를 다시 연다
 
     ' 2. 메모리 정리
     modCache.ClearCache ' 종료 시 전체 청소

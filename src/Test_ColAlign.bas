@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_ColAlign"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 열 맞춤의 계획/이동/되돌리기/복사 복원 계약 테스트 담당
-' @depends modColAlign, modUnivFilter, modVisiblePaste, ClipboardAPI, Utilities, LogShim
+' @depends modColAlign, modUnivFilter, modVisiblePaste, modReport, ClipboardAPI, Utilities, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_ColAlignTest"
@@ -406,6 +406,7 @@ Public Sub Test_CA_Handler()
     LogShim.AssertEq "ca_handler_cancelkey", CLng(key), CLng(Application.EnableCancelKey)
     LogShim.AssertEq "ca_handler_clip", clip, ClipboardAPI.GetClipboardText()
     LogShim.AssertEq "ca_handler_nofilter", False, ws.AutoFilterMode
+    modReport.ClearStatusBar ' 예약된 상태바 소거를 지운다 - 남으면 테스트 뒤 닫힌 통합 문서를 Excel이 다시 연다
     DropSheet
 End Sub
 

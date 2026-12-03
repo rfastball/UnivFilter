@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_CompactCopy"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 압축 복사의 선택 모양별 텍스트 계약 테스트 담당
-' @depends modCompactCopy, ClipboardAPI, LogShim
+' @depends modCompactCopy, modReport, ClipboardAPI, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_CompactTest"
@@ -82,6 +82,7 @@ Public Sub Test_CC_HandlerClipboard()
     LogShim.AssertEq "cc_handler_cancelkey", CLng(key), CLng(Application.EnableCancelKey)
     LogShim.AssertEq "cc_handler_clip", "a2" & vbCrLf & "a5" & vbCrLf, ClipboardAPI.GetClipboardText()
     LogShim.AssertEq "cc_handler_cutcopy", 0, CLng(Application.CutCopyMode)
+    modReport.ClearStatusBar ' 예약된 상태바 소거를 지운다 - 남으면 테스트 뒤 닫힌 통합 문서를 Excel이 다시 연다
     DropSheet
 End Sub
 

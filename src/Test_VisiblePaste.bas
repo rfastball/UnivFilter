@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_VisiblePaste"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 보이는 행 붙여넣기의 대상/원본/실행 취소 계약 테스트 담당
-' @depends modVisiblePaste, ClipboardAPI, LogShim
+' @depends modVisiblePaste, modReport, ClipboardAPI, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_VisPasteTest"
@@ -142,6 +142,7 @@ Public Sub Test_VP_Undo()
     LogShim.AssertEq "vp_undo_fmt", "General", ws.Range("C2").NumberFormat
     LogShim.AssertEq "vp_undo_formula", "=1+1", ws.Range("C3").Formula
     LogShim.AssertEq "vp_undo_textnum", "001", ws.Range("C4").Value2
+    modReport.ClearStatusBar ' 예약된 상태바 소거를 지운다 - 남으면 테스트 뒤 닫힌 통합 문서를 Excel이 다시 연다
     DropSheet
 End Sub
 
@@ -211,6 +212,7 @@ Public Sub Test_VP_Handler()
     ws.Range("C6").Select
     modVisiblePaste.VisiblePaste
     LogShim.AssertEq "vp_handler_single_selection", "$C$6", Selection.Address
+    modReport.ClearStatusBar ' 예약된 상태바 소거를 지운다 - 남으면 테스트 뒤 닫힌 통합 문서를 Excel이 다시 연다
     DropSheet
 End Sub
 
