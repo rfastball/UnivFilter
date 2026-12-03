@@ -1,0 +1,308 @@
+Attribute VB_Name = "modXlPartProbe"
+' @desc 엑셀 필터의 문자열 동치 묶음을 묶음 시험으로 대조하는 임시 프로브 담당
+' @depends LogShim
+Option Explicit
+
+' 묶음 시험: 문자열 n개를 한 열에 넣고, 정렬 키가 같은 것끼리 묶어 묶음 번호를 매긴다(가설).
+' 번호의 비트마다 "그 비트가 1인 묶음의 대표 전부"와 "0인 묶음의 대표 전부"를 조건 배열로 필터한다.
+' 엑셀의 판정이 가설과 같으면 보이는 행은 정확히 고른 묶음의 행이다.
+' 엑셀이 두 묶음을 같다고 보면 번호가 다른 비트에서 고르지 않은 행이 보이고,
+' 엑셀이 한 묶음을 갈라 보면 대표를 골랐는데도 그 행이 숨는다.
+' 필터 횟수는 묶음 수가 아니라 비트 수의 2배(6만 묶음이면 32번)다.
+
+Private Declare PtrSafe Function LCMapStringEx Lib "kernel32" (ByVal lpLocaleName As LongPtr, _
+    ByVal dwMapFlags As Long, ByVal lpSrcStr As LongPtr, ByVal cchSrc As Long, _
+    ByVal lpDestStr As LongPtr, ByVal cchDest As Long, ByVal lpVer As LongPtr, _
+    ByVal lpReserved As LongPtr, ByVal sortHandle As LongPtr) As Long
+Private Declare PtrSafe Function QueryPerformanceCounter Lib "kernel32" (ByRef c As Currency) As Long
+Private Declare PtrSafe Function QueryPerformanceFrequency Lib "kernel32" (ByRef c As Currency) As Long
+
+Private Const LCMAP_SORTKEY As Long = &H400
+Private Const NORM_IGNORECASE As Long = &H1
+Private Const SH As String = "UF_XlPart"
+
+Private mBuf(0 To 4095) As Byte
+
+Private Function NowMs() As Double
+    Dim c As Currency, f As Currency
+    QueryPerformanceCounter c
+    QueryPerformanceFrequency f
+    NowMs = CDbl(c) / CDbl(f) * 1000#
+End Function
+
+Private Function SortKey(ByRef s As String) As String
+    Dim n As Long, t As String, m As Long
+    If Len(s) = 0 Then Exit Function
+    n = LCMapStringEx(0, LCMAP_SORTKEY Or NORM_IGNORECASE, StrPtr(s), Len(s), VarPtr(mBuf(0)), 4096, 0, 0, 0)
+    If n = 0 Then SortKey = vbNullChar & s: Exit Function
+    t = mBuf
+    m = n - 1
+    SortKey = LeftB$(t, m + (m And 1))
+End Function
+
+Private Function Prep() As Worksheet
+    Dim ws As Worksheet
+    Drop
+    Set ws = ThisWorkbook.Worksheets.Add( _
+        After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    Set Prep = ws
+End Function
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function CritText(ByRef s As String) As String
+    Select Case Left$(LTrim$(s), 1)
+        Case "=", "<", ">": CritText = "=" & s          ' P19
+        Case Else: CritText = s
+    End Select
+End Function
+
+Private Function Hx(ByVal cp As Long) As String
+    Hx = Right$("000" & Hex$(cp), 4)
+End Function
+
+' 라벨(코드 포인트) 목록을 연속 범위로 줄여 적는다. flag(i)=True인 행만.
+Private Function Ranges(ByRef lab() As Long, ByRef flag() As Boolean, ByVal n As Long, ByVal cap As Long) As String
+    Dim i As Long, a As Long, b As Long, started As Boolean, cnt As Long, out As String
+    For i = 1 To n
+        If flag(i) Then
+            If started And lab(i) = b + 1 Then
+                b = lab(i)
+            Else
+                If started Then
+                    cnt = cnt + 1
+                    If cnt <= cap Then out = out & " " & Hx(a) & IIf(b > a, "-" & Hx(b), "")
+                End If
+                a = lab(i): b = a: started = True
+            End If
+        End If
+    Next i
+    If started Then
+        cnt = cnt + 1
+        If cnt <= cap Then out = out & " " & Hx(a) & IIf(b > a, "-" & Hx(b), "")
+    End If
+    If cnt > cap Then out = out & " ...(범위 " & cnt & "개 중 " & cap & "개만)"
+    Ranges = out
+End Function
+
+' src(1..n): 시험할 문자열, lab(1..n): 보고용 라벨(코드 포인트). direct: 직접 필터로 재확인할 정상 행 수.
+Private Function GroupTest(ByRef src() As String, ByRef lab() As Long, ByVal n As Long, ByVal direct As Long) As String
+    Dim ws As Worksheet, body As Range, area As Range, helper As Range
+    Dim v() As Variant, back As Variant, vis As Variant, crit() As Variant
+    Dim s() As String, skip() As Boolean, gid() As Long, rep() As Long, gsize() As Long
+    Dim uv() As Long, uh() As Long, loose() As Boolean, tight() As Boolean
+    Dim gd As Object, k As String, g As Long, nG As Long, bits As Long, b As Long, p As Long, sel As Long
+    Dim i As Long, j As Long, m As Long, altered As Long, nSkip As Long, e As Long, errs As String
+    Dim want As Boolean, got As Boolean, nLoose As Long, nTight As Long, out As String
+    Dim t0 As Double, tFilter As Double, rounds As Long, su As Boolean
+
+    su = Application.ScreenUpdating
+    Application.ScreenUpdating = False
+    t0 = NowMs()
+    Set ws = Prep()
+    Set body = ws.Range("A2").Resize(n, 1)
+    Set area = ws.Range("A1").Resize(n + 1, 1)
+    Set helper = ws.Range("B2").Resize(n, 1)
+
+    ReDim v(1 To n, 1 To 1): ReDim s(1 To n): ReDim skip(1 To n)
+    For i = 1 To n: v(i, 1) = src(i): Next i
+    body.Value2 = v
+    back = body.Value2
+    For i = 1 To n
+        s(i) = CStr(back(i, 1))
+        If s(i) <> src(i) Then altered = altered + 1
+        If Len(Trim$(s(i))) = 0 Then
+            ' 빈칸이 된 셀은 유일한 채움 값으로 바꿔 빈칸 매칭 잡음을 없앤다
+            skip(i) = True: nSkip = nSkip + 1
+            s(i) = "zzskip" & i
+        End If
+        v(i, 1) = s(i)
+    Next i
+    If nSkip > 0 Then body.Value2 = v
+
+    ' 가설: 정렬 키(사용자 로캘, 대소문자 무시)가 같으면 한 묶음
+    Set gd = CreateObject("Scripting.Dictionary")
+    ReDim gid(1 To n): ReDim rep(1 To n): ReDim gsize(1 To n)
+    For i = 1 To n
+        If Not skip(i) Then
+            k = SortKey(s(i))
+            If gd.exists(k) Then
+                g = gd(k)
+            Else
+                nG = nG + 1: g = nG: gd(k) = g: rep(g) = i
+            End If
+            gid(i) = g: gsize(g) = gsize(g) + 1
+        End If
+    Next i
+    bits = 1
+    Do While 2 ^ bits <= nG
+        bits = bits + 1
+    Loop
+
+    helper.Formula = "=SUBTOTAL(103,A2)"          ' 필터로 숨은 행은 0, 보이는 행은 1
+    ReDim uv(1 To n): ReDim uh(1 To n)
+    tFilter = NowMs()
+    For b = 0 To bits - 1
+        p = CLng(2 ^ b)
+        For sel = 1 To 0 Step -1
+            ReDim crit(0 To nG + 1)
+            m = 0
+            For g = 1 To nG
+                If ((g \ p) And 1) = sel Then crit(m) = CritText(s(rep(g))): m = m + 1
+            Next g
+            crit(m) = "zzq1": crit(m + 1) = "zzq2"
+            ReDim Preserve crit(0 To m + 1)
+            On Error Resume Next
+            area.AutoFilter Field:=1, Criteria1:=crit, Operator:=xlFilterValues
+            e = Err.Number
+            Err.Clear
+            On Error GoTo 0
+            If e <> 0 Then
+                errs = errs & " 비트" & b & "/" & sel & ":" & e
+                ws.AutoFilterMode = False
+            Else
+                rounds = rounds + 1
+                helper.Calculate
+                vis = helper.Value2
+                For i = 1 To n
+                    If Not skip(i) Then
+                        want = (((gid(i) \ p) And 1) = sel)
+                        got = (vis(i, 1) <> 0)
+                        If got <> want Then
+                            If got Then uv(i) = uv(i) Or p Else uh(i) = uh(i) + 1
+                        End If
+                    End If
+                Next i
+            End If
+            LogShim.Poll
+        Next sel
+    Next b
+    tFilter = NowMs() - tFilter
+
+    ReDim loose(1 To n): ReDim tight(1 To n)
+    For i = 1 To n
+        If uv(i) <> 0 Then loose(i) = True: nLoose = nLoose + 1
+        If uh(i) > 0 Then tight(i) = True: nTight = nTight + 1
+    Next i
+
+    out = "문자열 " & n & "개, 쓰면서 바뀐 값 " & altered & ", 빈칸이 되어 뺀 값 " & nSkip & _
+          ", 정렬 키 묶음 " & nG & "개, 필터 " & rounds & "번 " & Format$(tFilter / 1000#, "0.0") & " s"
+    If Len(errs) > 0 Then out = out & ", 필터 오류:" & errs
+    out = out & vbLf
+    out = out & "엑셀이 더 깐깐(정렬 키는 같다는데 엑셀은 갈라 봄): " & nTight & "행 " & Ranges(lab, tight, n, 60) & vbLf
+    out = out & "엑셀이 더 느슨(정렬 키는 다르다는데 엑셀은 같다고 봄): " & nLoose & "행 " & Ranges(lab, loose, n, 60) & vbLf
+
+    ' 느슨한 행의 상대: 번호가 다른 비트를 모으면 상대 묶음 번호가 나온다(상대가 하나일 때)
+    Dim shown As Long
+    For i = 1 To n
+        If loose(i) And shown < 40 Then
+            g = gid(i) Xor uv(i)
+            out = out & "  " & Hx(lab(i)) & " ~ "
+            If g >= 1 And g <= nG Then out = out & Hx(lab(rep(g))) Else out = out & "?(상대 여럿)"
+            out = out & vbLf
+            shown = shown + 1
+        End If
+    Next i
+
+    ' 직접 필터(행 하나를 조건으로)로 재확인: 이상 행 일부 + 고르게 뽑은 정상 행
+    Dim pick() As Long, nPick As Long, stepBy As Long, falseNeg As Long, confirmed As Long, anomSeen As Long
+    Dim cnt As Long, same As Boolean, ex As String, tDirect As Double, anomCap As Long, d As Long
+    ReDim pick(1 To direct * 2 + 2)
+    anomCap = direct
+    For i = 1 To n
+        If (loose(i) Or tight(i)) And nPick < anomCap Then nPick = nPick + 1: pick(nPick) = i
+    Next i
+    anomSeen = nPick
+    stepBy = n \ direct
+    If stepBy < 1 Then stepBy = 1
+    For i = 1 To n Step stepBy
+        If Not skip(i) And Not loose(i) And Not tight(i) And nPick < UBound(pick) Then
+            nPick = nPick + 1: pick(nPick) = i
+        End If
+    Next i
+    tDirect = NowMs()
+    For d = 1 To nPick
+        i = pick(d)
+        On Error Resume Next
+        area.AutoFilter Field:=1, Criteria1:=Array(CritText(s(i)), "zzq1", "zzq2"), Operator:=xlFilterValues
+        e = Err.Number
+        Err.Clear
+        On Error GoTo 0
+        If e = 0 Then
+            helper.Calculate
+            vis = helper.Value2
+            same = True: cnt = 0: ex = ""
+            For j = 1 To n
+                got = (vis(j, 1) <> 0)
+                If got Then
+                    cnt = cnt + 1
+                    If cnt <= 4 Then ex = ex & " " & Hx(lab(j))
+                End If
+                ' 가설과 다른 행이 묶음 시험이 이미 잡은 이상 행뿐이면 놓친 것이 아니다
+                If got <> (gid(j) = gid(i) And Not skip(j)) Then
+                    If d <= anomSeen Then
+                        same = False
+                    ElseIf Not loose(j) And Not tight(j) Then
+                        same = False
+                    End If
+                End If
+            Next j
+            If d <= anomSeen Then
+                ' 이상 행: 직접 필터도 가설과 달라야 묶음 시험이 옳게 잡은 것
+                If Not same Then confirmed = confirmed + 1
+                If d <= 30 Then
+                    out = out & "  직접 " & Hx(lab(i)) & ": 엑셀 " & cnt & "행(" & Trim$(ex) & "), 정렬 키 묶음 " & gsize(gid(i)) & "행" & vbLf
+                End If
+            ElseIf Not same Then
+                falseNeg = falseNeg + 1
+                If falseNeg <= 10 Then out = out & "  놓침 " & Hx(lab(i)) & ": 엑셀 " & cnt & "행(" & Trim$(ex) & ")" & vbLf
+            End If
+        End If
+        If d Mod 50 = 0 Then LogShim.Poll
+    Next d
+    tDirect = NowMs() - tDirect
+    out = out & "직접 필터 재확인 " & nPick & "번 " & Format$(tDirect / 1000#, "0.0") & " s: 이상 행 " & anomSeen & _
+          "개 중 " & confirmed & "개가 직접 필터로도 다름, 정상 행 " & (nPick - anomSeen) & "개 중 묶음 시험이 놓친 것 " & falseNeg & "개" & vbLf
+    out = out & "전체 " & Format$((NowMs() - t0) / 1000#, "0.0") & " s"
+
+    ws.AutoFilterMode = False
+    Drop
+    Application.ScreenUpdating = su
+    GroupTest = out
+End Function
+
+' 가운데 위치("a" & 글자 & "b")로 코드 포인트 lo..hi를 시험한다. 맨 앞에 기준 "ab"를 둔다(라벨 0).
+Private Function RunMiddle(ByVal lo As Long, ByVal hi As Long, ByVal direct As Long) As String
+    Dim s() As String, lab() As Long, n As Long, cp As Long
+    ReDim s(1 To hi - lo + 2): ReDim lab(1 To hi - lo + 2)
+    n = 1: s(1) = "ab": lab(1) = 0
+    For cp = lo To hi
+        If cp < &HD800& Or cp > &HDFFF& Then
+            n = n + 1
+            s(n) = "a" & ChrW(cp) & "b"
+            lab(n) = cp
+        End If
+    Next cp
+    RunMiddle = GroupTest(s, lab, n, direct)
+End Function
+
+' @desc 이미 실측한 범위(U+0020~33FF)를 묶음 시험으로 다시 재어 결과 문자열 반환
+Public Function ProbeX_Known() As String
+    ProbeX_Known = RunMiddle(&H20, &H33FF, 300)
+End Function
+
+' @desc BMP 전체를 가운데 위치로 묶음 시험해 결과 문자열 반환
+Public Function ProbeX_Bmp() As String
+    ProbeX_Bmp = RunMiddle(1, 65535, 300)
+End Function
