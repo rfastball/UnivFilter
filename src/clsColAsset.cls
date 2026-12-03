@@ -89,15 +89,17 @@ End Sub
 
 
 ' @desc 키 딕셔너리 받아 렌더키 1패스 멤버십 표시 후 매칭 행수 반환
-' 발견한 키는 keyDict(키)=True로 마킹한다. 배열 복사 없이 내부 배열을 직스캔
-' (실측 91k행 dict 멤버십 ~55ms). InitRendered 자산 전용 - 인덱스를 구축하지 않는다.
+' 발견한 키는 keyDict(키)에 열의 실제 표기를 적는다(미발견은 빈 문자열 그대로, 표기가
+' 여럿이면 vbNullChar로 잇는다). 텍스트 비교는 전각/반각을 같게 보지만 AutoFilter는
+' 구분한다(실측) - 조건에는 검색어가 아니라 열의 표기를 넘겨야 한다. 배열 복사 없이 내부 배열을
+' 직스캔(실측 91k행 dict 멤버십 ~55ms). InitRendered 자산 전용 - 인덱스를 구축하지 않는다.
 Public Function ScanCount(ByVal keyDict As Object) As Long
     Dim n As Long, i As Long, k As String
     For i = 1 To mRowCount
         k = mRenderedVec(i)
         If Len(k) > 0 Then
             If keyDict.exists(k) Then
-                keyDict(k) = True
+                If keyDict(k) <> k Then keyDict(k) = AddSpelling(keyDict(k), k)
                 n = n + 1
             End If
         End If
@@ -105,20 +107,38 @@ Public Function ScanCount(ByVal keyDict As Object) As Long
     ScanCount = n
 End Function
 
-' @desc 단일 키의 렌더키 1패스 멤버십 행수 반환, foundOut에 발견 여부 기록
-' dict 해싱 없는 StrComp 직비교(실측 91k행 ~10ms) - 퀵필터 지배 사례(토큰 1개) 전용.
 ' @desc 행 번호(1..RowCount) 받아 그 행의 렌더키 반환, 빈칸 행은 빈 문자열 반환
 Public Function RowKey(ByVal i As Long) As String
     RowKey = mRenderedVec(i)
 End Function
 
-Public Function ScanOne(ByVal key As String, ByRef foundOut As Boolean) As Long
-    Dim n As Long, i As Long
+' @desc 단일 키의 렌더키 1패스 멤버십 행수 반환, 열의 실제 표기를 spellingsOut에 기록
+' dict 해싱 없는 StrComp 직비교(실측 91k행 ~10ms) - 퀵필터 지배 사례(토큰 1개) 전용.
+' spellingsOut은 ScanCount의 keyDict 값과 같은 꼴(미발견이면 빈 문자열).
+Public Function ScanOne(ByVal key As String, ByRef spellingsOut As String) As Long
+    Dim n As Long, i As Long, last As String
+    spellingsOut = vbNullString
     For i = 1 To mRowCount
-        If StrComp(mRenderedVec(i), key, vbTextCompare) = 0 Then n = n + 1
+        If StrComp(mRenderedVec(i), key, vbTextCompare) = 0 Then
+            n = n + 1
+            If mRenderedVec(i) <> last Then
+                last = mRenderedVec(i)
+                spellingsOut = AddSpelling(spellingsOut, last)
+            End If
+        End If
     Next i
-    foundOut = (n > 0)
     ScanOne = n
+End Function
+
+' 표기 목록(vbNullChar 구분)에 새 표기를 덧붙인다. 이미 있으면 그대로 돌려준다.
+Private Function AddSpelling(ByVal list As String, ByVal k As String) As String
+    If Len(list) = 0 Then
+        AddSpelling = k
+    ElseIf InStr(1, vbNullChar & list & vbNullChar, vbNullChar & k & vbNullChar, vbBinaryCompare) > 0 Then
+        AddSpelling = list
+    Else
+        AddSpelling = list & vbNullChar & k
+    End If
 End Function
 
 Public Property Get Displays() As clsSet

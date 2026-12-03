@@ -586,6 +586,56 @@ Fail:
     Resume Cleanup
 End Sub
 
+' @desc 전각/반각만 다른 검색어가 열의 실제 표기로 적용되어 행이 보이는지 검증함
+Public Sub Test_PL_WidthVariants()
+    Dim ws As Worksheet, r As Object
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    ' AutoFilter는 전각/반각을 구분한다(실측) - 검색어를 그대로 조건에 넣으면 전각 행이 숨는다
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    ws.Range("A2").Value2 = ChrW(&HFF08) & "주" & ChrW(&HFF09) & "가람"
+    ws.Range("A3").Value2 = "other"
+    ws.Range("A4").Value2 = "(주)가람"
+    ws.Range("A5").Value2 = "x"
+
+    ' 검색어 1개(StrComp 경로): 열에 두 표기가 다 있으면 둘 다 보인다
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, "(주)가람", False, False, False)
+    LogShim.AssertEq "pl_width_one_matched", CLng(1), CLng(r("MatchedCount"))
+    LogShim.AssertEq "pl_width_one_rows", "2,4", VisibleRowList(ws)
+    LogShim.AssertEq "pl_width_one_selfcheck", "", CStr(r("SelfCheckNote"))
+
+    ' 검색어 여러 개(Dictionary 경로)
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, _
+                                   "(주)가람" & vbLf & "other", False, False, False)
+    LogShim.AssertEq "pl_width_multi_matched", CLng(2), CLng(r("MatchedCount"))
+    LogShim.AssertEq "pl_width_multi_rows", "2,3,4", VisibleRowList(ws)
+    LogShim.AssertEq "pl_width_multi_selfcheck", "", CStr(r("SelfCheckNote"))
+
+    ' 열에 전각 표기만 있어도 반각 검색어로 찾는다(퀵)
+    ws.AutoFilterMode = False
+    ws.Range("A4").Value2 = "y"
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, "(주)가람", False, False, False, _
+                                   bQuickZeroNoop:=True)
+    LogShim.AssertEq "pl_width_quick_nomatch", False, r("QuickNoMatch")
+    LogShim.AssertEq "pl_width_quick_rows", "2", VisibleRowList(ws)
+    LogShim.AssertEq "pl_width_quick_selfcheck", "", CStr(r("SelfCheckNote"))
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_width_error", "", Err.Description
+    DropSheet
+End Sub
+
+' 2~5행 중 보이는 행 번호를 콤마로 잇는다.
+Private Function VisibleRowList(ByVal ws As Worksheet) As String
+    Dim i As Long, s As String
+    For i = 2 To 5
+        If Not ws.Rows(i).Hidden Then s = s & IIf(Len(s) > 0, ",", "") & i
+    Next i
+    VisibleRowList = s
+End Function
+
 ' 헤더 + 숫자(#,##0) 3행 열을 만든다: 1,000 / 2,000 / 3,000
 Private Sub PutNumberCol(ByVal ws As Worksheet)
     ws.Range("A1").Value = "H"

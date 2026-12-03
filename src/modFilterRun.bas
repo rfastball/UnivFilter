@@ -107,7 +107,8 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
             Set applyInfo = EmptyApplyInfo()
             expectedRows = 0
         Else
-            Set applyInfo = modApply.ApplyDisplays(rngFilterArea, lField, matched, False, bStack)
+            Set applyInfo = modApply.ApplyDisplays(rngFilterArea, lField, matched, False, bStack, _
+                                                   extraKeys:=outcome("ExtraKeys"))
             If matchedRows >= 0 Then
                 expectedRows = matchedRows                        ' 스캔 계수 = 기대 가시행
             Else

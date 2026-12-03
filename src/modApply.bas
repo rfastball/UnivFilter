@@ -23,7 +23,8 @@ Private Const UNRANKED As Long = 2147483647   ' 순번 없는 가시행(겹침 �
 Public Function ApplyDisplays(ByVal rngFilterArea As Range, ByVal lField As Long, _
                               ByVal displaySet As clsSet, ByVal bIncludeBlanks As Boolean, _
                               ByVal bStack As Boolean, _
-                              Optional ByVal bNoDrop As Boolean = False) As Object
+                              Optional ByVal bNoDrop As Boolean = False, _
+                              Optional ByVal extraKeys As Object = Nothing) As Object
     Dim result As Object
     Set result = CreateObject("Scripting.Dictionary")
     result("Mode") = "none"
@@ -40,6 +41,16 @@ Public Function ApplyDisplays(ByVal rngFilterArea As Range, ByVal lField As Long
             shortItems.Add CStr(vKey)
         End If
     Next vKey
+    ' 같은 값의 다른 표기(전각/반각 등, Dictionary 키): clsSet은 한 표기만 담아 따로 받는다
+    If Not extraKeys Is Nothing Then
+        For Each vKey In extraKeys.Keys
+            If Len(CStr(vKey)) > MAX_ITEM_LEN Then
+                longItems.Add CStr(vKey)
+            Else
+                shortItems.Add CStr(vKey)
+            End If
+        Next vKey
+    End If
 
     Dim nShort As Long, nLong As Long
     nShort = shortItems.Count

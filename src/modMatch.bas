@@ -52,6 +52,7 @@ Done:
     result("Missing") = ToStringArray(missing)
     result("InputCount") = CountTokens(vTokens)
     result("MatchedRows") = -1&              ' 인덱스 경로: 계수는 ExpectedRows가 담당
+    Set result("ExtraKeys") = CreateObject("Scripting.Dictionary")
     Set result("KeyRank") = CreateObject("Scripting.Dictionary")   ' 정렬은 렌더 자산 전용
     Set Execute = result
 End Function
@@ -69,6 +70,9 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     Set corrections = CreateObject("Scripting.Dictionary")
     Dim missing As New Collection
     Dim rows As Long
+    ' 매칭 키의 다른 표기(전각/반각 등). matched(clsSet)는 텍스트 비교라 값당 한 표기만 담는다.
+    Dim extra As Object
+    Set extra = CreateObject("Scripting.Dictionary")
     ' 표시키 -> 그 키를 처음 매칭한 토큰의 붙여넣기 순번(1부터, 붙여넣은 순서 정렬용)
     Dim keyRank As Object
     Set keyRank = CreateObject("Scripting.Dictionary")
@@ -79,18 +83,19 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     If nTok = 0 Then GoTo Done
 
     ' pass 1: 토큰 소형 dict 멤버십 + 매칭 행수 (실측 91k행 ~10ms)
+    ' dict 값 = 열의 실제 표기(미발견이면 빈 문자열) - clsColAsset.ScanCount 참조
     Dim tokDict As Object
     Set tokDict = CreateObject("Scripting.Dictionary")
     tokDict.CompareMode = vbTextCompare
     Dim i As Long, t As String
     For i = LBound(vTokens) To UBound(vTokens)
         t = CStr(vTokens(i))
-        If Not tokDict.exists(t) Then tokDict(t) = False
+        If Not tokDict.exists(t) Then tokDict(t) = vbNullString
     Next i
-    Dim found As Boolean
+    Dim sp As String
     If tokDict.Count = 1 Then
-        rows = asset.ScanOne(CStr(tokDict.Keys()(0)), found)   ' 토큰 1개: StrComp 직비교
-        If found Then tokDict(tokDict.Keys()(0)) = True
+        rows = asset.ScanOne(CStr(tokDict.Keys()(0)), sp)      ' 토큰 1개: StrComp 직비교
+        tokDict(tokDict.Keys()(0)) = sp
     Else
         rows = asset.ScanCount(tokDict)
     End If
@@ -99,7 +104,7 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     ' (토큰과 겹치는 후보는 pass1이 이미 판정 - candDict에 넣지 않아 계수 중복 방지)
     Dim fmts As Collection
     If bValueCorrection Then Set fmts = BlockFormats(asset)
-    Dim candDict As Object                    ' 후보키 -> 발견 여부
+    Dim candDict As Object                    ' 후보키 -> 열의 실제 표기
     Set candDict = CreateObject("Scripting.Dictionary")
     candDict.CompareMode = vbTextCompare
     Dim candsByTok As Object                  ' 토큰 -> 후보키 vbNullChar 연결
@@ -108,7 +113,7 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     Dim vTok As Variant, cands As Variant
     Dim j As Long, f As Long, ck As String, lst As String
     For Each vTok In tokDict.Keys
-        If bValueCorrection And Not tokDict(vTok) Then
+        If bValueCorrection And Len(tokDict(vTok)) = 0 Then
             cands = modInputParse.TryParseValues(CStr(vTok))
             lst = ""
             For j = LBound(cands) To UBound(cands)
@@ -116,7 +121,7 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
                     ck = modColumnScan.RenderValueKey(CDbl(cands(j)), CStr(fmts(f)))
                     If Len(ck) > 0 Then
                         If Not tokDict.exists(ck) Then
-                            If Not candDict.exists(ck) Then candDict(ck) = False
+                            If Not candDict.exists(ck) Then candDict(ck) = vbNullString
                         End If
                         If InStr(1, vbNullChar & lst & vbNullChar, _
                                  vbNullChar & ck & vbNullChar) = 0 Then
@@ -132,8 +137,8 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
 
     ' pass 2: 후보키 멤버십 + 행수 합산 (실측 값 브리지 ~12ms, 후보 없으면 생략)
     If candDict.Count = 1 Then
-        rows = rows + asset.ScanOne(CStr(candDict.Keys()(0)), found)
-        If found Then candDict(candDict.Keys()(0)) = True
+        rows = rows + asset.ScanOne(CStr(candDict.Keys()(0)), sp)
+        candDict(candDict.Keys()(0)) = sp
     ElseIf candDict.Count > 0 Then
         rows = rows + asset.ScanCount(candDict)
     End If
@@ -142,8 +147,8 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     Dim parts() As String, d As Long, corr As String, anyHit As Boolean
     For i = LBound(vTokens) To UBound(vTokens)
         t = CStr(vTokens(i))
-        If tokDict(t) Then
-            matched.Add t
+        If Len(tokDict(t)) > 0 Then
+            AddSpellings matched, extra, tokDict(t)
             If Not keyRank.exists(t) Then keyRank(t) = i - LBound(vTokens) + 1
         ElseIf candsByTok.exists(t) Then
             parts = Split(candsByTok(t), vbNullChar)
@@ -152,12 +157,12 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
             For d = 0 To UBound(parts)
                 ck = parts(d)
                 If tokDict.exists(ck) Then
-                    found = tokDict(ck)       ' 토큰과 겹친 후보는 pass1 판정 재사용
+                    sp = tokDict(ck)          ' 토큰과 겹친 후보는 pass1 판정 재사용
                 Else
-                    found = candDict(ck)
+                    sp = candDict(ck)
                 End If
-                If found Then
-                    matched.Add ck
+                If Len(sp) > 0 Then
+                    AddSpellings matched, extra, sp
                     If Not keyRank.exists(ck) Then keyRank(ck) = i - LBound(vTokens) + 1
                     If Len(corr) > 0 Then corr = corr & ", "
                     corr = corr & ck
@@ -181,8 +186,21 @@ Done:
     result("InputCount") = nTok
     result("MatchedRows") = rows
     Set result("KeyRank") = keyRank
+    Set result("ExtraKeys") = extra
     Set ExecuteScan = result
 End Function
+
+' 스캔이 모은 열의 실제 표기(vbNullChar 구분)를 적용 대상에 넣는다. 첫 표기는 matched로,
+' 대소문자 말고도 다른 나머지 표기는 extra로 보낸다(AutoFilter는 대소문자만 무시 - 실측).
+Private Sub AddSpellings(ByVal matched As clsSet, ByVal extra As Object, ByVal spellings As String)
+    Dim parts() As String, i As Long, first As String
+    parts = Split(spellings, vbNullChar)
+    matched.Add parts(0)
+    first = LCase$(parts(0))
+    For i = 1 To UBound(parts)
+        If LCase$(parts(i)) <> first Then extra(parts(i)) = Empty
+    Next i
+End Sub
 
 ' 자산 지문에서 블록 서식을 수집한다. 분할 실패 시 셀별 관측 서식을 사용한다.
 Private Function BlockFormats(ByVal asset As clsColAsset) As Collection
