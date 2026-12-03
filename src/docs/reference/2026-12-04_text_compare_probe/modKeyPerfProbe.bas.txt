@@ -1,0 +1,487 @@
+Attribute VB_Name = "modKeyPerfProbe"
+' @desc 매칭 키 배열 생성 방식별 콜드 비용을 재는 임시 프로브 담당
+' @depends modCache, modMatch, modFilterRun, modApply, clsColAsset, LogShim
+Option Explicit
+
+' 설계(docs/tasks/2026-12-04_match_key_design.md)의 매칭 키를 그대로 만들 때의 비용을 잰다.
+' 키 = 정렬 키(가장자리 공백 제거(반각 변환(s))), 사용자 로캘, 대소문자 무시.
+
+Private Declare PtrSafe Function LCMapStringEx Lib "kernel32" (ByVal lpLocaleName As LongPtr, _
+    ByVal dwMapFlags As Long, ByVal lpSrcStr As LongPtr, ByVal cchSrc As Long, _
+    ByVal lpDestStr As LongPtr, ByVal cchDest As Long, ByVal lpVer As LongPtr, _
+    ByVal lpReserved As LongPtr, ByVal sortHandle As LongPtr) As Long
+Private Declare PtrSafe Function QueryPerformanceCounter Lib "kernel32" (ByRef c As Currency) As Long
+Private Declare PtrSafe Function QueryPerformanceFrequency Lib "kernel32" (ByRef c As Currency) As Long
+
+Private Const LCMAP_SORTKEY As Long = &H400
+Private Const LCMAP_HALFWIDTH As Long = &H400000
+Private Const NORM_IGNORECASE As Long = &H1
+Private Const N As Long = 100000
+Private Const SH As String = "UF_KeyPerf"
+
+' FillKeys 방식 비트
+Private Const M_PREV As Long = 1      ' 바로 앞 행과 표기가 같으면 키 재사용
+Private Const M_MEMO As Long = 2      ' 표기별로 키를 기억(고유값 수만큼만 API 호출)
+Private Const M_PRE As Long = 4       ' 열 전체를 한 번 검사해 반각 변환이 필요 없으면 생략
+Private Const M_NAIVE As Long = 8     ' 프로브(modCmpProbe)의 함수를 그대로 이어 붙인 구현
+Private Const M_ADAPT As Long = 16    ' 표기별 기억을 쓰다가 앞 8,192행의 절반 넘게 새 표기면 그만둔다
+
+Private mBuf(0 To 2047) As Byte
+Private mHw As String
+Private mKey As String
+
+Private Function NowMs() As Double
+    Dim c As Currency, f As Currency
+    QueryPerformanceCounter c
+    QueryPerformanceFrequency f
+    NowMs = CDbl(c) / CDbl(f) * 1000#
+End Function
+
+' T8이 잰 것: 정렬 키 한 번(반각 변환과 공백 제거 없음), 2KB 버퍼를 매번 지우고 통째로 복사
+Private Function KeyT8(ByVal s As String) As String
+    Dim n As Long, t As String
+    Erase mBuf
+    n = LCMapStringEx(0, LCMAP_SORTKEY Or NORM_IGNORECASE, StrPtr(s), Len(s), VarPtr(mBuf(0)), 2048, 0, 0, 0)
+    If n = 0 Then Exit Function
+    t = mBuf
+    KeyT8 = LeftB$(t, n + (n And 1))
+End Function
+
+' 설계의 키를 프로브 함수 그대로 만든다(행마다 3배 버퍼 할당 + 2KB 지우기/복사)
+Private Function KeyNaive(ByVal s As String) As String
+    Dim t As String, dst As String, n As Long, raw As String, m As Long
+    t = Trim$(s)
+    If Len(t) = 0 Then Exit Function
+    dst = String$(Len(t) * 3 + 4, vbNullChar)
+    n = LCMapStringEx(0, LCMAP_HALFWIDTH, StrPtr(t), Len(t), StrPtr(dst), Len(dst), 0, 0, 0)
+    t = Left$(dst, n)
+    Erase mBuf
+    n = LCMapStringEx(0, LCMAP_SORTKEY Or NORM_IGNORECASE, StrPtr(t), Len(t), VarPtr(mBuf(0)), 2048, 0, 0, 0)
+    If n = 0 Then KeyNaive = vbNullChar & LCase$(s): Exit Function
+    raw = mBuf
+    m = n - 1                                 ' 끝의 0 바이트는 뺀다(홀수 길이면 그 0이 덧댐이 된다)
+    KeyNaive = LeftB$(raw, m + (m And 1))
+End Function
+
+' 같은 키를 버퍼 재사용으로 만든다. 반각 결과를 문자열로 꺼내지 않고 그 버퍼에서 바로 정렬 키를 만든다.
+Private Function KeyFast(ByRef s As String, ByVal doHalf As Boolean) As String
+    Dim t As String, n As Long, m As Long, p As LongPtr, cch As Long
+    If doHalf Then
+        t = Trim$(s)
+        cch = Len(t)
+        p = StrPtr(t)
+    Else
+        ' 열에 반각 변환으로 바뀌는 글자가 없다 = 전각 공백도 없다. ASCII 공백은 스캔이 이미 지웠다.
+        cch = Len(s)
+        p = StrPtr(s)
+    End If
+    If cch = 0 Then Exit Function
+    If doHalf Then
+        If Len(mHw) < cch * 2 Then mHw = String$(cch * 2 + 64, vbNullChar)
+        n = LCMapStringEx(0, LCMAP_HALFWIDTH, p, cch, StrPtr(mHw), Len(mHw), 0, 0, 0)
+        If n = 0 Then KeyFast = vbNullChar & LCase$(s): Exit Function
+        p = StrPtr(mHw)
+        cch = n
+    End If
+    n = LCMapStringEx(0, LCMAP_SORTKEY Or NORM_IGNORECASE, p, cch, StrPtr(mKey), LenB(mKey), 0, 0, 0)
+    If n = 0 Then
+        ' 버퍼 부족: 필요한 크기를 물어 키운 뒤 다시 부른다
+        n = LCMapStringEx(0, LCMAP_SORTKEY Or NORM_IGNORECASE, p, cch, 0, 0, 0, 0, 0)
+        If n = 0 Then KeyFast = vbNullChar & LCase$(s): Exit Function
+        mKey = String$(n, vbNullChar)
+        n = LCMapStringEx(0, LCMAP_SORTKEY Or NORM_IGNORECASE, p, cch, StrPtr(mKey), LenB(mKey), 0, 0, 0)
+    End If
+    m = n - 1
+    KeyFast = LeftB$(mKey, m + (m And 1))
+End Function
+
+' 열 전체를 이어 붙여 반각 변환 한 번으로 바뀌는 글자가 있는지 본다
+Private Function NeedsHalf(ByRef src() As String) As Boolean
+    Dim joined As String, buf As String, n As Long
+    joined = Join(src, vbNullChar)
+    If Len(joined) = 0 Then Exit Function
+    buf = String$(Len(joined) * 2 + 4, vbNullChar)
+    n = LCMapStringEx(0, LCMAP_HALFWIDTH, StrPtr(joined), Len(joined), StrPtr(buf), Len(buf), 0, 0, 0)
+    If n <> Len(joined) Then
+        NeedsHalf = True
+    Else
+        NeedsHalf = (StrComp(Left$(buf, n), joined, vbBinaryCompare) <> 0)
+    End If
+End Function
+
+Private Sub InitBufs()
+    mHw = String$(256, vbNullChar)
+    mKey = String$(1024, vbNullChar)
+End Sub
+
+Private Sub FillKeys(ByRef src() As String, ByRef dst() As String, ByVal mode As Long)
+    Dim i As Long, lo As Long, doHalf As Boolean, usePrev As Boolean, done As Boolean
+    Dim memo As Object, v As Variant
+    InitBufs
+    lo = LBound(src)
+    doHalf = True
+    If (mode And M_PRE) <> 0 Then doHalf = NeedsHalf(src)
+    usePrev = ((mode And M_PREV) <> 0)
+    If (mode And M_MEMO) <> 0 Then Set memo = CreateObject("Scripting.Dictionary")
+    For i = lo To UBound(src)
+        done = False
+        If usePrev Then
+            If i > lo Then
+                If src(i) = src(i - 1) Then dst(i) = dst(i - 1): done = True
+            End If
+        End If
+        If Not done Then
+            If (mode And M_NAIVE) <> 0 Then
+                dst(i) = KeyNaive(src(i))
+            ElseIf memo Is Nothing Then
+                dst(i) = KeyFast(src(i), doHalf)
+            Else
+                v = memo(src(i))                    ' 없으면 Empty로 들어간다
+                If IsEmpty(v) Then
+                    dst(i) = KeyFast(src(i), doHalf)
+                    memo(src(i)) = dst(i)
+                Else
+                    dst(i) = v
+                End If
+                If (mode And M_ADAPT) <> 0 Then
+                    If i - lo = 8191 Then
+                        If memo.Count > 4096 Then Set memo = Nothing
+                    End If
+                End If
+            End If
+        End If
+    Next i
+End Sub
+
+Private Sub MakeData(ByVal kind As Long, ByRef s() As String, ByRef name As String)
+    Dim i As Long
+    ReDim s(1 To N)
+    Select Case kind
+    Case 1
+        name = "한글 11~14자, 고유 2,000 (T8과 같은 열)"
+        For i = 1 To N: s(i) = "가람상사 주식회사 " & (i Mod 2000): Next i
+    Case 2
+        name = "한글 11~16자, 전부 고유"
+        For i = 1 To N: s(i) = "가람상사 주식회사 " & i: Next i
+    Case 3
+        name = "ASCII 코드 9자, 고유 47,000"
+        For i = 1 To N: s(i) = "AB-" & Right$("000000" & (i Mod 47000), 6): Next i
+    Case 4
+        name = "긴 한글 38~41자, 고유 5,000"
+        For i = 1 To N
+            s(i) = "(주)가람상사 서울특별시 강남구 테헤란로 " & (i Mod 5000) & "번길 사무용품 구입"
+        Next i
+    Case 5
+        name = "한글, 고유 2,000, 같은 값이 이어짐(정렬된 열)"
+        For i = 1 To N: s(i) = "가람상사 주식회사 " & (i \ 50): Next i
+    Case 6
+        name = "숫자 표시 문자열, 고유 5,000"
+        For i = 1 To N: s(i) = Format$((i Mod 5000) * 1234&, "#,##0"): Next i
+    Case 7
+        name = "전각이 섞인 한글, 고유 2,000"
+        For i = 1 To N
+            s(i) = ChrW(&HFF08) & "주" & ChrW(&HFF09) & "가람상사" & ChrW(&H3000) & (i Mod 2000) & _
+                   ChrW(&HFF21) & ChrW(&HFF22)
+        Next i
+    End Select
+End Sub
+
+' 방식 하나를 3번 돌려 가장 빠른 시간(ms)을 돌려준다
+Private Function TimeFill(ByRef src() As String, ByRef dst() As String, ByVal mode As Long) As Double
+    Dim rep As Long, t As Double, best As Double
+    best = 1E+30
+    For rep = 1 To 3
+        t = NowMs()
+        FillKeys src, dst, mode
+        t = NowMs() - t
+        If t < best Then best = t
+    Next rep
+    TimeFill = best
+End Function
+
+Private Function TimeT8(ByRef src() As String, ByRef dst() As String) As Double
+    Dim rep As Long, i As Long, t As Double, best As Double
+    best = 1E+30
+    For rep = 1 To 3
+        t = NowMs()
+        For i = LBound(src) To UBound(src)
+            dst(i) = KeyT8(src(i))
+        Next i
+        t = NowMs() - t
+        If t < best Then best = t
+    Next rep
+    TimeT8 = best
+End Function
+
+Private Function Diffs(ByRef a() As String, ByRef b() As String) As Long
+    Dim i As Long
+    For i = LBound(a) To UBound(a)
+        If StrComp(a(i), b(i), vbBinaryCompare) <> 0 Then Diffs = Diffs + 1
+    Next i
+End Function
+
+Private Function F0(ByVal ms As Double) As String
+    F0 = Format$(ms, "0")
+End Function
+
+Private Function BuildLine(ByVal kind As Long) As String
+    Dim s() As String, ref() As String, k() As String, name As String
+    Dim modes As Variant, labels As Variant, j As Long, out As String, bad As Long
+    MakeData kind, s, name
+    ReDim ref(1 To N): ReDim k(1 To N)
+    out = "[" & kind & "] " & name & vbLf
+    out = out & "  T8 방식(정렬 키만): " & F0(TimeT8(s, k)) & " ms" & vbLf
+    out = out & "  그대로 구현: " & F0(TimeFill(s, ref, M_NAIVE)) & " ms" & vbLf
+    modes = Array(0, M_PRE, M_PREV, M_MEMO, M_MEMO Or M_PRE, M_MEMO Or M_PRE Or M_ADAPT, _
+                  M_MEMO Or M_PRE Or M_ADAPT Or M_PREV)
+    labels = Array("버퍼 재사용", "버퍼 재사용 + 열 사전 검사", "버퍼 재사용 + 앞 행 재사용", _
+                   "표기별 기억", "표기별 기억 + 열 사전 검사", "표기별 기억(자동 포기) + 열 사전 검사", _
+                   "표기별 기억(자동 포기) + 열 사전 검사 + 앞 행 재사용")
+    For j = 0 To UBound(modes)
+        out = out & "  " & labels(j) & ": " & F0(TimeFill(s, k, modes(j))) & " ms"
+        bad = Diffs(ref, k)
+        If bad > 0 Then out = out & "  (키 불일치 " & bad & "행)"
+        out = out & vbLf
+    Next j
+    BuildLine = out
+End Function
+
+' @desc 행마다 평범한 글자 검사를 할 때의 시간을 합성 열별로 반환
+Public Function ProbeK_RowPlain() As String
+    Dim kind As Long, s() As String, name As String, flags() As Boolean
+    Dim i As Long, rep As Long, t As Double, best As Double, nPlain As Long
+    ReDim flags(1 To N)
+    For kind = 1 To 7
+        MakeData kind, s, name
+        best = 1E+30
+        For rep = 1 To 3
+            t = NowMs()
+            For i = 1 To N
+                flags(i) = Not (s(i) Like "*[! -~가-힣]*")
+            Next i
+            t = NowMs() - t
+            If t < best Then best = t
+        Next rep
+        nPlain = 0
+        For i = 1 To N
+            If flags(i) Then nPlain = nPlain + 1
+        Next i
+        ProbeK_RowPlain = ProbeK_RowPlain & "[" & kind & "] " & name & ": " & F0(best) & _
+            " ms, 평범한 행 " & nPlain & vbLf
+    Next kind
+End Function
+
+' @desc 합성 열 1~4의 방식별 키 배열 생성 시간 반환
+Public Function ProbeK_BuildA() As String
+    Dim kind As Long
+    For kind = 1 To 4
+        ProbeK_BuildA = ProbeK_BuildA & BuildLine(kind)
+        LogShim.Poll
+    Next kind
+End Function
+
+' @desc 합성 열 5~7의 방식별 키 배열 생성 시간 반환
+Public Function ProbeK_BuildB() As String
+    Dim kind As Long
+    For kind = 5 To 7
+        ProbeK_BuildB = ProbeK_BuildB & BuildLine(kind)
+        LogShim.Poll
+    Next kind
+End Function
+
+' @desc Trim$ 뒤 반각 변환이 반각 변환 뒤 ASCII 공백 제거와 같은지 BMP 전수로 확인해 반환
+Public Function ProbeK_Equiv() As String
+    Dim cp As Long, c As String, hw As String, n As Long, dst As String
+    Dim toSpace As String, hasSpace As String, trimmed As String, grew As Long, s As String
+    dst = String$(16, vbNullChar)
+    For cp = 1 To 65535
+        If cp < &HD800& Or cp > &HDFFF& Then
+            c = ChrW(cp)
+            n = LCMapStringEx(0, LCMAP_HALFWIDTH, StrPtr(c), 1, StrPtr(dst), 16, 0, 0, 0)
+            hw = Left$(dst, n)
+            If hw = " " Then
+                toSpace = toSpace & " U+" & Hex$(cp)
+            ElseIf InStr(hw, " ") > 0 Then
+                hasSpace = hasSpace & " U+" & Hex$(cp)
+            End If
+            If n > 1 Then grew = grew + 1
+            If Len(Trim$(c & "a" & c)) < 3 Then trimmed = trimmed & " U+" & Hex$(cp)
+        End If
+    Next cp
+    s = ChrW(&H3000) & " " & ChrW(&H3000) & "a" & " " & ChrW(&H3000) & " "
+    ProbeK_Equiv = "반각 변환 결과가 공백 한 글자:" & toSpace & vbLf & _
+                   "반각 변환 결과에 공백이 낀 다른 글자:" & hasSpace & vbLf & _
+                   "Trim$이 가장자리에서 지우는 글자:" & trimmed & vbLf & _
+                   "전각 공백과 ASCII 공백이 섞인 가장자리, Trim$ 뒤 길이(1이면 전부 지움): " & Len(Trim$(s)) & vbLf & _
+                   "반각 변환으로 길어지는 글자 수: " & grew
+End Function
+
+' 평범한 글자(ASCII 인쇄 가능 문자와 한글 음절)만 든 열인지 한 번에 본다
+Private Function IsPlain(ByRef src() As String) As Boolean
+    IsPlain = Not (Join(src, "") Like "*[! -~가-힣]*")
+End Function
+
+Private Function TimePlain(ByRef src() As String) As Double
+    Dim rep As Long, t As Double, best As Double, b As Boolean
+    best = 1E+30
+    For rep = 1 To 3
+        t = NowMs()
+        b = IsPlain(src)
+        t = NowMs() - t
+        If t < best Then best = t
+    Next rep
+    TimePlain = best
+End Function
+
+' @desc 평범한 글자 안에서 매칭 키와 현재 비교(StrComp, 텍스트 Dictionary, LCase)가 같은 묶음을 만드는지 반환
+Public Function ProbeK_Plain() As String
+    Dim cps() As Long, n As Long, cp As Long, i As Long, c As String, s As String
+    Dim byKey As Object, byLow As Object, byText As Object, one(1 To 1) As String
+    Dim badLike As Long, strCompBad As Long, kd As Object, rep As String
+    ReDim cps(1 To 12000)
+    For cp = &H20 To &H7E: n = n + 1: cps(n) = cp: Next cp
+    For cp = &HAC00& To &HD7A3&: n = n + 1: cps(n) = cp: Next cp
+    Set byKey = CreateObject("Scripting.Dictionary")
+    Set byLow = CreateObject("Scripting.Dictionary")
+    Set byText = CreateObject("Scripting.Dictionary")
+    byText.CompareMode = vbTextCompare
+    Set kd = CreateObject("Scripting.Dictionary")      ' 키 -> 대표 문자열(LCase)
+    InitBufs
+    For i = 1 To n
+        c = ChrW(cps(i))
+        s = "a" & c & "b"
+        one(1) = s
+        If Not IsPlain(one) Then badLike = badLike + 1
+        byKey(KeyFast(s, True)) = Empty
+        byLow(LCase$(s)) = Empty
+        byText(s) = Empty
+        ' 같은 키인데 StrComp가 다르다고 하거나 그 반대인 경우
+        rep = kd(KeyFast(s, True))
+        If Len(rep) = 0 Then
+            kd(KeyFast(s, True)) = s
+        ElseIf StrComp(rep, s, vbTextCompare) <> 0 Then
+            strCompBad = strCompBad + 1
+        End If
+    Next i
+    one(1) = "가" & ChrW(&HFF21): s = "전각 A -> 평범=" & IsPlain(one)
+    one(1) = "a" & vbLf & "b": s = s & ", 줄바꿈 -> 평범=" & IsPlain(one)
+    one(1) = ChrW(&H20A9) & "100": s = s & ", 원화 기호 -> 평범=" & IsPlain(one)
+    ProbeK_Plain = "평범한 글자 " & n & "개 (가운데 위치): 매칭 키 묶음 " & byKey.Count & _
+        " / LCase 묶음 " & byLow.Count & " / 텍스트 Dictionary 묶음 " & byText.Count & vbLf & _
+        "같은 키인데 StrComp가 다르다고 본 것: " & strCompBad & ", Like가 평범하지 않다고 본 것: " & badLike & vbLf & s
+End Function
+
+Private Function Prep() As Worksheet
+    Dim ws As Worksheet
+    Drop
+    Set ws = ThisWorkbook.Worksheets.Add( _
+        After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    Set Prep = ws
+End Function
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+' 열 하나를 시트에 깔고 현재 엔진의 콜드/웜 시간과, 그 열의 실제 렌더키로 만든 키 배열 시간을 잰다
+Private Function E2ELine(ByVal ws As Worksheet, ByVal kind As Long, ByVal asNumber As Boolean) As String
+    Dim s() As String, name As String, arr() As Variant, i As Long
+    Dim body As Range, area As Range, asset As clsColAsset, r As Object
+    Dim t As Double, tScan As Double, tM1 As Double, tM50 As Double, tCold As Double, tWarm As Double
+    Dim tok As String, toks(0 To 49) As Variant, keys() As String, k() As String, rep As Long
+
+    MakeData kind, s, name
+    ReDim arr(1 To N, 1 To 1)
+    If asNumber Then
+        name = "숫자 셀(#,##0 서식), 고유 5,000"
+        For i = 1 To N: arr(i, 1) = (i Mod 5000) * 1234&: Next i
+    Else
+        For i = 1 To N: arr(i, 1) = s(i): Next i
+    End If
+
+    If ws.AutoFilterMode Then ws.AutoFilterMode = False
+    ws.Columns(1).Clear
+    Set body = ws.Range("A2").Resize(N, 1)
+    Set area = ws.Range("A1").Resize(N + 1, 1)
+    ws.Range("A1").Value2 = "H"
+    If asNumber Then body.NumberFormat = "#,##0"
+    body.Value2 = arr
+    area.AutoFilter
+
+    ' 스캔과 매칭만(적용 제외)
+    tScan = 1E+30
+    For rep = 1 To 2
+        modCache.ClearCache
+        t = NowMs()
+        Set asset = modCache.GetColumnAsset(body)
+        t = NowMs() - t
+        If t < tScan Then tScan = t
+    Next rep
+    tok = asset.RowKey(8)
+    For i = 0 To 49: toks(i) = asset.RowKey(i * 7 + 1): Next i
+    t = NowMs()
+    Set r = modMatch.Execute(Array(tok), asset, False)
+    tM1 = NowMs() - t
+    t = NowMs()
+    Set r = modMatch.Execute(toks, asset, False)
+    tM50 = NowMs() - t
+
+    ' 실행 전체(스캔 + 매칭 + 적용 + 자가검증), 검색어 1개
+    tCold = 1E+30
+    For rep = 1 To 2
+        modApply.ResetFilters area
+        modCache.ClearCache
+        t = NowMs()
+        Set r = modFilterRun.RunFilter(body, area, 1, tok, False, False, False)
+        t = NowMs() - t
+        If t < tCold Then tCold = t
+    Next rep
+    t = NowMs()
+    Set r = modFilterRun.RunFilter(body, area, 1, tok, False, False, False)
+    tWarm = NowMs() - t
+
+    ReDim keys(1 To N): ReDim k(1 To N)
+    For i = 1 To N: keys(i) = asset.RowKey(i): Next i
+
+    E2ELine = name & vbLf & _
+        "  현재: 스캔 " & F0(tScan) & " / 매칭 1개 " & F0(tM1) & " / 매칭 50개 " & F0(tM50) & _
+        " / 실행 전체 콜드 " & F0(tCold) & " / 웜 " & F0(tWarm) & " ms (Ok=" & r("Ok") & _
+        ", 경고=" & (Len(r("SelfCheckNote")) > 0) & ")" & vbLf & _
+        "  키 배열 추가 비용: 그대로 " & F0(TimeFill(keys, k, M_NAIVE)) & _
+        " / 버퍼 재사용 " & F0(TimeFill(keys, k, 0)) & _
+        " / + 열 사전 검사 " & F0(TimeFill(keys, k, M_PRE)) & _
+        " / 표기별 기억(자동 포기) + 사전 검사 " & F0(TimeFill(keys, k, M_MEMO Or M_PRE Or M_ADAPT)) & _
+        " / 평범한 글자 검사 " & F0(TimePlain(keys)) & " ms (평범=" & IsPlain(keys) & ")" & vbLf
+    modApply.ResetFilters area
+End Function
+
+' @desc 현재 엔진의 콜드 실행 시간과 키 배열 추가 비용을 같은 열로 재어 반환
+Public Function ProbeK_E2E() As String
+    Dim ws As Worksheet, out As String, kinds As Variant, j As Long
+    Dim su As Boolean
+    su = Application.ScreenUpdating
+    Application.ScreenUpdating = False
+    On Error GoTo Fail
+    Set ws = Prep()
+    kinds = Array(1, 2, 3, 4)
+    For j = 0 To UBound(kinds)
+        out = out & E2ELine(ws, kinds(j), False)
+        LogShim.Poll
+    Next j
+    out = out & E2ELine(ws, 6, True)
+    GoTo Done
+Fail:
+    out = out & "오류 " & Err.Number & ": " & Err.Description
+Done:
+    On Error Resume Next
+    Drop
+    Application.ScreenUpdating = su
+    ProbeK_E2E = out
+End Function
