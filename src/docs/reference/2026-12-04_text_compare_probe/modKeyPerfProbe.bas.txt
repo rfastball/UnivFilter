@@ -10,6 +10,8 @@ Private Declare PtrSafe Function LCMapStringEx Lib "kernel32" (ByVal lpLocaleNam
     ByVal dwMapFlags As Long, ByVal lpSrcStr As LongPtr, ByVal cchSrc As Long, _
     ByVal lpDestStr As LongPtr, ByVal cchDest As Long, ByVal lpVer As LongPtr, _
     ByVal lpReserved As LongPtr, ByVal sortHandle As LongPtr) As Long
+Private Declare PtrSafe Function NormalizeString Lib "normaliz" (ByVal NormForm As Long, _
+    ByVal lpSrc As LongPtr, ByVal cwSrc As Long, ByVal lpDst As LongPtr, ByVal cwDst As Long) As Long
 Private Declare PtrSafe Function QueryPerformanceCounter Lib "kernel32" (ByRef c As Currency) As Long
 Private Declare PtrSafe Function QueryPerformanceFrequency Lib "kernel32" (ByRef c As Currency) As Long
 
@@ -369,6 +371,229 @@ Public Function ProbeK_Plain() As String
     ProbeK_Plain = "평범한 글자 " & n & "개 (가운데 위치): 매칭 키 묶음 " & byKey.Count & _
         " / LCase 묶음 " & byLow.Count & " / 텍스트 Dictionary 묶음 " & byText.Count & vbLf & _
         "같은 키인데 StrComp가 다르다고 본 것: " & strCompBad & ", Like가 평범하지 않다고 본 것: " & badLike & vbLf & s
+End Function
+
+' ---------------------------------------------------------------- API 없이 판정할 수 있는 글자 범위
+' 지금의 비교(StrComp, 텍스트 Dictionary)가 매칭 키와 같은 판정을 하는 글자를 BMP 전수로 가린다.
+' 그런 글자만 든 열은 행마다 API를 부르지 않고 지금 비교를 그대로 쓸 수 있다.
+
+' 정렬 키를 바이트 버퍼에 만들고 첫 구역(글자 무게)의 길이와 둘째 구역(발음 구별 기호)이 비었는지 돌려준다
+Private Function RawKey(ByRef s As String, ByVal flags As Long, ByRef uw As Long, ByRef dwEmpty As Boolean) As String
+    Dim n As Long, i As Long, t As String, m As Long
+    n = LCMapStringEx(0, LCMAP_SORTKEY Or flags, StrPtr(s), Len(s), VarPtr(mBuf(0)), 2048, 0, 0, 0)
+    If n = 0 Then uw = -1: Exit Function
+    Do While i < n - 1
+        If mBuf(i) = 1 Then Exit Do
+        i = i + 1
+    Loop
+    uw = i
+    dwEmpty = (mBuf(i + 1) = 1)
+    t = mBuf
+    m = n - 1
+    RawKey = LeftB$(t, m + (m And 1))
+End Function
+
+Private Function Hw(ByRef s As String) As String
+    Dim n As Long, dst As String
+    dst = String$(Len(s) * 2 + 4, vbNullChar)
+    n = LCMapStringEx(0, LCMAP_HALFWIDTH, StrPtr(s), Len(s), StrPtr(dst), Len(dst), 0, 0, 0)
+    Hw = Left$(dst, n)
+End Function
+
+' 정준 분해(NFD). 분해되지 않거나 실패하면 원문을 돌려준다.
+Private Function Nfd(ByRef c As String) As String
+    Dim dst As String, n As Long
+    dst = String$(32, vbNullChar)
+    n = NormalizeString(2, StrPtr(c), Len(c), StrPtr(dst), 32)
+    If n > 0 Then Nfd = Left$(dst, n) Else Nfd = c
+End Function
+
+' BMP 전수 분류. ok(cp)=True면 그 글자는 지금 비교와 매칭 키가 같은 판정을 한다.
+' why(cp): 0 통과, 1 무시되는 글자, 2 여러 글자로 풀리는 글자, 3 결합 문자이거나 분해형과 같은 글자, 4 판정이 서로 다름
+' conf(cp): 4일 때 부딪힌 상대 글자
+Private Sub Classify(ByRef ok() As Boolean, ByRef why() As Byte, ByRef hist() As Long, ByRef conf() As Long)
+    Dim cp As Long, c As String, s As String, h As String
+    Dim kKey As String, sKey As String, uw As Long, dwE As Boolean, uw0 As Long, contrib As Long
+    Dim baseKey As String, good As Boolean
+    Dim dd As Object, sd As Object, k2d As Object, k2s As Object, d2k As Object, s2k As Object
+    Dim dRep As Long, sRep As Long, d As String, h2 As String, k2 As String, uwX As Long, dwX As Boolean
+    Dim k2c As Object
+    Set k2c = CreateObject("Scripting.Dictionary")
+    ReDim conf(0 To 65535)
+    Set dd = CreateObject("Scripting.Dictionary"): dd.CompareMode = vbTextCompare
+    Set sd = CreateObject("Scripting.Dictionary")
+    Set k2d = CreateObject("Scripting.Dictionary")
+    Set k2s = CreateObject("Scripting.Dictionary")
+    Set d2k = CreateObject("Scripting.Dictionary")
+    Set s2k = CreateObject("Scripting.Dictionary")
+    ReDim ok(0 To 65535): ReDim why(0 To 65535): ReDim hist(0 To 9)
+
+    ' 기준: 사이에 아무것도 없는 "ab"
+    s = "ab"
+    baseKey = RawKey(s, NORM_IGNORECASE, uw0, dwE)
+    sKey = RawKey(s, &H30001, uw, dwE)
+    dd(s) = 0&: sd(sKey) = 0&
+    k2d(baseKey) = 0&: k2s(baseKey) = 0&: d2k(0&) = baseKey: s2k(0&) = baseKey
+
+    For cp = 1 To 65535
+        If cp < &HD800& Or cp > &HDFFF& Then
+            c = ChrW(cp)
+            s = "a" & c & "b"
+            h = Hw(s)
+            kKey = RawKey(h, NORM_IGNORECASE, uw, dwE)          ' 매칭 키(가운데 위치라 공백 제거 무관)
+            contrib = uw - uw0
+            If contrib < 0 Then contrib = 0
+            If contrib > 9 Then contrib = 9
+            hist(contrib) = hist(contrib) + 1
+            sKey = RawKey(s, &H30001, uw, good)                 ' StrComp(vbTextCompare)와 같은 옵션의 정렬 키
+            If Not dd.exists(s) Then dd(s) = cp
+            dRep = dd(s)
+            If Not sd.exists(sKey) Then sd(sKey) = cp
+            sRep = sd(sKey)
+
+            good = True
+            If kKey = baseKey Then
+                good = False: why(cp) = 1
+            ElseIf contrib = 0 And Not dwE Then
+                good = False: why(cp) = 3
+            ElseIf contrib > 2 Then
+                good = False: why(cp) = 2
+            Else
+                d = Nfd(c)
+                If d <> c Then
+                    h2 = Hw("a" & d & "b")
+                    k2 = RawKey(h2, NORM_IGNORECASE, uwX, dwX)
+                    If k2 = kKey Then good = False: why(cp) = 3
+                End If
+            End If
+            If good Then
+                ' 이미 통과한 글자들과 세 비교의 묶음이 일대일로 맞아야 한다
+                If k2d.exists(kKey) Then
+                    If k2d(kKey) <> dRep Then good = False: conf(cp) = k2c(kKey)
+                    If k2s(kKey) <> sRep Then good = False: conf(cp) = k2c(kKey)
+                Else
+                    If d2k.exists(dRep) Then good = False: conf(cp) = dRep
+                    If s2k.exists(sRep) Then good = False: conf(cp) = sRep
+                End If
+                If Not good Then
+                    why(cp) = 4
+                ElseIf Not k2d.exists(kKey) Then
+                    k2d(kKey) = dRep: k2s(kKey) = sRep: d2k(dRep) = kKey: s2k(sRep) = kKey: k2c(kKey) = cp
+                End If
+            End If
+            ok(cp) = good
+        End If
+    Next cp
+End Sub
+
+Private Function ReasonText(ByVal b As Byte) As String
+    ReasonText = Array("통과", "무시되는 글자", "여러 글자로 풀림", "결합 문자/분해형과 같음", "판정이 서로 다름")(b)
+End Function
+
+' @desc 지금 비교와 매칭 키가 같은 판정을 하는 글자 범위와 그 범위로 열을 검사하는 시간을 반환
+Public Function ProbeK_Safe() As String
+    Dim ok() As Boolean, why() As Byte, hist() As Long, conf() As Long, cnt(0 To 4) As Long, bad As String
+    Dim cp As Long, i As Long, j As Long, n As Long, out As String
+    Dim runA() As Long, runB() As Long, nRun As Long, a As Long, t As Long
+    Dim names As Variant, cps As Variant, plainBad As Long, hanOk As Long, sylHist(0 To 9) As Long
+
+    Classify ok, why, hist, conf
+
+    For cp = 1 To 65535
+        If ok(cp) Then n = n + 1
+        If cp < &HD800& Or cp > &HDFFF& Then cnt(why(cp)) = cnt(why(cp)) + 1
+        If (cp >= &H20 And cp <= &H7E) Or (cp >= &HAC00& And cp <= &HD7A3&) Then
+            If Not ok(cp) Then
+                plainBad = plainBad + 1
+                bad = bad & " U+" & Hex$(cp) & "(" & ReasonText(why(cp)) & ", 상대 U+" & Hex$(conf(cp)) & ")"
+            End If
+        End If
+        If cp >= &H4E00& And cp <= &H9FFF& Then
+            If ok(cp) Then hanOk = hanOk + 1
+        End If
+    Next cp
+    out = "통과한 글자: " & n & " / 63,487" & vbLf
+    out = out & "글자 하나가 보태는 첫 구역 길이(바이트)별 글자 수:"
+    For i = 0 To 9: out = out & " " & i & "=" & hist(i): Next i
+    out = out & vbLf & "사유별:"
+    For i = 0 To 4: out = out & " " & ReasonText(i) & "=" & cnt(i): Next i
+    out = out & vbLf & "평범한 글자(ASCII, 한글 음절) 중 탈락: " & plainBad & bad & _
+          ", 한자(U+4E00~9FFF 20,992자) 중 통과: " & hanOk & vbLf
+
+    ' 자주 보는 글자의 판정
+    names = Array("(주) 기호", "가운뎃점 B7", "가운뎃점 318D", "참고표", "en dash", "물결 301C", "낫표", "kg 기호", _
+                  "제곱미터 기호", "원 숫자 1", "섭씨 기호", "원화 20A9", "전각 원화", "전각 A", "반각 가타카나", _
+                  "히라가나 か", "가타카나 カ", "e 악센트", "에스체트", "NBSP", "폭 없는 공백", "탭", "줄바꿈", _
+                  "전각 공백", "호환 자모 ㄱ", "굽은 작은따옴표", "검은 네모", "화살표", "한자 株", "No 기호", "역슬래시")
+    cps = Array(&H321C&, &HB7&, &H318D&, &H203B&, &H2013&, &H301C&, &H300C&, &H338F&, _
+                &H33A1&, &H2460&, &H2103&, &H20A9&, &HFFE6&, &HFF21&, &HFF76&, _
+                &H304B&, &H30AB&, &HE9&, &HDF&, &HA0&, &H200B&, &H9&, &HA&, _
+                &H3000&, &H3131&, &H2019&, &H25A0&, &H2192&, &H682A&, &H2116&, &H5C&)
+    For i = 0 To UBound(cps)
+        out = out & "  " & names(i) & " U+" & Hex$(cps(i)) & ": " & ReasonText(why(cps(i)))
+        If why(cps(i)) = 4 Then out = out & " (상대 U+" & Hex$(conf(cps(i))) & ")"
+        out = out & vbLf
+    Next i
+
+    ' 통과한 글자의 연속 범위
+    ReDim runA(1 To 20000): ReDim runB(1 To 20000)
+    a = -1
+    For cp = 1 To 65536
+        If cp <= 65535 Then
+            If ok(cp) Then
+                If a < 0 Then a = cp
+            ElseIf a >= 0 Then
+                nRun = nRun + 1: runA(nRun) = a: runB(nRun) = cp - 1: a = -1
+            End If
+        ElseIf a >= 0 Then
+            nRun = nRun + 1: runA(nRun) = a: runB(nRun) = 65535
+        End If
+    Next cp
+    ' 긴 범위부터(선택 정렬, 앞 60개만)
+    For i = 1 To 60
+        If i > nRun Then Exit For
+        For j = i + 1 To nRun
+            If runB(j) - runA(j) > runB(i) - runA(i) Then
+                t = runA(i): runA(i) = runA(j): runA(j) = t
+                t = runB(i): runB(i) = runB(j): runB(j) = t
+            End If
+        Next j
+    Next i
+    out = out & "통과 범위 " & nRun & "개. 긴 순서 30개:"
+    For i = 1 To 30
+        If i > nRun Then Exit For
+        out = out & " " & Hex$(runA(i)) & "-" & Hex$(runB(i)) & "(" & (runB(i) - runA(i) + 1) & ")"
+    Next i
+    out = out & vbLf
+
+    ' 범위 K개로 만든 Like 검사 시간 (열 1과 4)
+    Dim s() As String, name As String, joined As String, cls As String, k As Variant
+    Dim rep As Long, tm As Double, best As Double, b As Boolean, kind As Variant, covered As Long
+    For Each kind In Array(1, 4)
+        MakeData kind, s, name
+        joined = Join(s, "")
+        For Each k In Array(2, 10, 30, 60)
+            cls = "": covered = 0
+            For i = 1 To k
+                If i > nRun Then Exit For
+                If runA(i) = runB(i) Then
+                    cls = cls & ChrW(runA(i))
+                Else
+                    cls = cls & ChrW(runA(i)) & "-" & ChrW(runB(i))
+                End If
+                covered = covered + runB(i) - runA(i) + 1
+            Next i
+            best = 1E+30
+            For rep = 1 To 3
+                tm = NowMs()
+                b = joined Like "*[!" & cls & "]*"
+                tm = NowMs() - tm
+                If tm < best Then best = tm
+            Next rep
+            out = out & "  [" & kind & "] 범위 " & k & "개(" & covered & "자): " & F0(best) & " ms, 범위 밖 글자 있음=" & b & vbLf
+        Next k
+    Next kind
+    ProbeK_Safe = out
 End Function
 
 Private Function Prep() As Worksheet
