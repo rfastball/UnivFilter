@@ -51,6 +51,15 @@ Public Sub Test_IP_ParseNumber()
     LogShim.AssertEq "parse_dollar", True, HasVal("$5,678", 5678#)
     LogShim.AssertEq "parse_paren_neg", True, HasVal("(500)", -500#)
     LogShim.AssertEq "parse_won_paren", True, HasVal("(" & ChrW(8361) & "1,234)", -1234#)
+    LogShim.AssertEq "parse_excel_sci", True, HasVal("1.5E+3", 1500#)
+End Sub
+
+' @desc 코드형 토큰(지수 D/E, 16진)이 숫자 후보로 읽히지 않는지 검증함
+Public Sub Test_IP_ParseCodeLike()
+    Dim t As Variant
+    For Each t In Array("1D2", "1E3", "&H1F", "1D-3")
+        LogShim.AssertEq "parse_code_" & t, CLng(0), CandCount(modInputParse.TryParseValues(CStr(t)))
+    Next t
 End Sub
 
 ' @desc 백분율 값 해석(1/100 스케일)을 검증함

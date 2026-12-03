@@ -157,12 +157,18 @@ End Sub
 ' CDbl 변환을 오류 없이 시도한다. IsNumeric 비던짐 선검사로 텍스트 토큰의 예외 비용을
 ' 소멸시킨다(미스율 높은 대량 붙여넣기 핫스팟 - modPerfProbe.RunValueLaneProbe 실측:
 ' text_miss 2000토큰 ~1.1s가 던지는 CDbl에 지배됨). CDbl의 On Error는 IsNumeric True인데
-' 오버플로 등으로 실패하는 잔여 경우의 백스톱으로 유지 - 파싱되는 값 집합은 불변.
+' 오버플로 등으로 실패하는 잔여 경우의 백스톱으로 유지.
+' IsNumeric은 1D2(지수)/&H1F(16진)/1E3도 숫자로 본다(실측) - 품목 코드가 값으로 읽히지 않게
+' 숫자/부호/구분자 밖의 글자를 거른다. Excel이 그리는 지수 표기(1.2E+11)만 통과.
 Private Function TryCDbl(ByVal s As String, ByRef d As Double) As Boolean
     Dim t As String
     t = Trim$(s)
     If Len(t) = 0 Then Exit Function
     If Not IsNumeric(t) Then Exit Function
+    If t Like "*[!0-9.,+-]*" Then
+        If Not t Like "*#E[+-]#*" Then Exit Function
+        If Replace(t, "E", "", 1, 1) Like "*[!0-9.,+-]*" Then Exit Function
+    End If
     On Error GoTo Fail
     d = CDbl(t)
     TryCDbl = True
@@ -172,8 +178,8 @@ End Function
 ' CDate 변환을 오류 없이 시도한다. 순수 숫자 문자열은 배제(CDate의 수치 해석 방지).
 Private Function TryCDate(ByVal s As String, ByRef dt As Date) As Boolean
     On Error GoTo Fail
-    Dim dummy As Double
-    If TryCDbl(s, dummy) Then Exit Function
+    ' TryCDbl이 아니라 IsNumeric: TryCDbl이 거른 1D-3도 CDate는 수치(0.001)로 읽는다
+    If IsNumeric(s) Then Exit Function
     dt = CDate(s)
     TryCDate = True
 Fail:
