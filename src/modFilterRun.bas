@@ -2,7 +2,7 @@ Attribute VB_Name = "modFilterRun"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 필터 실행 파이프라인 오케스트레이션 담당
-' @depends modCache, modInputParse, modMatch, modApply, modReport, clsColAsset, Utilities, modLogger, modUnivFilter
+' @depends modCache, modInputParse, modMatch, modApply, modReport, clsColAsset, Utilities, modLogger
 Option Explicit
 
 ' 최초 스캔이 이 값을 넘으면 사후 안내(ScanNote). 캐시 적중은 즉시라 미스만 걸린다.
@@ -31,7 +31,7 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     Application.EnableCancelKey = xlErrorHandler
     Utilities.OptimizedMode True
 
-    ' 1. 자산 취득 (캐시가 세대 검증과 재빌드를 내부에서 처리)
+    ' 1. 자산 취득 (캐시가 지문 검증과 재빌드를 내부에서 처리)
     ' 최초 스캔 소요를 재서 느렸을 때만 사후에 원인(고유값 수)을 안내한다.
     ' 캐시 적중은 즉시 반환되므로 임계값이 미스만 걸러낸다.
     Dim tScan As Single
@@ -197,10 +197,12 @@ End Function
 
 ' @desc 퀵 모드 실행: 완전일치/포함/초기화 고정, 0건이면 무적용 신호 반환
 Public Function RunQuickFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, _
-                               ByVal lField As Long, ByVal sClipText As String) As Object
+                               ByVal lField As Long, ByVal sClipText As String, _
+                               Optional ByVal bValueCorrection As Boolean = False, _
+                               Optional ByVal bPasteOrder As Boolean = False) As Object
     Set RunQuickFilter = RunFilter(rngBody, rngFilterArea, lField, sClipText, _
-                                   False, False, False, True, modUnivFilter.G_ValueCorrection, _
-                                   modUnivFilter.G_PasteOrder)
+                                   bExclude:=False, bStack:=False, bPartial:=False, bQuickZeroNoop:=True, _
+                                   bValueCorrection:=bValueCorrection, bPasteOrder:=bPasteOrder)
 End Function
 
 Private Function EmptyApplyInfo() As Object

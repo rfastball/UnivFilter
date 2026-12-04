@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_VisiblePaste"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 보이는 행 붙여넣기의 대상/원본/실행 취소 계약 테스트 담당
-' @depends modVisiblePaste, modReport, ClipboardAPI, LogShim
+' @depends modVisiblePaste, modCopySource, modUnivFilter, modReport, ClipboardAPI, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_VisPasteTest"
@@ -161,14 +161,20 @@ Public Sub Test_VP_LossyLinkName()
     ws.Range("B2").Value2 = 1.41
     ws.Range("B2").NumberFormat = "0.0"
     ws.Range("B2:B3").Copy
-    LogShim.AssertEq "vp_lossy_found", False, modVisiblePaste.LinkSource() Is Nothing
+    LogShim.AssertEq "vp_lossy_found", False, modCopySource.LinkSource() Is Nothing
     LogShim.AssertEq "vp_lossy_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), ClipboardAPI.GetClipboardText(), msg)
     LogShim.AssertEq "vp_lossy_exact", 1.41, ws.Range("C2").Value2
     ' 글자 순서만 다른 시트는 Link에서 같은 이름이 된다 - 원본을 가릴 수 없으면 찾지 않는다(텍스트 경로)
     Set twin = ThisWorkbook.Worksheets.Add(After:=ws)
     twin.Name = "UF_" & ChrW(&HE9) & ChrW(&H8BA2) & ChrW(&H62A5)
     ws.Range("B2:B3").Copy
-    LogShim.AssertEq "vp_lossy_ambiguous", True, modVisiblePaste.LinkSource() Is Nothing
+    LogShim.AssertEq "vp_lossy_ambiguous", True, modCopySource.LinkSource() Is Nothing
+    ' 원본을 가릴 수 없어도 자동 필터를 켤 때 클립보드 텍스트는 남는다(퀵 필터가 그 뒤에 읽는다)
+    Dim clip As String
+    clip = ClipboardAPI.GetClipboardText()
+    modUnivFilter.SetAutoFilter ws.Range("A1:C9"), True
+    LogShim.AssertEq "vp_lossy_filter_keeps_text", clip, ClipboardAPI.GetClipboardText()
+    ws.AutoFilterMode = False
     prev = Application.DisplayAlerts
     Application.DisplayAlerts = False
     twin.Delete

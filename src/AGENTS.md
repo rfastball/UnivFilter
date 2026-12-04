@@ -49,7 +49,7 @@ universe  = 열의 행별 렌더키 배열 RenderedVec (modColumnScan이 블록�
 matched   = 표시레인(토큰 멤버십 스캔, 행계수 부산물) UNION
             값레인(파싱값 -> 블록서식 RenderValueKey 후보키 -> 멤버십)
 적용      = xlFilterValues(matched)            [포함]
-          = xlFilterValues(universe - matched) [제외, clsSet.Difference + 빈칸 "="]
+          = xlFilterValues(universe - matched) [제외, 표기 단위 여집합 + 빈칸 "="]
 missing   = 양 레인 0건 토큰 (팝업 + 클립보드)
 corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정 리포트)
 ```
@@ -111,8 +111,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 
-인프라(불변): `clsSet`+`modIndexKey`(UnivDB 벤더링 - vendor.manifest, 직접 수정 금지),
-`LogShim`(vbaloop 관리), `modLogger`(기본 OFF), Win32 shim 3종, `Utilities.OptimizedMode`.
+인프라(불변): `LogShim`(vbaloop 관리), `modLogger`(기본 OFF), Win32 shim 3종, `Utilities.OptimizedMode`.
 
 ### Column data lifecycle + 지문(Signature) 계약
 
@@ -169,7 +168,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 - 폼 기능키는 F1~F4(모드)와 F5(실행)뿐이다. **옵션 항목과 옵션 펼치기에는 기능키를 붙이지 않는다**(신규 옵션 포함).
 - 폼은 **모드리스**(`.Show vbModeless`). `G_OpenForms` 재활성화 경로를 이해하기 전에 모달 전환 금지.
 - `OnAction` 문자열 간접 호출: 컨텍스트 메뉴 → `CallFilterFromMenu`. 해당 Public Sub 이름 변경 시 `modUnivFilter`의 `.OnAction =` 할당도 함께 갱신.
-- `Public` const/enum 전역: `SetRetMode`(clsSet), `LogLevel`(modLogger), `DbIndexBackend`(modIndexKey, 벤더링 부산물). 구 `FilterDataType`/`ModePolicy`는 삭제됨.
+- `Public` const/enum 전역: `LogLevel`(modLogger). 구 `FilterDataType`/`ModePolicy`는 삭제됨.
 
 ## 설계 문서
 

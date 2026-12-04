@@ -2,7 +2,7 @@ Attribute VB_Name = "modColAlign"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 복사한 머리글 순서로 열을 앞에 모으고 나머지 숨기기 담당
-' @depends modUnivFilter, modVisiblePaste, modInputParse, modColumnScan, modReport, ClipboardAPI, AutoCloseMsgAPI, Utilities
+' @depends modUnivFilter, modCopySource, modInputParse, modColumnScan, modReport, ClipboardAPI, AutoCloseMsgAPI, Utilities
 Option Explicit
 
 ' 정렬이 아니라 범위 부분의 열을 잘라내어 끼워 넣는다(docs/tasks/2026-12-03_col_align_design.md,
@@ -41,7 +41,7 @@ Public Sub ColAlign()
 
     Dim mode As Long, src As Range, sClip As String, names As Collection, plan As Object
     mode = Application.CutCopyMode
-    If mode <> 0 Then Set src = modVisiblePaste.LinkSource()
+    If mode <> 0 Then Set src = modCopySource.LinkSource()
     sClip = ClipboardAPI.GetClipboardText()
     Set names = HeaderNames(src, sClip)
     If names.Count = 0 Then Notify "머리글을 복사한 뒤 실행해 주세요.": GoTo Done
@@ -56,9 +56,9 @@ Public Sub ColAlign()
     If MsgBox(ConfirmText(plan), vbOKCancel + vbDefaultButton1, "UnivFilter") <> vbOK Then GoTo Done
 
     Dim ok As Boolean
-    Set src = OutsideSource(src, area)
+    Set src = modCopySource.OutsideSource(src, area)
     ok = ApplyAlign(area, plan, turnOn, sMsg)
-    RestoreCopy src, mode, sClip
+    modCopySource.RestoreCopy src, mode, sClip
     If ok Then
         modReport.ShowStatusBar sMsg
         Application.OnUndo "열 맞춤 취소", Utilities.MacroRef("modColAlign.UndoAlign")
@@ -101,7 +101,7 @@ End Function
 ' @desc 복사 원본과 클립보드 텍스트 받아 머리글 이름 Collection 반환, 없으면 빈 Collection 반환
 Public Function HeaderNames(ByVal src As Range, ByVal sClip As String) As Collection
     Dim out As New Collection, nR As Long, nC As Long, grid As Variant, i As Long
-    If modVisiblePaste.SourceGrid(src, nR, nC, grid) Then
+    If modCopySource.SourceGrid(src, nR, nC, grid) Then
         If nC = 1 Then
             For i = 1 To nR
                 AddName out, grid(i, 1)
@@ -350,29 +350,6 @@ Fail:
     sMsg = "열 맞춤을 되돌리지 못했습니다: " & Err.Description
     Resume Done
 End Function
-
-' Range 변수는 옮겨진 셀을 따라가며 모양이 바뀐다(실측) - 대상 범위 안의 원본은 옮기기 전에 버린다.
-' @desc 복사 원본과 대상 범위 받아 다시 복사할 수 있는 원본 반환, 대상 범위와 겹치면 Nothing 반환
-Public Function OutsideSource(ByVal src As Range, ByVal area As Range) As Range
-    If src Is Nothing Then Exit Function
-    If src.Worksheet Is area.Worksheet Then
-        If Not Intersect(src, area) Is Nothing Then Exit Function
-    End If
-    Set OutsideSource = src
-End Function
-
-' 열 옮기기와 필터 켜기는 복사 모드와 클립보드를 지운다(P17, P18). 원본을 다시 복사하고,
-' 원본을 모르면(다른 프로그램의 텍스트, 대상 범위 안의 원본) 텍스트만 되살린다.
-' @desc 복사 원본과 모드, 원래 텍스트 받아 복사 상태를 되살림
-Public Sub RestoreCopy(ByVal src As Range, ByVal mode As Long, ByVal sClip As String)
-    On Error Resume Next
-    If ClipboardAPI.GetClipboardText() = sClip Then Exit Sub
-    If Not src Is Nothing Then
-        If mode = xlCut Then src.Cut Else src.Copy
-    ElseIf Len(sClip) > 0 Then
-        ClipboardAPI.SetClipboardText sClip
-    End If
-End Sub
 
 Private Sub Notify(ByVal sMsg As String)
     AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 2, "UnivFilter 알림"

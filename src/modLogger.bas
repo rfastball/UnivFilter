@@ -28,6 +28,7 @@ End Enum
 ' ========================================================
 ' 메인 로그 함수 (외부에서 호출하는 함수)
 ' ========================================================
+' @desc 메시지와 수준 받아 로그 파일에 기록함, 기본 OFF면 아무것도 하지 않음
 Public Sub Log(ByVal Message As String, Optional ByVal Level As LogLevel = lvlInfo)
     ' [NEW] 1. 마스터 스위치 확인: 꺼져있으면 즉시 종료
     If Not ENABLE_ALL_LOGGING Then Exit Sub

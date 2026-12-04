@@ -123,7 +123,7 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 ```
 
 - 퀵 모드(Ctrl+Shift+Q): 항상 즉시 실행(완전일치/포함/초기화 고정). **매칭 0건이면 아무것도 적용하지 않고 알림만** (필터/폼/클립보드 원상태).
-- 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 0건/오류/빈 클립보드면 켰던 필터를 끈다. Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 보호된 시트는 `CurrentRegion`부터 1004라(실측) 켜지 않고 `NoTargetMessage`가 보호 해제를 안내한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
+- 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 0건/오류/빈 클립보드면 켰던 필터를 끈다. Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사하고, 원본을 못 찾으면 텍스트만 되살린다(`modCopySource.RestoreCopy`, 회귀 소유자 `Test_VP_LossyLinkName`). 보호된 시트는 `CurrentRegion`부터 1004라(실측) 켜지 않고 `NoTargetMessage`가 보호 해제를 안내한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
 - 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V/H + SetupContextMenu), 해제는 Workbook_BeforeClose.
   우클릭 메뉴는 "UnivFilter 실행", "복사한 머리글대로 열 맞추기" 두 줄이다.
@@ -156,20 +156,19 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
 | `modTextKey` | 키와 검색어의 가장자리 ASCII 공백 다듬기(`TrimSpaces`), 평범한 글자 판별(`IsPlain`), 매칭 키(`MatchKey`/`FillMatchKeys` - Windows 정렬 키) |
 | `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 65,536개 한도 거부, 전체숨김/필드해제, 가시행 계수, 붙여넣은 순서 정렬 |
-| `modReport` | 상태/누락/보정/경고 메시지 구성 + 누락 클립보드 복사 |
+| `modReport` | 상태/누락/보정/경고 메시지 구성 + 누락 클립보드 복사 + 결과 알림(`ShowResult` - 폼/퀵 공용) + 상태바 표시와 소거 예약(전 기능 공용) |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
 | `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount, 매칭 키 판 ScanKeys) + 지연 매칭 키 배열(IsPlain이 False인 열만, 프리웜은 WarmMatchKeys) + 매칭 키가 같은 표기 묶음(AddKeyTwins, 부분일치용) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
-| `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
-| `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임) |
+| `modUnivFilter` | 셀 기준 대상 해석/자동 필터 켜기/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_ValueCorrection/G_PasteOrder/G_OpenForms |
+| `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임, 퀵은 세션 옵션 전역을 읽어 `RunQuickFilter`에 인자로 넘김) |
 | `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 | `modColAlign` | Ctrl+Shift+H 열 맞춤: 복사한 머리글 목록의 열만 보이게 하고 그 순서로 표 앞쪽에 잘라 끼워 넣음, 자체 실행 취소(OnUndo) 제공 |
+| `modCopySource` | 엑셀 복사 원본 공용 부품: 클립보드 Link가 가리키는 원본 범위(`LinkSource`), 원본의 보이는 행 x 열 값(`SourceGrid`), 복사 상태 되살리기(`OutsideSource`/`RestoreCopy`). 붙여넣기/열 맞춤/자동 필터 켜기가 함께 쓴다 |
 
-인프라(불변): `clsSet`+`modIndexKey`(UnivDB 벤더링 - vendor.manifest, 직접 수정 금지. 텍스트 비교 고정이라
-엔진은 쓰지 않는다 - 남은 사용처는 `Test_SetEngine`과 `modPerfProbe`),
-`LogShim`(vbaloop 관리), `modLogger`(기본 OFF), Win32 shim 3종, `Utilities.OptimizedMode`.
+인프라(불변): `LogShim`(vbaloop 관리), `modLogger`(기본 OFF), Win32 shim 3종, `Utilities.OptimizedMode`.
 
 ### Column data lifecycle + 지문(Signature) 계약
 
@@ -244,7 +243,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   1초 동안 다시 복사한다. Link를 텍스트보다 먼저 확인해야 텍스트도 이 복사의 것이다.
 - **Link의 이름은 ANSI(실측)**: Excel은 Link를 ANSI로 쓰고 CP949에 없는 글자를 비슷한 글자 대체 없이 `?`로 바꾼다
   (간체/e 악센트/NBSP -> `?`, 이모지 -> `??`). `StrConv` 왕복은 비슷한 글자로 바꾸므로(e 악센트 -> e) 쓰지 못한다.
-  이름을 Link와 견줄 때는 `ClipboardAPI.LinkName`(글자별 왕복, 안 돌아오면 `?`)을 거친다. `modVisiblePaste.LinkSource`는
+  이름을 Link와 견줄 때는 `ClipboardAPI.LinkName`(글자별 왕복, 안 돌아오면 `?`)을 거친다. `modCopySource.LinkSource`는
   서로 다른 이름이 같아질 수 있어 열린 통합 문서/시트 중 하나로 정해질 때만 원본으로 쓴다(아니면 텍스트 경로).
   회귀 소유자: `Test_CC_LossySheetName`, `Test_VP_LossyLinkName`.
 - **숨김이 섞인 영역(3차 실측)**: 필터는 Link를 보이는 셀 사각형으로 줄이고, 수동 숨김 행으로 시작하면 텍스트 앞에
@@ -298,7 +297,7 @@ v1.2.0부터 정식 기능이다. 실제 Ctrl+Z 키 입력, Ctrl+Shift+H 충돌,
   열 전체 참조(`C:C`)와 열 번호를 박은 수식(VLOOKUP의 n번째 열)은 맞춘 동안 다른 열을 읽고 되돌리면 돌아온다.
 - **되거나 안 되거나**: 옮기기부터 `xlDisabled`, 오류는 이동 기록을 역순으로 되옮겨 원래대로 둔다.
 - **복사 상태**: 열 옮기기와 필터 켜기가 복사 모드와 클립보드를 지우므로 끝난 뒤 원본을 다시 복사한다. 대상 범위 안의
-  원본과 텍스트만 있던 클립보드는 텍스트로 되살린다(`OutsideSource`, `RestoreCopy`).
+  원본과 텍스트만 있던 클립보드는 텍스트로 되살린다(`modCopySource.OutsideSource`, `RestoreCopy`).
 - **실행 취소**: `Application.OnUndo`. 맞춘 직후의 머리글과 다르면(그 사이 열이 바뀜) 되돌리지 않고 안내한다. 이번에 켠
   필터는 끈다. 100행 x 200열 20개 맞춤 557 ms, 되돌리기 377 ms.
 - **확인 창**: 핸들러(`ColAlign`)만 `MsgBox`를 띄운다. 계획(`PlanAlign`), 문구(`ConfirmText`), 실행(`ApplyAlign`),
@@ -315,7 +314,7 @@ v1.2.0부터 정식 기능이다. 실제 Ctrl+Z 키 입력, Ctrl+Shift+H 충돌,
 - 폼 기능키는 F1~F4(모드)와 F5(실행)뿐이다. **옵션 항목과 옵션 펼치기에는 기능키를 붙이지 않는다**(신규 옵션 포함).
 - 폼은 **모드리스**(`.Show vbModeless`). `G_OpenForms` 재활성화 경로를 이해하기 전에 모달 전환 금지.
 - 문자열 간접 호출(OnKey/OnAction/OnTime)은 모두 `Utilities.MacroRef("모듈.프로시저")`로 통합 문서까지 한정한다 (다른 열린 통합 문서의 동명 매크로와 분리). 대상 Sub 이름을 바꾸면 그 문자열도 함께 갱신.
-- `Public` const/enum 전역: `SetRetMode`(clsSet), `LogLevel`(modLogger), `DbIndexBackend`(modIndexKey, 벤더링 부산물). 구 `FilterDataType`/`ModePolicy`는 삭제됨.
+- `Public` const/enum 전역: `LogLevel`(modLogger). 구 `FilterDataType`/`ModePolicy`는 삭제됨.
 
 ## 설계 문서
 

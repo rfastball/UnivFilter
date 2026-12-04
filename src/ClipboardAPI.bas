@@ -46,6 +46,7 @@ Private Const GMEM_MOVEABLE As Long = &H2     ' 이동 가능한 메모리 (Wind
 ' 설  명: 텍스트 문자열을 클립보드에 복사합니다. (유니코드 지원)
 ' 반  환: 성공 시 True, 실패 시 False
 ' ========================================================================================
+' @desc 텍스트 받아 클립보드에 쓰고 성공 여부 반환, 열기 실패 시 False 반환
 Public Function SetClipboardText(ByVal text As String) As Boolean
     Dim hMem As LongPtr, lpData As LongPtr
     Dim opened As Boolean
@@ -82,6 +83,7 @@ End Function
 ' 설  명: 클립보드에 있는 텍스트를 가져옵니다. (유니코드 지원)
 ' 반  환: 클립보드 텍스트 (없으면 빈 문자열)
 ' ========================================================================================
+' @desc 클립보드의 유니코드 텍스트 반환, 없거나 열기 실패 시 빈 문자열 반환
 Public Function GetClipboardText() As String
     Dim hMem As LongPtr     ' 클립보드 데이터 핸들
     Dim lpData As LongPtr   ' 데이터 실제 주소

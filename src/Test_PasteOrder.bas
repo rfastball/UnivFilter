@@ -188,7 +188,7 @@ End Sub
 
 ' @desc 제외/부분일치는 옵션이 켜져도 정렬하지 않고, 퀵 필터는 공통 설정을 따르는지 검증함
 Public Sub Test_PO_ModesAndQuick()
-    Dim ws As Worksheet, r As Object, prior As Boolean
+    Dim ws As Worksheet, r As Object
     Set ws = PrepSheet()
     Set r = modFilterRun.RunFilter(ws.Range("A2:A9"), ws.Range("A1:B9"), 1, "d" & vbLf & "e", True, False, False, _
                                    bPasteOrder:=True)
@@ -197,10 +197,8 @@ Public Sub Test_PO_ModesAndQuick()
                                    False, False, True, bPasteOrder:=True)
     LogShim.AssertEq "po_partial_untouched", "1,2,3,4,6", VisibleOrig(ws)
 
-    prior = modUnivFilter.G_PasteOrder
-    modUnivFilter.G_PasteOrder = True
-    Set r = modFilterRun.RunQuickFilter(ws.Range("A2:A9"), ws.Range("A1:B9"), 1, "b" & vbLf & "a" & vbLf & "c")
-    modUnivFilter.G_PasteOrder = prior
+    Set r = modFilterRun.RunQuickFilter(ws.Range("A2:A9"), ws.Range("A1:B9"), 1, "b" & vbLf & "a" & vbLf & "c", _
+                                        bPasteOrder:=True)
     LogShim.AssertEq "po_quick_ok", True, r("Ok")
     LogShim.AssertEq "po_quick_order", "3,6,2,4,1", VisibleOrig(ws)
     DropSheet

@@ -2,7 +2,7 @@ Attribute VB_Name = "modColumnScan"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 열 1회 스캔해 행별 표시키 자산 구축 담당
-' @depends clsColAsset, clsColSig, modLogger, modTextKey
+' @depends clsColAsset, clsColSig, modTextKey
 Option Explicit
 
 ' 표시 키 규칙 (실측: AutoFilterTest gap-probe-findings.md P4/P6/P7/P11/P12):

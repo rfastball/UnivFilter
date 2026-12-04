@@ -10,6 +10,7 @@ Option Explicit
 ' 항상 즉시 실행. 매칭 0건이면 아무것도 적용하지 않고 알림만.
 ' 폼 미사용: 대상 해석은 ResolveFilterTarget - 폼 인스턴스화 고정비(~16ms) 제거.
 ' ==========================================================
+' @desc 클립보드 값으로 활성 셀의 열을 즉시 필터함
 Public Sub UnivFilter_QuickHandler()
     Dim rngBody As Range, rngArea As Range
     Dim lField As Long, sHeader As String
@@ -31,39 +32,15 @@ Public Sub UnivFilter_QuickHandler()
 
     ' 2. 즉시 실행 (완전일치/포함/초기화 고정)
     Dim result As Object
-    Set result = modFilterRun.RunQuickFilter(rngBody, rngArea, lField, sClip)
+    Set result = modFilterRun.RunQuickFilter(rngBody, rngArea, lField, sClip, _
+                                             modUnivFilter.G_ValueCorrection, modUnivFilter.G_PasteOrder)
     ' 0건/오류면 이번에 켠 자동 필터도 끈다 - 퀵 0건 원상태 계약
     If bAuto Then
         If (Not result("Ok")) Or result("QuickNoMatch") Then modUnivFilter.SetAutoFilter ActiveCell, False
     End If
 
-    ' 3. 결과 알림: 팝업은 실행 가능 정보(오류/0건/누락)만.
-    ' 자동보정은 결정론 동작이라 결과가 곧 피드백 - 상태바 한 줄로만 알린다.
-    If Not result("Ok") Then
-        ' Esc 중단은 ErrMsg가 비어 있다 - 알림 없음
-        If Len(result("ErrMsg")) > 0 Then
-            AutoCloseMsgBox_Popup result("ErrMsg"), 3, "오류"
-        End If
-    ElseIf result("QuickNoMatch") Then
-        ' 0건: 필터/폼/클립보드 전부 원상태 유지
-        AutoCloseMsgBox_Popup "일치하는 값이 없어 필터를 적용하지 않았습니다.", 2, "알림"
-    Else
-        modReport.ShowStatusBar modReport.StatusLine(result)
-        If Len(result("WarningMessage")) > 0 Then
-            AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("WarningMessage"), 3, "경고"
-        End If
-        If Len(result("SelfCheckNote")) > 0 Then
-            AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("SelfCheckNote"), 3, "검증 경고"
-        End If
-        If Len(result("MissingMessage")) > 0 Then
-            AutoCloseMsgBox_Popup result("MissingMessage"), 2
-        End If
-    End If
-
-    ' 퀵 모드는 폼이 없어 무표정 멈춤이 생길 수 있어 최초 저속 스캔을 사후 안내
-    If result("Ok") And Len(result("ScanNote")) > 0 Then
-        AutoCloseMsgBox_Popup result("ScanNote"), 3, "스캔 안내"
-    End If
+    ' 3. 결과 알림 (폼과 공용)
+    modReport.ShowResult result
 End Sub
 
 ' @desc 활성 셀의 필터 설정 폼을 엶

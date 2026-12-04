@@ -15,6 +15,7 @@ Private Const GW_HWNDNEXT As Long = 2
 Private Const SW_RESTORE As Long = 9
 
 ' [윈도우 포커스] 제목 일부만 일치해도 창을 찾아 활성화
+' @desc 제목 일부 받아 그 창을 활성화하고 성공 여부 반환, 못 찾으면 False 반환
 Public Function FocusWindowByPartialTitle(partialTitle As String) As Boolean
     Dim hwnd As LongPtr
     Dim winTitle As String

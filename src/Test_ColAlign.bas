@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_ColAlign"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 열 맞춤의 계획/이동/되돌리기/복사 복원 계약 테스트 담당
-' @depends modColAlign, modUnivFilter, modVisiblePaste, modReport, ClipboardAPI, Utilities, LogShim
+' @depends modColAlign, modUnivFilter, modCopySource, modReport, ClipboardAPI, Utilities, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_ColAlignTest"
@@ -289,11 +289,11 @@ Public Sub Test_CA_HeaderNames()
     ws.Columns(1).Hidden = True
     ws.Range("A1:D3").Copy
     LogShim.AssertEq "ca_names_source", "dept|pay|memo", _
-        Join1(modColAlign.HeaderNames(modVisiblePaste.LinkSource(), ClipboardAPI.GetClipboardText()))
+        Join1(modColAlign.HeaderNames(modCopySource.LinkSource(), ClipboardAPI.GetClipboardText()))
     ' 세로 목록 원본
     ws.Range("B1:B3").Copy
     LogShim.AssertEq "ca_names_source_col", "dept|sales|dev", _
-        Join1(modColAlign.HeaderNames(modVisiblePaste.LinkSource(), ClipboardAPI.GetClipboardText()))
+        Join1(modColAlign.HeaderNames(modCopySource.LinkSource(), ClipboardAPI.GetClipboardText()))
     DropSheet
 End Sub
 
@@ -355,13 +355,13 @@ Public Sub Test_CA_RestoreCopy()
     ws.Range("J1").Value2 = "pay"
     ws.Range("J1").Copy
     mode = Application.CutCopyMode
-    Set src = modVisiblePaste.LinkSource()
+    Set src = modCopySource.LinkSource()
     clip = ClipboardAPI.GetClipboardText()
     LogShim.AssertEq "ca_copy_src", "$J$1", src.Address
     LogShim.AssertEq "ca_copy_align", True, Align(area, L("pay"))
     LogShim.AssertEq "ca_copy_wiped", "0", CStr(CLng(Application.CutCopyMode))
-    LogShim.AssertEq "ca_copy_outside", "$J$1", modColAlign.OutsideSource(src, ws.Range("A1:E6")).Address
-    modColAlign.RestoreCopy src, mode, clip
+    LogShim.AssertEq "ca_copy_outside", "$J$1", modCopySource.OutsideSource(src, ws.Range("A1:E6")).Address
+    modCopySource.RestoreCopy src, mode, clip
     LogShim.AssertEq "ca_copy_mode", True, (Application.CutCopyMode <> 0)
     LogShim.AssertEq "ca_copy_text", clip, ClipboardAPI.GetClipboardText()
     Application.CutCopyMode = False
@@ -371,12 +371,12 @@ Public Sub Test_CA_RestoreCopy()
     Set area = ws.Range("A1:E6")
     ws.Range("C1:D1").Copy
     mode = Application.CutCopyMode
-    Set src = modVisiblePaste.LinkSource()
+    Set src = modCopySource.LinkSource()
     clip = ClipboardAPI.GetClipboardText()
-    Set src = modColAlign.OutsideSource(src, area)
+    Set src = modCopySource.OutsideSource(src, area)
     LogShim.AssertEq "ca_copy_in_dropped", True, src Is Nothing
     LogShim.AssertEq "ca_copy_in_align", True, Align(area, L("pay", "memo"))
-    modColAlign.RestoreCopy src, mode, clip
+    modCopySource.RestoreCopy src, mode, clip
     LogShim.AssertEq "ca_copy_in_mode", "0", CStr(CLng(Application.CutCopyMode))
     LogShim.AssertEq "ca_copy_in_text", clip, ClipboardAPI.GetClipboardText()
 
@@ -386,7 +386,7 @@ Public Sub Test_CA_RestoreCopy()
     clip = "memo" & vbCrLf
     ClipboardAPI.SetClipboardText clip
     LogShim.AssertEq "ca_copy_txt_align", True, Align(area, L("memo"))
-    modColAlign.RestoreCopy Nothing, 0, clip
+    modCopySource.RestoreCopy Nothing, 0, clip
     LogShim.AssertEq "ca_copy_txt_text", clip, ClipboardAPI.GetClipboardText()
     DropSheet
 End Sub

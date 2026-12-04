@@ -2,7 +2,7 @@ Attribute VB_Name = "modVisiblePaste"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 클립보드 값을 보이는 행에만 차례로 붙여넣기 담당
-' @depends modInputParse, ClipboardAPI, modReport, AutoCloseMsgAPI, Utilities
+' @depends modCopySource, modInputParse, ClipboardAPI, modReport, AutoCloseMsgAPI, Utilities
 Option Explicit
 
 ' Excel의 여러 행 붙여넣기는 필터/수동 숨김/표 모두 숨은 행을 덮어쓴다
@@ -48,8 +48,8 @@ Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef 
 
     Dim lines As Collection, nR As Long, nC As Long, grid As Variant, exact As Boolean
     Dim src As Range
-    If Application.CutCopyMode <> 0 Then Set src = LinkSource()
-    exact = SourceGrid(src, nR, nC, grid)
+    If Application.CutCopyMode <> 0 Then Set src = modCopySource.LinkSource()
+    exact = modCopySource.SourceGrid(src, nR, nC, grid)
     If Not exact Then
         Set lines = modInputParse.SplitGrid(sClip, True)
         If lines.Count = 0 Then sMsg = "클립보드가 비어 있습니다.": GoTo Done
@@ -154,85 +154,6 @@ Private Function TextGrid(ByVal lines As Collection, ByVal nR As Long, ByVal nC 
         Next fld
     Next f
     TextGrid = g
-End Function
-
-' 원본을 알면 텍스트를 보지 않고 원본의 보이는 행 x 열과 실제 값을 쓴다. Excel 텍스트는 그 원본으로 만든 사본인데
-' 수동 숨김 행으로 시작하면 빈 줄이 붙고 수동 숨김 열로 시작하면 한 줄로 뭉친다
-' (docs/tasks/2026-12-01_multiarea_copy_probe.md 3차, 5차). 끝은 Excel 텍스트처럼 사용 범위 끝에서 자른다(열/행 전체 선택).
-' @desc 복사 원본 범위 받아 보이는 행 x 열의 값 격자 채우고 성공 여부 반환, 원본 없으면 False 반환
-Public Function SourceGrid(ByVal src As Range, ByRef nR As Long, ByRef nC As Long, ByRef grid As Variant) As Boolean
-    If src Is Nothing Then Exit Function
-
-    Dim used As Range, lastR As Long, lastC As Long
-    Set used = src.Worksheet.UsedRange
-    lastR = Application.Min(src.Row + src.Rows.Count - 1, used.Row + used.Rows.Count - 1)
-    lastC = Application.Min(src.Column + src.Columns.Count - 1, used.Column + used.Columns.Count - 1)
-    If lastR < src.Row Or lastC < src.Column Then Exit Function
-    Set src = src.Resize(lastR - src.Row + 1, lastC - src.Column + 1)
-
-    Dim rIdx() As Long, cIdx() As Long
-    nR = VisibleIndexes(src, True, rIdx)
-    nC = VisibleIndexes(src, False, cIdx)
-    If nR = 0 Or nC = 0 Then Exit Function
-
-    Dim v As Variant, g() As Variant, i As Long, j As Long
-    v = src.Value2
-    ReDim g(1 To nR, 1 To nC)
-    If IsArray(v) Then
-        For i = 1 To nR
-            For j = 1 To nC
-                g(i, j) = v(rIdx(i), cIdx(j))
-            Next j
-        Next i
-    Else
-        g(1, 1) = v
-    End If
-    grid = g
-    SourceGrid = True
-End Function
-
-' 범위 안 보이는 행(또는 열)의 상대 인덱스를 채우고 개수를 돌려준다
-Private Function VisibleIndexes(ByVal rng As Range, ByVal isRow As Boolean, ByRef idx() As Long) As Long
-    Dim n As Long, i As Long, isHidden As Boolean, total As Long
-    If isRow Then total = rng.Rows.Count Else total = rng.Columns.Count
-    ReDim idx(1 To total)
-    For i = 1 To total
-        If isRow Then isHidden = rng.Rows(i).EntireRow.Hidden Else isHidden = rng.Columns(i).EntireColumn.Hidden
-        If Not isHidden Then n = n + 1: idx(n) = i
-    Next i
-    VisibleIndexes = n
-End Function
-
-' 클립보드 Link 형식("Excel\0경로\[통합문서]시트\0R1C1참조\0\0")이 가리키는 원본 범위, 못 찾으면 Nothing
-' @desc 클립보드 Link 받아 엑셀 복사 원본 범위 반환, 못 찾으면 Nothing 반환
-Public Function LinkSource() As Range
-    Dim raw As String, parts() As String, topic As String, lb As Long, rb As Long
-    raw = ClipboardAPI.GetClipboardLink()
-    If Len(raw) = 0 Then Exit Function
-    parts = Split(raw, vbNullChar)
-    If UBound(parts) < 2 Then Exit Function
-    topic = parts(1)
-    lb = InStrRev(topic, "[")
-    rb = InStrRev(topic, "]")
-    If lb = 0 Or rb < lb Then Exit Function
-    ' Link의 이름은 ANSI 왕복형이라(ClipboardAPI.LinkName) 서로 다른 이름이 같아질 수 있다 - 하나로 정해질 때만 쓴다
-    Dim wbName As String, wsName As String, wb As Workbook, ws As Worksheet, hit As Worksheet, n As Long
-    wbName = Mid$(topic, lb + 1, rb - lb - 1)
-    wsName = Mid$(topic, rb + 1)
-    For Each wb In Application.Workbooks
-        If ClipboardAPI.LinkName(wb.Name) = wbName Then
-            For Each ws In wb.Worksheets
-                If ClipboardAPI.LinkName(ws.Name) = wsName Then
-                    n = n + 1
-                    Set hit = ws
-                End If
-            Next ws
-        End If
-    Next wb
-    If n <> 1 Then Exit Function
-    On Error Resume Next
-    Set LinkSource = hit.Range(Application.ConvertFormula(parts(2), xlR1C1, xlA1))
-    On Error GoTo 0
 End Function
 
 ' 표 안이면 표 본문 끝, 자동 필터 범위 안이면 그 끝, 아니면 시트 끝이 마지막 행

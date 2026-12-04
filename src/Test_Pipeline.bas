@@ -105,7 +105,8 @@ Public Sub Test_PL_CorrectionAndMissing()
     frm.ToggleValueCorrection
     LogShim.AssertEq "pl_corr_ui_checked", ChrW(&H2714), box.Caption
     LogShim.AssertEq "pl_corr_ui_shared", True, modUnivFilter.G_ValueCorrection
-    Set offResult = modFilterRun.RunQuickFilter(Body(ws), Area(ws), 1, "1000")
+    Set offResult = modFilterRun.RunQuickFilter(Body(ws), Area(ws), 1, "1000", _
+                                                bValueCorrection:=modUnivFilter.G_ValueCorrection)
     LogShim.AssertEq "pl_corr_quick_on", CLng(1), offResult("MatchedCount")
 
     ' 숫자 보정과 함께 누락된 일반 값과 여러 줄 셀을 다시 복사한다.

@@ -1,8 +1,8 @@
 Attribute VB_Name = "modUnivFilter"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 메뉴 진입과 폼 기동 담당
-' @depends frmFilter01, modCache, modLogger, modVisiblePaste, AutoCloseMsgAPI, Utilities
+' @desc 필터 대상 해석과 폼 기동, 우클릭 메뉴 담당
+' @depends frmFilter01, modCache, modCopySource, ClipboardAPI, AutoCloseMsgAPI, Utilities
 Option Explicit
 
 ' ==============================================================================
@@ -138,17 +138,21 @@ Public Function NoTargetMessage(ByVal targetCell As Range) As String
     End If
 End Function
 
-' 자동 필터를 켜고 끄면 Excel이 복사 모드(점선)를 풀며 클립보드를 비운다 - 원본을 다시 복사해 되살린다.
+' 자동 필터를 켜고 끄면 Excel이 복사 모드(점선)를 풀며 클립보드를 비운다 - 원본을 다시 복사해 되살리고,
+' 원본을 못 찾으면 텍스트만 되살린다(modCopySource.RestoreCopy).
 ' @desc 범위와 켜기 여부 받아 자동 필터를 켜거나 끄되 복사 상태를 유지함
 Public Sub SetAutoFilter(ByVal rng As Range, ByVal turnOn As Boolean)
-    Dim mode As Long, src As Range
+    Dim mode As Long, src As Range, sClip As String
     mode = Application.CutCopyMode
-    If mode <> 0 Then Set src = modVisiblePaste.LinkSource()
+    If mode <> 0 Then
+        Set src = modCopySource.LinkSource()
+        sClip = ClipboardAPI.GetClipboardText()
+    End If
     If turnOn Then rng.AutoFilter Else rng.Worksheet.AutoFilterMode = False
-    If src Is Nothing Then Exit Sub
+    If mode = 0 Then Exit Sub
     If Application.CutCopyMode <> 0 Then Exit Sub
     ' shortcut: Ctrl로 띄엄띄엄 고른 복사는 Link가 감싸는 사각형이라 사각형으로 다시 복사된다
-    If mode = xlCut Then src.Cut Else src.Copy
+    modCopySource.RestoreCopy src, mode, sClip
 End Sub
 
 ' @desc 대상 셀 받아 본문/필터영역/필드/헤더 반환, 대상 없으면 False
@@ -187,6 +191,7 @@ End Function
 ' ------------------------------------------------------------------------------
 ' [Utility] API 기반 폼 위치 이동 (표준 화면 이탈 방지 로직 적용)
 ' ------------------------------------------------------------------------------
+' @desc 폼을 마우스 커서 옆으로 옮기되 엑셀 창 안에 가둠
 Public Sub MoveFormToCursor_API(frm As Object)
     Dim curPos As POINTAPI
     Dim dc As LongPtr
@@ -237,8 +242,7 @@ Public Sub MoveFormToCursor_API(frm As Object)
     
     ' D. 세로(Vertical) 보정: 아래가 잘리면 위로 뒤집기 (Flip)
     If (targetTop + frm.Height) > (appBottom - margin) Then
-        ' 커서 높이만큼 위로 올림 (커서 위쪽에 배치)
-        ' 24는 일반적인 커서 크기 + 여백 값
+        ' 커서 위쪽에 배치 (아래 배치와 같은 12 간격)
         targetTop = (curPos.Y / pixelsPerPointY) - frm.Height - 12
     End If
     
@@ -256,6 +260,7 @@ End Sub
 ' [Utility] 셀 위치 추적 이동 (정밀 보정 버전)
 ' 목적: Zoom 배율 및 틀 고정 상태에서도 정확하게 셀 아래에 폼을 부착
 ' ------------------------------------------------------------------------------
+' @desc 폼을 대상 셀 바로 아래로 옮기되 엑셀 창 안에 가둠
 Public Sub MoveFormToCell_API(frm As Object, targetCell As Range)
     Dim dc As LongPtr
     Dim pxPerPointX As Double, pxPerPointY As Double
@@ -317,7 +322,8 @@ End Sub
 ' ==============================================================================
 ' [Context Menu] 우클릭 메뉴 관리
 ' ==============================================================================
-Sub SetupContextMenu()
+' @desc 셀/표 우클릭 메뉴에 실행과 열 맞춤 버튼을 다시 붙임
+Public Sub SetupContextMenu()
     RemoveContextMenu
     Dim cBar As CommandBar, menuName As Variant
     Dim btnRun As CommandBarButton
@@ -350,7 +356,8 @@ Sub SetupContextMenu()
     Next menuName
 End Sub
 
-Sub RemoveContextMenu()
+' @desc 이 추가 기능이 붙인 우클릭 메뉴 버튼을 지움
+Public Sub RemoveContextMenu()
     Dim ctrl As CommandBarControl, menuName As Variant
     On Error Resume Next
     For Each menuName In Array("Cell", "List Range Popup")
@@ -361,6 +368,7 @@ Sub RemoveContextMenu()
     On Error GoTo 0
 End Sub
 
-Sub CallFilterFromMenu()
+' @desc 활성 셀의 필터 설정 폼을 커서 옆에 엶 (우클릭 메뉴 OnAction)
+Public Sub CallFilterFromMenu()
     OpenFilterForm ActiveCell, True
 End Sub
