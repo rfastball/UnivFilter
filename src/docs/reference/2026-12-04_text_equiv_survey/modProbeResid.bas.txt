@@ -1,0 +1,81 @@
+Attribute VB_Name = "modProbeResid"
+' @desc 매칭 키 반영 뒤 남은 판정 차이(부분일치, 검색어 중복 제거)를 재는 임시 프로브 담당
+' @depends modFilterRun, modTextKey, modInputParse, LogShim
+Option Explicit
+
+Private Const SH As String = "UF_Resid"
+
+Private Function OneRun(ByVal ws As Worksheet, ByVal label As String, ByVal a As String, ByVal b As String, _
+                        ByVal tok As String, ByVal bExclude As Boolean, ByVal bPartial As Boolean) As String
+    Dim r As Object, i As Long, vis As String
+    ws.AutoFilterMode = False
+    ws.Range("A2").Value2 = a
+    ws.Range("A3").Value2 = b
+    ws.Range("A4").Value2 = "other"
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A4"), ws.Range("A1:A4"), 1, tok, bExclude, False, bPartial)
+    For i = 2 To 4
+        vis = vis & IIf(ws.Rows(i).Hidden, "-", "V")
+    Next i
+    OneRun = label & ": " & vis & " 매칭 " & r("MatchedCount") & " 경고[" & r("SelfCheckNote") & r("ErrMsg") & "]"
+End Function
+
+' @desc 엑셀이 같다고 보거나 다르다고 보는 표기 쌍을 부분일치로 걸어 보이는 행과 경고 반환
+Public Function ProbeR_Partial() As String
+    Dim ws As Worksheet, s As String, prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    ' 행: [a, b, other]
+    s = OneRun(ws, "kg 부분(5kg, 5+kg기호)", "5kg", "5" & ChrW(&H338F), "kg", False, True) & vbLf
+    s = s & OneRun(ws, "kg기호 부분", "5kg", "5" & ChrW(&H338F), ChrW(&H338F), False, True) & vbLf
+    s = s & OneRun(ws, "kg 부분 제외", "5kg", "5" & ChrW(&H338F), "kg", True, True) & vbLf
+    s = s & OneRun(ws, "1 부분(원문자1번, 1번)", ChrW(&H2460) & "번", "1번", "1", False, True) & vbLf
+    s = s & OneRun(ws, "원화 부분(역슬래시100, 원화100)", "\100", ChrW(&H20A9) & "100", ChrW(&H20A9) & "1", False, True) & vbLf
+    s = s & OneRun(ws, "가람 부분(소프트 하이픈 낌, 가람)", "가" & ChrW(&HAD) & "람상사", "가람상사", "가람", False, True) & vbLf
+    s = s & OneRun(ws, "(주) 부분(전각, 반각)", ChrW(&HFF08) & "주" & ChrW(&HFF09) & "가람", "(주)가람", "(주)", False, True) & vbLf
+    s = s & OneRun(ws, "m2 부분(m위첨자2, m2)", "m" & ChrW(&HB2), "m2", "m2", False, True) & vbLf
+    s = s & OneRun(ws, "ss 부분(에스체트, ss)", "Stra" & ChrW(&HDF) & "e", "Strasse", "ss", False, True) & vbLf
+    s = s & OneRun(ws, "히라가나 부분(히라, 가타)", ChrW(&H3042) & ChrW(&H3044), ChrW(&H30A2) & ChrW(&H30A4), ChrW(&H3042), False, True) & vbLf
+    ' 완전일치 대조(같은 열, 같은 검색어 뜻)
+    s = s & OneRun(ws, "5kg 완전", "5kg", "5" & ChrW(&H338F), "5kg", False, False) & vbLf
+    s = s & OneRun(ws, "U+30A0 완전(a+U+30A0+b, aAb)", "a" & ChrW(&H30A0) & "b", "aAb", "aab", False, False)
+    ws.AutoFilterMode = False
+    ws.Delete
+    Application.DisplayAlerts = prev
+    ProbeR_Partial = s
+End Function
+
+' @desc 텍스트 Dictionary는 합치는데 매칭 키는 가르는 글자(검색어 중복 제거가 지우는 검색어)를 세어 반환
+Public Function ProbeR_Dedupe() As String
+    Dim d As Object, cp As Long, s As String, n As Long, lst As String, pos As Long, arr As Variant
+    For pos = 1 To 2
+        Set d = CreateObject("Scripting.Dictionary")
+        d.CompareMode = vbTextCompare
+        n = 0
+        lst = ""
+        For cp = 33 To &HFFFF&
+            If cp < &HD800& Or cp > &HDFFF& Then
+                If pos = 1 Then s = "a" & ChrW(cp) & "b" Else s = ChrW(cp)
+                If d.exists(s) Then
+                    If modTextKey.MatchKey(s) <> d(s) Then
+                        n = n + 1
+                        If n <= 25 Then lst = lst & " " & Hex$(cp)
+                    End If
+                Else
+                    d(s) = modTextKey.MatchKey(s)
+                End If
+            End If
+            If (cp And 4095) = 0 Then LogShim.Poll
+        Next cp
+        ProbeR_Dedupe = ProbeR_Dedupe & IIf(pos = 1, "가운데", "단독") & ": " & n & "자 -" & lst & vbLf
+    Next pos
+    ' 실제 Tokenize: 두 검색어가 하나로 줄어드는가
+    arr = modInputParse.Tokenize("1" & ChrW(&H2460) & vbLf & "11")
+    ProbeR_Dedupe = ProbeR_Dedupe & "Tokenize(1+원문자1, 11) -> " & (UBound(arr) + 1) & "개"
+End Function
