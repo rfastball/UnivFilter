@@ -233,6 +233,10 @@ Private Function RunUniverse(ByVal name As String, ByRef src() As String, ByVal 
     Loop
     helper.Formula = "=SUBTOTAL(103,A2)"          ' 필터로 숨은 행은 0, 보이는 행은 1
     ReDim uv(1 To n): ReDim uh(1 To n)
+    Dim hR As Integer, gStart As Long, missLine As String
+    hR = FreeFile
+    Open OutDir() & "\" & name & "_rounds.csv" For Output As #hR
+    Print #hR, "bit,sel,gFrom,gTo,items,missed"
     tFilter = NowMs()
     For b = 0 To bits - 1
         p = CLng(2 ^ b)
@@ -243,6 +247,7 @@ Private Function RunUniverse(ByVal name As String, ByRef src() As String, ByVal 
             Do While g <= nG And e = 0
                 ReDim crit(0 To CHUNK + 1)
                 m = 0
+                gStart = g
                 Do While g <= nG And m < CHUNK
                     If ((g \ p) And 1) = sel Then crit(m) = CritText(s(rep(g))): m = m + 1
                     g = g + 1
@@ -259,9 +264,15 @@ Private Function RunUniverse(ByVal name As String, ByRef src() As String, ByVal 
                         rounds = rounds + 1
                         helper.Calculate
                         vis = helper.Value2
+                        missLine = ""
                         For i = 1 To n
-                            If vis(i, 1) <> 0 Then seen(i) = True
+                            If vis(i, 1) <> 0 Then
+                                seen(i) = True
+                            ElseIf gid(i) >= gStart And gid(i) < g Then
+                                If ((gid(i) \ p) And 1) = sel Then missLine = missLine & " " & i
+                            End If
                         Next i
+                        Print #hR, b & "," & sel & "," & gStart & "," & (g - 1) & "," & m & "," & Trim$(missLine)
                     End If
                     LogShim.Poll
                 End If
@@ -282,6 +293,7 @@ Private Function RunUniverse(ByVal name As String, ByRef src() As String, ByVal 
         Next sel
     Next b
     tFilter = NowMs() - tFilter
+    Close #hR
     Erase crit
 
     ReDim firstOk(1 To nG + 1): ReDim cntOk(1 To nG + 1)
@@ -1044,4 +1056,113 @@ Public Function ProbeTE_KeyLen() As String
         If hist(i) > 0 Then t = t & " " & i & "바이트 " & hist(i) & "자"
     Next i
     ProbeTE_KeyLen = t
+End Function
+
+Private Function Syl(ByVal k As Long) As String
+    ' 자주 쓰는 음절 쪽으로 고르게: 받침 없는 음절과 흔한 받침을 섞는다
+    Syl = ChrW(&HAC00& + ((k * 589&) Mod 11172))
+End Function
+
+' @desc 실무형 코드 열(머리 + 구분자 + 번호) 6만 개를 재어 요약 반환
+Public Function ProbeTE_RealCodes() As String
+    Dim s() As String, i As Long, sep As Variant
+    sep = Array("-", "", "_", "/", ".", " ", "-")
+    ReDim s(1 To 60000)
+    For i = 1 To 60000
+        s(i) = Chr$(65 + (i Mod 26)) & Chr$(65 + ((i \ 26) Mod 26)) & sep(i Mod 7) & Format$(i, "00000")
+        If i Mod 5 = 0 Then s(i) = s(i) & "-" & Chr$(97 + (i Mod 26))
+        If i Mod 11 = 0 Then s(i) = s(i) & "'" & (i Mod 3)
+    Next i
+    ProbeTE_RealCodes = RunUniverse("real_codes", s, 60000, 1500)
+End Function
+
+' @desc 한글 이름 열 6만 개를 재어 요약 반환
+Public Function ProbeTE_RealNames() As String
+    Dim s() As String, i As Long, sur As Variant
+    sur = Array("김", "이", "박", "최", "정", "강", "조", "윤", "장", "임", "한", "오", "서", "신", "권", "황", "안", "송", "류", "홍")
+    ReDim s(1 To 60000)
+    For i = 1 To 60000
+        s(i) = sur(i Mod 20) & Syl((i \ 20) Mod 60 + 1) & Syl((i \ 1200) Mod 50 + 101)
+    Next i
+    ProbeTE_RealNames = RunUniverse("real_names", s, 60000, 1500)
+End Function
+
+' @desc 상호 열(법인 표기 + 이름 + 지점) 6만 개를 재어 요약 반환
+Public Function ProbeTE_RealFirms() As String
+    Dim s() As String, i As Long, pre As Variant, t As String
+    pre = Array("(주)", ChrW(&H3231), "주식회사 ", "", "(유)", "(재)")
+    ReDim s(1 To 60000)
+    For i = 1 To 60000
+        t = pre(i Mod 6) & Syl((i \ 6) Mod 100 + 1) & Syl((i \ 600) Mod 100 + 201)
+        If i Mod 3 = 0 Then t = t & " " & Syl(i Mod 40 + 301) & "지점"
+        If i Mod 7 = 0 Then t = t & ChrW(&H3231)
+        If i Mod 13 = 0 Then t = t & " (" & (i Mod 9) & "공장)"
+        s(i) = t & IIf(i Mod 2 = 0, "", " " & (i \ 2))
+    Next i
+    ProbeTE_RealFirms = RunUniverse("real_firms", s, 60000, 1500)
+End Function
+
+' @desc 숫자/날짜 모양의 글자 열 6만 개를 재어 요약 반환
+Public Function ProbeTE_RealNumText() As String
+    Dim s() As String, i As Long
+    ReDim s(1 To 60000)
+    For i = 1 To 60000
+        Select Case i Mod 10
+            Case 0: s(i) = Format$(i, "#,##0")
+            Case 1: s(i) = Format$(i, "00000000")
+            Case 2: s(i) = i & ".50"
+            Case 3: s(i) = "(" & Format$(i, "#,##0") & ")"
+            Case 4: s(i) = "-" & i
+            Case 5: s(i) = i & "%"
+            Case 6: s(i) = Format$(DateSerial(1950, 1, 1) + i, "yyyy-mm-dd")
+            Case 7: s(i) = (i Mod 12 + 1) & "/" & i
+            Case 8: s(i) = ChrW(8361) & Format$(i, "#,##0")
+            Case 9: s(i) = i & "E5"
+        End Select
+    Next i
+    ProbeTE_RealNumText = RunUniverse("real_numtext", s, 60000, 1500)
+End Function
+
+' @desc 규격/주소 모양의 기호가 섞인 열 6만 개를 재어 요약 반환
+Public Function ProbeTE_RealSpecs() As String
+    Dim s() As String, i As Long
+    ReDim s(1 To 60000)
+    For i = 1 To 60000
+        Select Case i Mod 12
+            Case 0: s(i) = "M" & (i Mod 50) & ChrW(&HD7) & i
+            Case 1: s(i) = i & ChrW(&H339C)
+            Case 2: s(i) = i & ChrW(&H2103)
+            Case 3: s(i) = ChrW(&HB1) & i
+            Case 4: s(i) = ChrW(&HD8) & i
+            Case 5: s(i) = i & ChrW(&H33A1)
+            Case 6: s(i) = "A-" & i & "(" & (i Mod 9) & "호)"
+            Case 7: s(i) = "서울 강남구 " & i & ChrW(&HFF0D&) & (i Mod 30)
+            Case 8: s(i) = i & "~" & (i + 1)
+            Case 9: s(i) = "No." & i & ChrW(&HB7) & (i Mod 5)
+            Case 10: s(i) = ChrW(&H91D1&) & i & ChrW(&HFF0D&) & ChrW(&H674E)
+            Case 11: s(i) = i & ChrW(&H2013) & (i Mod 7) & ChrW(&H2019) & "s"
+        End Select
+    Next i
+    ProbeTE_RealSpecs = RunUniverse("real_specs", s, 60000, 1500)
+End Function
+
+' @desc 한자와 전각 하이픈이 붙은 열 6만 개를 재어 요약 반환
+Public Function ProbeTE_RealHanja() As String
+    Dim s() As String, n As Long, i As Long, j As Long, h(1 To 141) As String, fw As String
+    fw = ChrW(&HFF0D&)
+    For i = 1 To 141
+        h(i) = ChrW(&H4E00& + (i - 1) * 149&)
+    Next i
+    ReDim s(1 To 60000)
+    For i = 1 To 141
+        For j = 1 To 141
+            n = n + 1: s(n) = h(i) & fw & h(j)                    ' 한자-한자
+            n = n + 1: s(n) = h(i) & h(j) & fw & (i + j)          ' 한자한자-번호
+            n = n + 1: s(n) = h(i) & h(j)                         ' 하이픈 없는 짝
+        Next j
+    Next i
+    For i = 1 To 357
+        n = n + 1: s(n) = "가람" & fw & i
+    Next i
+    ProbeTE_RealHanja = RunUniverse("real_hanja", s, n, 1500)
 End Function

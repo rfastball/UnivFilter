@@ -1,0 +1,262 @@
+Attribute VB_Name = "modProbeGhost"
+' @desc 엑셀 조건 배열 한도와 닮은 글자가 엔진 필터 결과에 주는 영향을 재는 임시 프로브 담당
+' @depends modFilterRun, modApply, LogShim
+Option Explicit
+
+Private Const SH As String = "UF_Ghost"
+
+Private Function Prep() As Worksheet
+    Dim ws As Worksheet
+    Drop
+    Set ws = ThisWorkbook.Worksheets.Add( _
+        After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    Set Prep = ws
+End Function
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function VisCount(ByVal ws As Worksheet, ByVal n As Long) As Long
+    Dim vis As Variant, i As Long
+    ws.Range("B2").Resize(n, 1).Formula = "=SUBTOTAL(103,A2)"
+    ws.Range("B2").Resize(n, 1).Calculate
+    vis = ws.Range("B2").Resize(n, 1).Value2
+    If n = 1 Then
+        If vis <> 0 Then VisCount = 1
+    Else
+        For i = 1 To n
+            If vis(i, 1) <> 0 Then VisCount = VisCount + 1
+        Next i
+    End If
+End Function
+
+' 엔진을 실제 진입점으로 한 번 돌리고 결과 한 줄을 돌려준다
+Private Function Engine(ByVal ws As Worksheet, ByVal n As Long, ByVal raw As String, ByVal bExclude As Boolean, _
+                        ByVal expected As Long, Optional ByVal watch As String = "") As String
+    Dim body As Range, area As Range, r As Object, t As Single, vis As Long, w As Variant, p() As String
+    Set body = ws.Range("A2").Resize(n, 1)
+    Set area = ws.Range("A1").Resize(n + 1, 1)
+    t = Timer
+    Set r = modFilterRun.RunFilter(body, area, 1, raw, bExclude, False, False)
+    vis = modApply.CountVisibleRows(area)
+    Engine = "보임 " & vis & "행(맞는 값 " & expected & ")" & IIf(vis <> expected, " <-- 틀림", "") & _
+             ", 매칭 표기 " & r("MatchedCount") & "개, 검증 경고[" & r("SelfCheckNote") & "]" & _
+             IIf(Len(r("ErrMsg")) > 0, ", 오류[" & r("ErrMsg") & "]", "") & ", " & Format$(Timer - t, "0.0") & " s"
+    ' watch: "이름=시트행;이름=시트행" 형태로 받은 행이 보이는지 덧붙인다
+    If Len(watch) > 0 Then
+        For Each w In Split(watch, ";")
+            p = Split(CStr(w), "=")
+            Engine = Engine & ", " & p(0) & " " & IIf(ws.Rows(CLng(p(1))).Hidden, "숨음", "보임")
+        Next w
+    End If
+    ws.AutoFilterMode = False
+End Function
+
+Private Sub Fill(ByVal ws As Worksheet, ByVal n As Long, Optional ByVal blankAt As Long = 0)
+    Dim v() As Variant, i As Long
+    ReDim v(1 To n, 1 To 1)
+    For i = 1 To n
+        If i <> blankAt Then v(i, 1) = "k" & i
+    Next i
+    ws.Range("A2").Resize(n, 1).Value2 = v
+End Sub
+
+Private Function Tokens(ByVal a As Long, ByVal b As Long) As String
+    Dim t() As String, i As Long
+    ReDim t(a To b)
+    For i = a To b: t(i) = "k" & i: Next i
+    Tokens = Join(t, vbLf)
+End Function
+
+' @desc 고유값이 65,536개를 넘는 열에서 엔진의 제외/포함 결과를 재어 결과 문자열 반환
+Public Function ProbeG_CapEngine() As String
+    Dim ws As Worksheet, out As String
+    Set ws = Prep()
+    Fill ws, 65536
+    out = out & "고유 65,536행, k1 제외(조건 65,535개): " & Engine(ws, 65536, "k1", True, 65535) & vbLf
+    Fill ws, 65537
+    out = out & "고유 65,537행, k1 제외(조건 65,536개): " & Engine(ws, 65537, "k1", True, 65536) & vbLf
+    LogShim.Poll
+    Fill ws, 65538
+    out = out & "고유 65,538행, k1 제외(조건 65,537개): " & Engine(ws, 65538, "k1", True, 65537) & vbLf
+    out = out & "고유 65,538행, k1~k3 제외(조건 65,535개): " & Engine(ws, 65538, Tokens(1, 3), True, 65535) & vbLf
+    LogShim.Poll
+    Fill ws, 65538, 65538
+    out = out & "고유 65,537행 + 빈칸 1행, k1 제외(조건 65,536개 + 빈칸): " & Engine(ws, 65538, "k1", True, 65537) & vbLf
+    LogShim.Poll
+    Fill ws, 70000
+    out = out & "고유 70,000행, k1 제외(조건 69,999개): " & Engine(ws, 70000, "k1", True, 69999) & vbLf
+    LogShim.Poll
+    out = out & "고유 70,000행, 65,537개 포함: " & Engine(ws, 70000, Tokens(1, 65537), False, 65537) & vbLf
+    LogShim.Poll
+    out = out & "고유 70,000행, 70,000개 포함: " & Engine(ws, 70000, Tokens(1, 70000), False, 70000) & vbLf
+    Drop
+    ProbeG_CapEngine = out
+End Function
+
+' @desc 조건 배열이 65,536개를 넘을 때 어느 항목이 적용되는지 재어 결과 문자열 반환
+Public Function ProbeG_CapRaw() As String
+    Dim ws As Worksheet, area As Range, crit() As Variant, vis As Variant, out As String
+    Dim i As Long, cnt As Long, lo As Long, hi As Long, n As Long, m As Variant, kind As Long, e As Long
+    Const ROWS_N As Long = 100000
+    Set ws = Prep()
+    Fill ws, ROWS_N, ROWS_N            ' 마지막 행은 빈칸
+    Set area = ws.Range("A1").Resize(ROWS_N + 1, 1)
+    ws.Range("B2").Resize(ROWS_N, 1).Formula = "=SUBTOTAL(103,A2)"
+    ' kind 1: k1..km 순서대로, 2: 거꾸로(km..k1), 3: k1..k1000을 되풀이(중복), 4: k1..k(m-1) + 빈칸 "="
+    For kind = 1 To 4
+        For Each m In Array(65536, 65537, 65540, 70000)
+            n = m
+            ReDim crit(0 To n - 1)
+            For i = 1 To n
+                Select Case kind
+                    Case 1: crit(i - 1) = "k" & i
+                    Case 2: crit(i - 1) = "k" & (n - i + 1)
+                    Case 3: crit(i - 1) = "k" & ((i - 1) Mod 1000 + 1)
+                    Case 4: If i = n Then crit(i - 1) = "=" Else crit(i - 1) = "k" & i
+                End Select
+            Next i
+            On Error Resume Next
+            area.AutoFilter Field:=1, Criteria1:=crit, Operator:=xlFilterValues
+            e = Err.Number
+            Err.Clear
+            On Error GoTo 0
+            If e <> 0 Then
+                out = out & "형태" & kind & " 조건 " & n & "개: 오류 " & e & vbLf
+                ws.AutoFilterMode = False
+            Else
+                ws.Range("B2").Resize(ROWS_N, 1).Calculate
+                vis = ws.Range("B2").Resize(ROWS_N, 1).Value2
+                cnt = 0: lo = 0: hi = 0
+                For i = 1 To ROWS_N - 1
+                    If vis(i, 1) <> 0 Then
+                        cnt = cnt + 1
+                        If lo = 0 Then lo = i
+                        hi = i
+                    End If
+                Next i
+                out = out & "형태" & kind & " 조건 " & n & "개: 보임 " & cnt & "행 (k" & lo & "~k" & hi & ")" & _
+                      ", 빈칸 행 " & IIf(ws.Rows(ROWS_N + 1).Hidden, "숨음", "보임") & vbLf
+            End If
+            LogShim.Poll
+        Next m
+    Next kind
+    ws.AutoFilterMode = False
+    Drop
+    ProbeG_CapRaw = out
+End Function
+
+' @desc 눈으로 구분되지 않는 표기가 섞인 열에서 엑셀과 엔진의 결과를 대조해 결과 문자열 반환
+Public Function ProbeG_Lookalike() As String
+    Dim ws As Worksheet, area As Range, v() As Variant, names As Variant, a As Variant, b As Variant
+    Dim n As Long, i As Long, k As Long, out As String, xl As Long, tok As String, nP As Long
+    names = Array("소프트 하이픈", "LRM(방향 표시)", "BOM", "ZWJ", "역슬래시와 원화 기호", "kg 단위 기호", _
+                  "풀어 쓴 악센트", "에스체트", "전각 숫자", "뒤 공백", "폭 없는 공백", "변형 선택자")
+    a = Array("가람상사", "ABC-01", "홍길동", "가나다", "\1,000", "5kg", _
+              "caf" & ChrW(&HE9), "Strasse", "123", "가람", "나래2", "A1")
+    b = Array("가" & ChrW(&HAD) & "람상사", "ABC-01" & ChrW(&H200E), ChrW(&HFEFF) & "홍길동", "가" & ChrW(&H200D) & "나다", _
+              ChrW(8361) & "1,000", "5" & ChrW(&H338F), "cafe" & ChrW(&H301), "Stra" & ChrW(&HDF) & "e", _
+              ChrW(&HFF11) & ChrW(&HFF12) & ChrW(&HFF13), "가람 ", "나래2" & ChrW(&H200B), "A1" & ChrW(&HFE0F))
+    nP = UBound(a) + 1
+    n = nP * 2 + 20
+    Set ws = Prep()
+    ReDim v(1 To n, 1 To 1)
+    For i = 0 To nP - 1
+        v(i * 2 + 1, 1) = a(i)
+        v(i * 2 + 2, 1) = b(i)
+    Next i
+    For i = 1 To 20: v(nP * 2 + i, 1) = "채움" & i: Next i
+    ws.Range("A2").Resize(n, 1).Value2 = v
+    Set area = ws.Range("A1").Resize(n + 1, 1)
+    out = "열: " & n & "행 (닮은 표기 " & nP & "쌍 + 채움 20행). 검색어는 쌍의 평범한 쪽." & vbLf
+    For k = 0 To nP - 1
+        tok = CStr(a(k))
+        ' 엑셀의 판정: 평범한 쪽 값을 조건으로 건 직접 필터
+        area.AutoFilter Field:=1, Criteria1:=Array(tok, "zzq1", "zzq2"), Operator:=xlFilterValues
+        xl = VisCount(ws, n)
+        ws.AutoFilterMode = False
+        out = out & names(k) & ": 엑셀은 " & xl & "행" & vbLf
+        out = out & "   포함 1개: " & Engine(ws, n, tok, False, xl) & vbLf
+        out = out & "   포함 2개(+채움1): " & Engine(ws, n, tok & vbLf & "채움1", False, xl + 1) & vbLf
+        out = out & "   제외 1개: " & Engine(ws, n, tok, True, n - xl, _
+              "검색어 행=" & (k * 2 + 2) & ";닮은 행=" & (k * 2 + 3) & ";반각 123 행=18;전각 123 행=19") & vbLf
+        LogShim.Poll
+    Next k
+    Drop
+    ProbeG_Lookalike = out
+End Function
+
+' 숫자/날짜 셀 열: 표시 문자열 절반을 조건으로 거는 필터를 비트마다 반복해, 고른 행만 보이는지 센다
+Private Function NumRounds(ByVal label As String, ByVal kind As Long, ByVal fmt As String) As String
+    Dim ws As Worksheet, area As Range, v() As Variant, disp() As String, crit() As Variant, vis As Variant
+    Dim i As Long, b As Long, p As Long, sel As Long, m As Long, e As Long, miss As Long, extra As Long, rounds As Long
+    Const N As Long = 60000
+    Set ws = Prep()
+    ws.Columns(1).NumberFormat = fmt
+    ReDim v(1 To N, 1 To 1): ReDim disp(1 To N)
+    For i = 1 To N
+        Select Case kind
+            Case 1: v(i, 1) = i * 37&: disp(i) = Format$(i * 37&, "#,##0")
+            Case 2: v(i, 1) = CDbl(DateSerial(1900, 3, 1) + i): disp(i) = Format$(DateSerial(1900, 3, 1) + i, "yyyy-mm-dd")
+            Case 3: v(i, 1) = i / 100: disp(i) = Format$(i / 100, "0.00")
+            Case 4: v(i, 1) = -i * 3&: disp(i) = "(" & Format$(i * 3&, "#,##0") & ")"
+        End Select
+    Next i
+    ws.Range("A2").Resize(N, 1).Value2 = v
+    ws.Columns(1).ColumnWidth = 20
+    Set area = ws.Range("A1").Resize(N + 1, 1)
+    ws.Range("B2").Resize(N, 1).Formula = "=SUBTOTAL(103,A2)"
+    For b = 0 To 15
+        p = CLng(2 ^ b)
+        For sel = 0 To 1
+            ReDim crit(0 To N + 1)
+            m = 0
+            For i = 1 To N
+                If ((i \ p) And 1) = sel Then crit(m) = disp(i): m = m + 1
+            Next i
+            crit(m) = "zzq1": crit(m + 1) = "zzq2"
+            ReDim Preserve crit(0 To m + 1)
+            On Error Resume Next
+            area.AutoFilter Field:=1, Criteria1:=crit, Operator:=xlFilterValues
+            e = Err.Number
+            Err.Clear
+            On Error GoTo 0
+            If e = 0 Then
+                rounds = rounds + 1
+                ws.Range("B2").Resize(N, 1).Calculate
+                vis = ws.Range("B2").Resize(N, 1).Value2
+                For i = 1 To N
+                    If (((i \ p) And 1) = sel) <> (vis(i, 1) <> 0) Then
+                        If vis(i, 1) <> 0 Then extra = extra + 1 Else miss = miss + 1
+                    End If
+                Next i
+            Else
+                ws.AutoFilterMode = False
+            End If
+            LogShim.Poll
+        Next sel
+    Next b
+    ws.AutoFilterMode = False
+    Drop
+    NumRounds = label & " (" & fmt & ") 6만 행, 필터 " & rounds & "번: 고른 행이 숨음 " & miss & ", 고르지 않은 행이 보임 " & extra & vbLf
+End Function
+
+' @desc 숫자/날짜 셀 열에서 큰 조건 배열이 고른 행만 보여 주는지 재어 결과 문자열 반환
+Public Function ProbeG_NumCells() As String
+    Dim su As Boolean
+    su = Application.ScreenUpdating
+    Application.ScreenUpdating = False
+    ProbeG_NumCells = NumRounds("정수", 1, "#,##0") & NumRounds("날짜", 2, "yyyy-mm-dd") & _
+                      NumRounds("소수", 3, "0.00") & NumRounds("괄호 음수", 4, "#,##0;(#,##0)")
+    Application.ScreenUpdating = su
+End Function
