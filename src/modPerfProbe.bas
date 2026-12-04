@@ -2,7 +2,7 @@ Attribute VB_Name = "modPerfProbe"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 스캔 병목 계측 일회용 프로브 담당
-' @depends modColumnScan, modCache, modMatch, modFilterRun, modApply, clsColSig, clsColAsset, clsSet, Utilities, LogShim
+' @depends modColumnScan, modCache, modMatch, modFilterRun, modApply, clsColSig, clsColAsset, Utilities, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_PerfProbe"
@@ -380,8 +380,8 @@ Public Sub RunStagePerf()
         If Not IsEmpty(v2(i, 1)) Then
             If VarType(v2(i, 1)) = vbDouble Then
                 vk = CStr(v2(i, 1))
-                If Not vm.exists(vk) Then Set vm(vk) = New clsSet
-                vm(vk).Add keys(i)
+                If Not vm.exists(vk) Then Set vm(vk) = CreateObject("Scripting.Dictionary")
+                vm(vk)(keys(i)) = Empty
             End If
         End If
     Next i
