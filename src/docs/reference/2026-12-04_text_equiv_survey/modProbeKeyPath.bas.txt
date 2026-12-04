@@ -1,0 +1,136 @@
+Attribute VB_Name = "modProbeKeyPath"
+' @desc 평범한 열(텍스트 비교 스캔)과 그 밖의 열(매칭 키 조회)의 매칭 비용을 같은 모양의 열로 견주는 프로브 담당
+' @depends modCache, modMatch, modFilterRun, clsColAsset, LogShim
+Option Explicit
+
+' 열 모양(행 수, 고유값 수, 글자 수)을 맞추고 글자 하나만 바꿔 두 판정 경로를 견준다.
+' 평범한 열의 경로는 이번 변경 전과 같은 코드(ScanOne/ScanCount)라 "변경 전" 대조군 노릇을 한다.
+'   스캔: 캐시를 비운 뒤 GetColumnAsset
+'   매칭 콜드: 그 자산으로 처음 하는 완전일치 1개(평범 검사, 행별 매칭 키 배열 구축 포함)
+'   매칭 웜 1개 / 50개: 같은 자산으로 다시
+'   편집 뒤: 한 셀을 고친 뒤 GetColumnAsset(증분 패치) + 완전일치 1개
+'   전체 콜드: 캐시를 비운 뒤 RunFilter 1개(스캔 + 매칭 + 적용 + 자가검증)
+
+Private Declare PtrSafe Function QueryPerformanceCounter Lib "kernel32" (ByRef c As Currency) As Long
+Private Declare PtrSafe Function QueryPerformanceFrequency Lib "kernel32" (ByRef c As Currency) As Long
+
+Private Const N As Long = 100000
+Private Const SH As String = "UF_KeyPath"
+
+Private Function NowMs() As Double
+    Dim c As Currency, f As Currency
+    QueryPerformanceCounter c
+    QueryPerformanceFrequency f
+    NowMs = CDbl(c) / CDbl(f) * 1000#
+End Function
+
+Private Function Prep() As Worksheet
+    Dim ws As Worksheet
+    Drop
+    Set ws = ThisWorkbook.Worksheets.Add( _
+        After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    Set Prep = ws
+End Function
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function F0(ByVal ms As Double) As String
+    F0 = Format$(ms, "0")
+End Function
+
+' kind: 1 한글 이름(고유 2,000)  2 코드(고유 47,000)  3 전부 고유  4 숫자 셀(고유 30,000)
+' mark: 값에 끼울 글자(빈 문자열이면 평범한 열). 숫자 셀은 서식 앞에 붙인다.
+Private Function OneCase(ByVal kind As Long, ByVal mark As String, ByVal label As String) As String
+    Dim ws As Worksheet, v() As Variant, i As Long, body As Range, area As Range, asset As clsColAsset
+    Dim t As Double, tScan As Double, tCold As Double, tWarm1 As Double, tWarm50 As Double, tAll As Double, tEx As Double
+    Dim tok1 As String, tok50 As String, o As Object, r As Object, rep As Long, note As String
+    Set ws = Prep()
+    ReDim v(1 To N, 1 To 1)
+    For i = 1 To N
+        Select Case kind
+            Case 1: v(i, 1) = "가람상사" & mark & " 영업" & ((i * 7919&) Mod 2000) & "팀"
+            Case 2: v(i, 1) = "AB" & mark & "-" & Format$((i * 7919&) Mod 47000, "000000")
+            Case 3: v(i, 1) = "K" & mark & i
+            Case 4: v(i, 1) = CDbl((i * 7919&) Mod 30000) * 100#
+        End Select
+    Next i
+    If kind = 4 Then
+        If Len(mark) > 0 Then
+            ws.Range("A2").Resize(N, 1).NumberFormat = """" & mark & """#,##0"
+        Else
+            ws.Range("A2").Resize(N, 1).NumberFormat = "#,##0"
+        End If
+    Else
+        ws.Range("A2").Resize(N, 1).NumberFormat = "@"
+    End If
+    ws.Range("A1").Value2 = "H"
+    ws.Columns(1).ColumnWidth = 30               ' 좁은 열의 .Text는 #### - 검색어를 표시 문자열로 읽으려면 넓힌다
+    ws.Range("A2").Resize(N, 1).Value2 = v
+    Set body = ws.Range("A2").Resize(N, 1)
+    Set area = ws.Range("A1").Resize(N + 1, 1)
+    tok1 = ws.Range("A501").Text
+    For i = 1 To 50
+        tok50 = tok50 & IIf(i > 1, vbLf, "") & ws.Cells(1 + i * 1777, 1).Text
+    Next i
+
+    modCache.ClearCache
+    t = NowMs(): Set asset = modCache.GetColumnAsset(body): tScan = NowMs() - t
+    t = NowMs(): Set o = modMatch.Execute(Array(tok1), asset, False): tCold = NowMs() - t
+    note = "평범=" & asset.IsPlain & ", 매칭 행 " & o("MatchedRows")
+    t = NowMs()
+    For rep = 1 To 5
+        Set o = modMatch.Execute(Array(tok1), asset, False)
+    Next rep
+    tWarm1 = (NowMs() - t) / 5
+    t = NowMs()
+    For rep = 1 To 5
+        Set o = modMatch.Execute(Split(tok50, vbLf), asset, False)
+    Next rep
+    tWarm50 = (NowMs() - t) / 5
+    note = note & ", 50개 매칭 행 " & o("MatchedRows") & " 누락 " & (UBound(o("Missing")) + 1)
+
+    ' 한 셀 편집 뒤: 지문 대조 + 증분 패치 + 1개 매칭
+    Dim tEdit As Double
+    If kind = 4 Then ws.Cells(N, 1).Value2 = 987654300# Else ws.Cells(N, 1).Value2 = ws.Cells(N, 1).Value2 & "z"
+    t = NowMs()
+    Set asset = modCache.GetColumnAsset(body)
+    Set o = modMatch.Execute(Array(tok1), asset, False)
+    tEdit = NowMs() - t
+
+    modCache.ClearCache
+    t = NowMs(): Set r = modFilterRun.RunFilter(body, area, 1, tok1, False, False, False): tAll = NowMs() - t
+    note = note & ", 경고[" & r("SelfCheckNote") & "]"
+    ws.AutoFilterMode = False
+    modCache.ClearCache
+    t = NowMs(): Set r = modFilterRun.RunFilter(body, area, 1, tok1, True, False, False): tEx = NowMs() - t
+    note = note & ", 제외 경고[" & r("SelfCheckNote") & r("ErrMsg") & "]"
+    ws.AutoFilterMode = False
+    Drop
+    LogShim.Poll
+    OneCase = label & ": 스캔 " & F0(tScan) & " / 매칭 콜드 " & F0(tCold) & " / 웜 1개 " & Format$(tWarm1, "0.0") & _
+              " / 웜 50개 " & Format$(tWarm50, "0.0") & " / 편집 뒤 " & F0(tEdit) & " / 포함 전체 콜드 " & F0(tAll) & " / 제외 전체 콜드 " & F0(tEx) & _
+              " ms (" & note & ")"
+End Function
+
+' @desc 열 모양 넷을 평범한 글자와 그 밖의 글자로 재어 요약 반환
+Public Function ProbeKP_All() As String
+    Dim s As String
+    s = OneCase(1, "", "[1] 한글 이름, 고유 2,000, 평범") & vbLf
+    s = s & OneCase(1, ChrW(&H3231), "[1] 한글 이름, 고유 2,000, (주) 기호") & vbLf
+    s = s & OneCase(2, "", "[2] 코드, 고유 47,000, 평범") & vbLf
+    s = s & OneCase(2, ChrW(&HB7), "[2] 코드, 고유 47,000, 가운뎃점") & vbLf
+    s = s & OneCase(3, "", "[3] 전부 고유 100,000, 평범") & vbLf
+    s = s & OneCase(3, ChrW(&H338F), "[3] 전부 고유 100,000, kg 기호") & vbLf
+    s = s & OneCase(4, "", "[4] 숫자 셀 #,##0, 고유 30,000, 평범") & vbLf
+    s = s & OneCase(4, ChrW(8361), "[4] 숫자 셀 원화 기호 서식, 고유 30,000")
+    ProbeKP_All = s
+End Function

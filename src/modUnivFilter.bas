@@ -57,7 +57,7 @@ Public Sub OpenFilterForm(ByVal targetCell As Range, Optional ByVal atCursor As 
     On Error Resume Next
     Application.EnableCancelKey = xlErrorHandler
     frm.Controls("txtFilterValues").SetFocus
-    modCache.GetColumnAsset frm.InjectBodyRange
+    modCache.GetColumnAsset(frm.InjectBodyRange).WarmMatchKeys
     Application.EnableCancelKey = prevKey
     On Error GoTo 0
 End Sub

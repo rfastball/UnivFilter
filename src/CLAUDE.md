@@ -46,6 +46,7 @@ AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유�
    공백만 셀 = 빈칸). 전각 공백/NBSP/탭/줄바꿈/내부 공백은 구분. 그래서 모든 키와 검색어는
    `modTextKey.TrimSpaces`(ASCII 공백만)로 다듬고 그보다 넓은 정규화는 금지. VBA `Trim$`은 전각 공백(U+3000)도
    지워 엑셀이 구분하는 값을 합치므로 키에 쓰지 않는다(T6, 회귀 소유자 `Test_PL_EdgeWideSpace`).
+   표기는 따로 두고 판정만 매칭 키가 가장자리 전각 공백을 같게 본다(12번).
 9. **렌더 서식 = 로컬 + 토큰 치환(P17/P17b, 이슈 #1)**: 영문 `NumberFormat`은 내장 로캘 서식(짧은 날짜
    ID 14/22, 통화 5/7, 회계 44)을 미국식으로 돌려줘 틀린다(`1/3/2024`, `($1,234)`). 로컬 서식은 맞지만 TEXT가
    못 읽는 토큰 3종만 `modColumnScan.NormFmt`가 바꾼다: 따옴표 밖 이스케이프 `!c` -> `"c"`(구 `!` 일괄 제거는
@@ -55,12 +56,22 @@ AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유�
    (`modApply.ApplyDisplays`). 와일드카드 규칙(6번)과는 독립이다.
 11. **전각/반각(2026-12-03 실측, 임시 프로브 - AutoFilterTest 미등록)**: AutoFilter는 대소문자만 무시하고
    전각/반각은 구분한다(`（주）` ≠ `(주)`, `ＡBC` ≠ `ABC`, `ｶﾅ` ≠ `カナ` - 배열 1항목/2항목/등호 스칼라 모두 0행).
-   엔진의 텍스트 비교(`StrComp`, Dictionary)는 전각/반각을 같게 본다. 그래서 매칭 판정은 그대로 두고 조건에는
-   검색어가 아니라 **열의 실제 표기**를 넘긴다(`clsColAsset.ScanOne`/`ScanCount`가 표기 수집 ->
-   `modMatch.AddSpellings` -> `Matched`). 열에 두 표기가 다 있으면 둘 다 조건에 들어간다.
+   엔진은 전각/반각을 같은 값으로 찾아 준다. 그래서 조건에는 검색어가 아니라 **열의 실제 표기**를 넘긴다
+   (`clsColAsset.ScanOne`/`ScanCount`/`ScanKeys`가 표기 수집 -> `modMatch.AddSpellings` -> `Matched`).
+   열에 두 표기가 다 있으면 둘 다 조건에 들어간다.
    **인덱스와 집합은 표기 단위(이진 Dictionary)다**: 표기를 텍스트 비교로 합치면 제외/부분일치의 조건에서 한쪽 표기가
    빠져 그 행이 숨는다(T7, 회귀 소유자 `Test_PL_MixedWidthIndex`). 같음의 판정은 검색어가 어느 표기를 가리키는지
    정할 때만 쓴다.
+12. **같음의 판정은 매칭 키(2026-12-04 전수 대조, `docs/reference/2026-12-04_text_equiv_survey.md`)**: VBA의 텍스트
+   비교는 평범한 글자(ASCII 인쇄 문자, 한글 음절) 안에서만 엑셀과 같다. 그 밖에서 `StrComp`는 느슨하고(`①` = `1`,
+   `m²` = `m2`, 히라가나 = 가타카나 등 517자) 텍스트 Dictionary는 깐깐하다(소프트 하이픈/BOM/LRM이 낀 값, `\`와 `₩`,
+   `㎏`와 `kg` 등 4,074자). 검색어가 1개냐 여럿이냐에 따라 결과가 달라지던 원인이다. 완전일치의 판정은
+   `modTextKey.MatchKey`(Windows 정렬 키, 사용자 로캘, 대소문자 무시)로 한다. 엑셀의 판정과 같고, 반각 변환을 먼저 해
+   전각/반각과 가장자리 전각 공백만 더 같게 본다. 열과 검색어가 전부 평범한 글자면 세 비교의 판정이 같아 텍스트 비교
+   스캔을 그대로 쓴다(`clsColAsset.IsPlain`, 10만 행 2 ms). 조건 1~2항목과 등호 스칼라도 판정이 같다(조사 문서 4.5).
+   부분일치는 `InStr(vbTextCompare)` 그대로다. 회귀 소유자: `Test_PL_PairTable`(실무형 45쌍),
+   `Test_TK_PlainAgreesWithTextCompare`(평범한 글자에서 세 비교가 같다는 전제). 구현 기록과 비용:
+   `docs/tasks/2026-12-04_match_key_impl.md`.
 
 **이 사실들에 반하는 "개선"(서식 파싱 재도입, 타입 잠금 부활, 날짜 특례 추가)을 하지 말 것.**
 새 동작 의문이 생기면 추측하지 말고 AutoFilterTest에 프로브를 추가해 실측한다.
@@ -77,6 +88,8 @@ universe  = 열의 행별 렌더키 배열 RenderedVec (modColumnScan이 블록�
             최초 접근할 때 1회 구축(고카디널 ~180ms), 자산에 캐시
 matched   = 표시레인(토큰 멤버십 스캔, 행계수 부산물) UNION
             값레인(파싱값 -> 블록서식 RenderValueKey 후보키 -> 멤버십)
+판정      = 열과 검색어가 평범한 글자(ASCII, 한글 음절)뿐이면 텍스트 비교 스캔,
+            아니면 행별 매칭 키 배열 멤버십(키 배열은 지연 구축 - 10만 행 +115ms 1회, 자산에 캐시)
 적용      = xlFilterValues(matched)            [포함, matched = 판정이 같다고 본 열의 표기 전부]
           = xlFilterValues(universe - matched) [제외, 표기 단위 여집합 + 빈칸 "="]
 missing   = 양 레인 0건 토큰 (팝업 + 클립보드)
@@ -137,13 +150,13 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 |---|---|
 | `modFilterRun` | 파이프라인 오케스트레이션 (폼/퀵 공용 진입점, 자가검증 포함) |
 | `modInputParse` | 토큰화(개행/탭, 콤마는 구분자 아님) + 값 후보 해석(통화/괄호음수/%/날짜) |
-| `modMatch` | 2레인 매칭: 완전일치는 렌더키 멤버십 스캔(행계수 부산물), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr |
+| `modMatch` | 2레인 매칭: 완전일치는 멤버십 스캔(행계수 부산물. 평범한 글자는 렌더키 텍스트 비교, 그 밖은 매칭 키), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr |
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
-| `modTextKey` | 키와 검색어의 가장자리 ASCII 공백 다듬기(`TrimSpaces`) |
+| `modTextKey` | 키와 검색어의 가장자리 ASCII 공백 다듬기(`TrimSpaces`), 평범한 글자 판별(`IsPlain`), 매칭 키(`MatchKey`/`FillMatchKeys` - Windows 정렬 키) |
 | `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 65,536개 한도 거부, 전체숨김/필드해제, 가시행 계수, 붙여넣은 순서 정렬 |
 | `modReport` | 상태/누락/보정/경고 메시지 구성 + 누락 클립보드 복사 |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
-| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) |
+| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount, 매칭 키 판 ScanKeys) + 지연 매칭 키 배열(IsPlain이 False인 열만, 프리웜은 WarmMatchKeys) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
@@ -302,6 +315,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 
 ## 설계 문서
 
+- `docs/tasks/2026-12-04_match_key_impl.md` — 매칭 키 구현 기록: 설계안과 달라진 것, 비용 실측, 권고대로 정한 것
 - `docs/tasks/2026-12-03_col_align_design.md` — 열 맞춤 확정 설계(ColFilterTest 사본) + UnivFilter 구현에서 달라진 것
 - `docs/tasks/2026-07-10_text_bypass_plan.md` — .Text 우회 + 고정비 감량: P11/P12 캐논 게이트, 행숨김 이력 .Text 저하 실측, 증분 패치 (완료)
 - `docs/tasks/2026-07-10_lazy_universe_design.md` — 지연 우주 재설계: 실측 기록 + 스테이지 구현 (완료)

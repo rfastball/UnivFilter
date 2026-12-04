@@ -10,6 +10,7 @@ Attribute VB_Exposed = False
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 열 렌더키 배열/표기별 행수 지도/지문 보관 담당
+' @depends clsColSig, modTextKey
 Option Explicit
 
 ' 지연 우주(docs/tasks/2026-07-10_lazy_universe_design.md): 우주의 원본은 행별
@@ -31,6 +32,12 @@ Private mHasRendered As Boolean
 Private mFallbackFormats As Collection
 ' 인덱스(집합/지도) 구축 완료 여부 - Init(주입)은 즉시 True, InitRendered는 지연.
 Private mIndexesBuilt As Boolean
+' 행별 매칭 키 배열(1..RowCount, modTextKey.MatchKey). 평범하지 않은 글자가 낀 완전일치가 처음
+' 나타날 때 지연 구축하고(10만 행 134~216 ms), 편집 뒤에는 바뀐 행만 다시 만든다.
+Private mMatchKeys() As String
+Private mHasKeys As Boolean
+' 열의 표시키가 전부 평범한 글자인지: 0 미확인, 1 평범, 2 아님
+Private mPlain As Long
 
 ' @desc 스캔 산출물 주입받아 자산을 초기화함
 Public Sub Init(ByVal rowCountByKey As Object, _
@@ -44,6 +51,9 @@ Public Sub Init(ByVal rowCountByKey As Object, _
     mHasRendered = False
     Set mFallbackFormats = Nothing
     mIndexesBuilt = True
+    mHasKeys = False
+    Erase mMatchKeys
+    mPlain = 0
 End Sub
 
 ' @desc 행별 렌더키 배열 주입받아 자산 초기화함, 인덱스는 최초 접근 시 지연 구축
@@ -58,6 +68,9 @@ Public Sub InitRendered(ByRef renderedVec() As String, ByVal lBlankCount As Long
     mHasRendered = True
     Set mFallbackFormats = fallbackFormats
     mIndexesBuilt = False
+    mHasKeys = False
+    Erase mMatchKeys
+    mPlain = 0
 End Sub
 
 Public Property Get FallbackFormats() As Collection
@@ -77,12 +90,14 @@ Public Sub PatchRendered(ByRef rowsChanged() As Long, ByRef newKeys() As String,
     Dim j As Long
     For j = 1 To n
         mRenderedVec(rowsChanged(j)) = newKeys(j)
+        If mHasKeys Then mMatchKeys(rowsChanged(j)) = modTextKey.MatchKey(newKeys(j))
     Next j
     mBlankCount = mBlankCount + blankDelta
     Set mSignature = newSig
     ' 지연 인덱스 무효화 - 다음 소비자 접근 시 RenderedVec에서 재구축
     mIndexesBuilt = False
     Set mRowCountByKey = Nothing
+    mPlain = 0                                ' 평범 여부는 다음 완전일치가 다시 본다(10만 행 2 ms)
 End Sub
 
 
@@ -126,6 +141,67 @@ Public Function ScanOne(ByVal key As String, ByRef spellingsOut As String) As Lo
         End If
     Next i
     ScanOne = n
+End Function
+
+' @desc 열의 표시키가 전부 평범한 글자(ASCII 인쇄 문자, 한글 음절)인지 반환, 렌더 배열 없으면 False
+' 평범한 열과 평범한 검색어는 ScanOne/ScanCount(텍스트 비교)의 판정이 매칭 키와 같다. 열마다 1회 검사(10만 행 2 ms).
+Public Property Get IsPlain() As Boolean
+    If mPlain = 0 Then
+        mPlain = 2
+        If mHasRendered Then
+            If modTextKey.IsPlain(Join(mRenderedVec, vbNullString)) Then mPlain = 1
+        End If
+    End If
+    IsPlain = (mPlain = 1)
+End Property
+
+' @desc 평범하지 않은 글자가 든 열의 매칭 키 배열을 미리 만듦
+' 폼 프리웜용: 첫 완전일치가 낼 구축 비용(10만 행 약 115 ms)을 폼을 띄운 직후로 옮긴다. 평범한 열은 만들지 않는다.
+Public Sub WarmMatchKeys()
+    If Not mHasRendered Then Exit Sub
+    If Not Me.IsPlain Then EnsureMatchKeys
+End Sub
+
+Private Sub EnsureMatchKeys()
+    If mHasKeys Then Exit Sub
+    If mRowCount = 0 Then Exit Sub
+    ReDim mMatchKeys(1 To mRowCount)
+    modTextKey.FillMatchKeys mRenderedVec, mMatchKeys
+    mHasKeys = True
+End Sub
+
+' @desc 매칭 키 딕셔너리 받아 키 배열 1패스 멤버십 표시 후 매칭 행수 반환
+' ScanCount의 매칭 키 판: keyDict의 키는 modTextKey.MatchKey 값이고, 발견한 키의 값에 열의 실제 표기를
+' 적는다(미발견은 빈 문자열 그대로, 여럿이면 vbNullChar로 잇는다). 빈 키(빈칸, 표시가 빈 셀)는 건너뛴다.
+' 키 하나는 Dictionary 없이 직비교한다(실측 10만 행 1 ms 미만, 여럿은 31 ms). InitRendered 자산 전용.
+Public Function ScanKeys(ByVal keyDict As Object) As Long
+    Dim n As Long, i As Long, k As String, one As String, sp As String, last As String
+    EnsureMatchKeys
+    If keyDict.Count = 1 Then
+        one = keyDict.Keys()(0)
+        If LenB(one) = 0 Then Exit Function
+        For i = 1 To mRowCount
+            If mMatchKeys(i) = one Then
+                n = n + 1
+                If mRenderedVec(i) <> last Then
+                    last = mRenderedVec(i)
+                    sp = AddSpelling(sp, last)
+                End If
+            End If
+        Next i
+        keyDict(one) = sp
+    Else
+        For i = 1 To mRowCount
+            k = mMatchKeys(i)
+            If LenB(k) > 0 Then
+                If keyDict.exists(k) Then
+                    If keyDict(k) <> mRenderedVec(i) Then keyDict(k) = AddSpelling(keyDict(k), mRenderedVec(i))
+                    n = n + 1
+                End If
+            End If
+        Next i
+    End If
+    ScanKeys = n
 End Function
 
 ' 표기 목록(vbNullChar 구분)에 새 표기를 덧붙인다. 이미 있으면 그대로 돌려준다.

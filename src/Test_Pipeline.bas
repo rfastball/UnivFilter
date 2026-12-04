@@ -680,13 +680,14 @@ Private Sub DropSheet()
     Application.DisplayAlerts = prev
 End Sub
 
-' @desc 가장자리 전각 공백이 든 값을 엑셀처럼 다른 값으로 다루는지 검증함
+' @desc 가장자리 전각 공백이 든 값이 숨지 않고 공백 없는 검색어로 찾아지는지 검증함
 Public Sub Test_PL_EdgeWideSpace()
     Dim ws As Worksheet, r As Object, fw As String
     Set ws = PrepSheet()
     On Error GoTo Fail
     fw = ChrW(&H3000)
-    ' AutoFilter는 앞뒤 ASCII 공백만 무시한다. Trim$으로 키를 만들면 2, 4행이 "abc"로 합쳐져 숨는다(T6)
+    ' AutoFilter는 앞뒤 ASCII 공백만 무시한다. Trim$으로 키를 만들면 2, 4행이 "abc"로 합쳐져 숨는다(T6).
+    ' 표기는 따로 두고(조건에 세 표기를 모두 넘긴다) 판정만 전각/반각처럼 같은 값으로 본다.
     ws.Columns(1).NumberFormat = "@"
     ws.Range("A1").Value2 = "H"
     ws.Range("A2").Value2 = fw & "abc"
@@ -695,17 +696,17 @@ Public Sub Test_PL_EdgeWideSpace()
     ws.Range("A5").Value2 = fw
 
     Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, "abc", False, False, False)
-    LogShim.AssertEq "pl_fw_include_rows", "3", VisibleRowList(ws)
+    LogShim.AssertEq "pl_fw_include_rows", "2,3,4", VisibleRowList(ws)
+    LogShim.AssertEq "pl_fw_include_matched", CLng(1), CLng(r("MatchedCount"))
     LogShim.AssertEq "pl_fw_include_selfcheck", "", CStr(r("SelfCheckNote"))
 
-    ' 검색어의 전각 공백도 지우지 않는다. 전각 공백만 든 셀은 빈칸이 아니라 값이다
-    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, _
-                                   " " & fw & "abc " & vbLf & fw, False, False, False)
-    LogShim.AssertEq "pl_fw_token_rows", "2,5", VisibleRowList(ws)
+    ' 전각 공백만 든 셀은 빈칸이 아니라 값이고, 전각 공백 검색어로 찾는다
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, fw, False, False, False)
+    LogShim.AssertEq "pl_fw_token_rows", "5", VisibleRowList(ws)
     LogShim.AssertEq "pl_fw_token_selfcheck", "", CStr(r("SelfCheckNote"))
 
     Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, "abc", True, False, False)
-    LogShim.AssertEq "pl_fw_exclude_rows", "2,4,5", VisibleRowList(ws)
+    LogShim.AssertEq "pl_fw_exclude_rows", "5", VisibleRowList(ws)
     LogShim.AssertEq "pl_fw_exclude_selfcheck", "", CStr(r("SelfCheckNote"))
     DropSheet
     Exit Sub
@@ -763,3 +764,201 @@ Private Function RowList(ByVal ws As Worksheet, ByVal firstRow As Long, ByVal la
     Next i
     RowList = s
 End Function
+
+' @desc 실무형 45쌍(T4)의 포함/제외 결과가 엑셀의 판정과 맞고 검증 경고가 없는지 검증함
+' 쌍마다 셀 값 c와 검색어 q로 다섯 실행을 돈다(docs/reference/2026-12-04_text_equiv_survey.md 3.6).
+'   e1: 열 [c, other], q, 퀵          e2: 같은 열, q + other, 퀵
+'   m1: 열 [c, q, other], q           m2: 같은 열, q + other        mx: 같은 열, other 제외
+' "찾는 쌍"은 엑셀이 같다고 보는 쌍과 전각/반각만 다른 쌍이다. 나머지는 다른 값이다.
+Public Sub Test_PL_PairTable()
+    Dim ws As Worksheet, r As Object, pairs As Collection, i As Long, c As String, q As String
+    Dim found As Boolean, tag As String, body As Range, area As Range, warns As String
+    Const FOUND_PAIRS As String = ",1,2,3,4,5,6,7,8,9,11,13,14,15,17,25,26,27,28,34,40,41,43,44,"
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    Set pairs = PairTable()
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    For i = 1 To pairs.Count
+        c = pairs(i)(0)
+        q = pairs(i)(1)
+        found = (InStr(FOUND_PAIRS, "," & i & ",") > 0)
+        tag = "pl_pair_" & Format$(i, "00")
+
+        ws.AutoFilterMode = False
+        ws.Range("A2:A4").ClearContents
+        ws.Range("A2").Value2 = c
+        ws.Range("A3").Value2 = "other"
+        Set body = ws.Range("A2:A3")
+        Set area = ws.Range("A1:A3")
+        Set r = modFilterRun.RunFilter(body, area, 1, q, False, False, False, bQuickZeroNoop:=True)
+        warns = CStr(r("SelfCheckNote"))
+        If found Then
+            LogShim.AssertEq tag & "_e1", "2", RowList(ws, 2, 3)
+        Else
+            LogShim.AssertEq tag & "_e1", True, r("QuickNoMatch")
+        End If
+        ws.AutoFilterMode = False
+        Set r = modFilterRun.RunFilter(body, area, 1, q & vbLf & "other", False, False, False, bQuickZeroNoop:=True)
+        warns = warns & CStr(r("SelfCheckNote"))
+        LogShim.AssertEq tag & "_e2", IIf(found, "2,3", "3"), RowList(ws, 2, 3)
+        LogShim.AssertEq tag & "_e2_missing", CLng(IIf(found, 0, 1)), MissingCount(r)
+
+        ws.AutoFilterMode = False
+        ws.Range("A3").Value2 = q
+        ws.Range("A4").Value2 = "other"
+        Set body = ws.Range("A2:A4")
+        Set area = ws.Range("A1:A4")
+        Set r = modFilterRun.RunFilter(body, area, 1, q, False, False, False)
+        warns = warns & CStr(r("SelfCheckNote"))
+        LogShim.AssertEq tag & "_m1", IIf(found, "2,3", "3"), RowList(ws, 2, 4)
+        Set r = modFilterRun.RunFilter(body, area, 1, q & vbLf & "other", False, False, False)
+        warns = warns & CStr(r("SelfCheckNote"))
+        LogShim.AssertEq tag & "_m2", IIf(found, "2,3,4", "3,4"), RowList(ws, 2, 4)
+        Set r = modFilterRun.RunFilter(body, area, 1, "other", True, False, False)
+        warns = warns & CStr(r("SelfCheckNote"))
+        LogShim.AssertEq tag & "_mx", "2,3", RowList(ws, 2, 4)
+        LogShim.AssertEq tag & "_selfcheck", "", warns
+    Next i
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_pair_error", "", tag & ": " & Err.Description
+    DropSheet
+End Sub
+
+Private Function MissingCount(ByVal r As Object) As Long
+    Dim v As Variant
+    v = r("Missing")
+    If IsArray(v) Then MissingCount = UBound(v) - LBound(v) + 1
+End Function
+
+Private Sub AddPair(ByVal pairs As Collection, ByVal c As String, ByVal q As String)
+    pairs.Add Array(c, q)
+End Sub
+
+' T4의 45쌍 (셀 값, 검색어). 번호는 근거 문서의 쌍 번호와 같다.
+Private Function PairTable() As Collection
+    Dim p As New Collection, fw As String
+    fw = ChrW(&H3000)
+    AddPair p, "가람상사", "가람상사"                                                        ' 01 같은 값
+    AddPair p, "Abc-01", "ABC-01"                                                            ' 02 대소문자
+    AddPair p, ChrW(&HFF08) & "주" & ChrW(&HFF09) & "가람", "(주)가람"                       ' 03 전각 괄호
+    AddPair p, ChrW(&HFF21) & ChrW(&HFF22) & ChrW(&HFF11) & ChrW(&HFF12), "AB12"             ' 04 전각 영숫자
+    AddPair p, ChrW(&HFF76) & ChrW(&HFF85), ChrW(&H30AB) & ChrW(&H30CA)                      ' 05 반각 가나
+    AddPair p, "가람" & fw & "상사", "가람 상사"                                             ' 06 안쪽 전각 공백
+    AddPair p, "가람 ", "가람"                                                               ' 07 뒤 공백
+    AddPair p, fw & "가람", "가람"                                                           ' 08 앞 전각 공백
+    AddPair p, "가람" & fw, "가람"                                                           ' 09 뒤 전각 공백
+    AddPair p, ChrW(160) & "가람", "가람"                                                    ' 10 앞 NBSP
+    AddPair p, "가" & ChrW(&HAD) & "람", "가람"                                              ' 11 소프트 하이픈
+    AddPair p, "가" & ChrW(&H200B) & "람", "가람"                                            ' 12 폭 없는 공백
+    AddPair p, ChrW(&HFEFF) & "가람", "가람"                                                 ' 13 BOM
+    AddPair p, "가람" & ChrW(&H200E), "가람"                                                 ' 14 LRM
+    AddPair p, "가" & ChrW(&H200D) & "람", "가람"                                            ' 15 ZWJ
+    AddPair p, ChrW(&H3231) & "가람", "(주)가람"                                             ' 16 (주) 기호
+    AddPair p, "5" & ChrW(&H338F), "5kg"                                                     ' 17 kg 기호
+    AddPair p, "84" & ChrW(&H33A1), "84m2"                                                   ' 18 m2 기호
+    AddPair p, ChrW(&H2460) & "번", "1번"                                                    ' 19 원문자
+    AddPair p, "m" & ChrW(&HB2), "m2"                                                        ' 20 위첨자 2
+    AddPair p, ChrW(&H2116) & "1", "No1"                                                     ' 21 No 기호
+    AddPair p, "25" & ChrW(&H2103), "25" & ChrW(&HB0) & "C"                                  ' 22 섭씨 기호
+    AddPair p, ChrW(&H2161) & "급", "II급"                                                   ' 23 로마 숫자
+    AddPair p, ChrW(&H1112) & ChrW(&H1161) & ChrW(&H11AB) & ChrW(&H1100) & ChrW(&H1173) & ChrW(&H11AF), "한글"   ' 24 풀어 쓴 한글
+    AddPair p, "cafe" & ChrW(&H301), "caf" & ChrW(&HE9)                                      ' 25 풀어 쓴 악센트
+    AddPair p, "\100", ChrW(&H20A9) & "100"                                                  ' 26 역슬래시와 원화
+    AddPair p, ChrW(&HFFE6) & "100", ChrW(&H20A9) & "100"                                    ' 27 전각 원화
+    AddPair p, "O" & ChrW(&H2019) & "Neil", "O'Neil"                                         ' 28 둥근 작은따옴표
+    AddPair p, "A" & ChrW(&H2013) & "1", "A-1"                                               ' 29 en 대시
+    AddPair p, "A" & ChrW(&H2010) & "1", "A-1"                                               ' 30 유니코드 하이픈
+    AddPair p, "A" & ChrW(&H2212) & "1", "A-1"                                               ' 31 빼기 기호
+    AddPair p, "가" & ChrW(&HB7) & "나", "가" & ChrW(&H318D) & "나"                          ' 32 가운뎃점과 아래아
+    AddPair p, "가" & ChrW(&H30FB) & "나", "가" & ChrW(&HB7) & "나"                          ' 33 가타카나 가운뎃점
+    AddPair p, "1" & ChrW(&HFF5E) & "2", "1~2"                                               ' 34 전각 물결
+    AddPair p, "1" & ChrW(&H301C) & "2", "1~2"                                               ' 35 물결 대시
+    AddPair p, "등" & ChrW(&H2026), "등..."                                                  ' 36 말줄임표
+    AddPair p, ChrW(&H3042) & ChrW(&H3044), ChrW(&H30A2) & ChrW(&H30A4)                      ' 37 히라가나와 가타카나
+    AddPair p, ChrW(&HF9E1) & "철수", ChrW(&H674E) & "철수"                                  ' 38 호환 한자 이
+    AddPair p, ChrW(&HF90A) & "철수", ChrW(&H91D1) & "철수"                                  ' 39 호환 한자 김
+    AddPair p, "Stra" & ChrW(&HDF) & "e", "Strasse"                                          ' 40 에스체트
+    AddPair p, ChrW(&H260E) & ChrW(&HFE0F) & "02", ChrW(&H260E) & "02"                       ' 41 이모지 변형 선택자
+    AddPair p, "가람" & ChrW(&H2122), "가람TM"                                               ' 42 상표 기호
+    AddPair p, ChrW(&H3131) & "팀", ChrW(&HFFA1) & "팀"                                      ' 43 호환 낱자와 반각 낱자
+    AddPair p, "A-" & ChrW(&HFF10) & ChrW(&HFF11), "A-01"                                    ' 44 전각 숫자 코드
+    AddPair p, "가" & vbTab & "람", "가 람"                                                  ' 45 탭
+    Set PairTable = p
+End Function
+
+' @desc 매칭 키 배열을 만든 뒤의 셀 편집이 다음 필터의 판정에 반영되는지 검증함
+Public Sub Test_PL_KeyPatch()
+    Dim ws As Worksheet, r As Object, body As Range, area As Range, a1 As clsColAsset
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    ws.Range("A2").Value2 = "5" & ChrW(&H338F)       ' kg 기호: 엑셀은 5kg과 같은 값으로 본다
+    ws.Range("A3").Value2 = "5kg"
+    ws.Range("A4").Value2 = "other"
+    ws.Range("A5").Value2 = "x"
+    Set body = ws.Range("A2:A5")
+    Set area = ws.Range("A1:A5")
+
+    modCache.GetColumnAsset(body).WarmMatchKeys      ' 폼 프리웜이 하는 일
+    Set r = modFilterRun.RunFilter(body, area, 1, "5kg", False, False, False)
+    Set a1 = modCache.GetColumnAsset(body)
+    LogShim.AssertEq "pl_kpatch_rows", "2,3", RowList(ws, 2, 5)
+    LogShim.AssertEq "pl_kpatch_matched", CLng(1), CLng(r("MatchedCount"))
+
+    ' 값만 바뀌면 자산은 증분 패치된다 - 키 배열도 바뀐 행만 다시 만들어야 한다
+    ws.Range("A5").Value2 = "5KG"
+    ws.Range("A2").Value2 = "5" & ChrW(&H33A1)       ' m2 기호: 다른 값
+    Set r = modFilterRun.RunFilter(body, area, 1, "5kg", False, False, False)
+    LogShim.AssertEq "pl_kpatch_same_asset", True, (a1 Is modCache.GetColumnAsset(body))
+    LogShim.AssertEq "pl_kpatch_rows2", "3,5", RowList(ws, 2, 5)
+    LogShim.AssertEq "pl_kpatch_selfcheck", "", CStr(r("SelfCheckNote"))
+
+    ' 평범하지 않은 글자가 사라진 열은 다시 텍스트 비교로 판정한다
+    ws.Range("A2").Value2 = "5 kg"
+    Set r = modFilterRun.RunFilter(body, area, 1, "5kg" & vbLf & "X", False, False, False)
+    LogShim.AssertEq "pl_kpatch_plain_again", True, modCache.GetColumnAsset(body).IsPlain
+    LogShim.AssertEq "pl_kpatch_rows3", "3,5", RowList(ws, 2, 5)
+    LogShim.AssertEq "pl_kpatch_selfcheck3", "", CStr(r("SelfCheckNote"))
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_kpatch_error", "", Err.Description
+    DropSheet
+End Sub
+
+' @desc 평범한 열에서 값 보정 후보에만 평범하지 않은 글자가 나와도 판정이 맞는지 검증함
+Public Sub Test_PL_ValueLaneLookalike()
+    Dim ws As Worksheet, r As Object, body As Range, area As Range, tri As String
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    tri = ChrW(&H25B2)
+    ' 음수 섹션에만 세모가 든 서식: 양수뿐인 열의 표시는 평범하고 "-5"의 후보는 세모가 붙는다
+    ws.Range("A1").Value2 = "H"
+    ws.Range("A2:A4").NumberFormat = "#,##0;""" & tri & """#,##0"
+    ws.Range("A2").Value2 = 5
+    ws.Range("A3").Value2 = 7
+    ws.Range("A4").Value2 = 1234
+    Set body = ws.Range("A2:A4")
+    Set area = ws.Range("A1:A4")
+
+    Set r = modFilterRun.RunFilter(body, area, 1, "-5" & vbLf & "1234", False, False, False, bValueCorrection:=True)
+    LogShim.AssertEq "pl_vlook_plain_col", True, modCache.GetColumnAsset(body).IsPlain
+    LogShim.AssertEq "pl_vlook_rows", "4", RowList(ws, 2, 4)
+    LogShim.AssertEq "pl_vlook_missing", CLng(1), MissingCount(r)
+    LogShim.AssertEq "pl_vlook_selfcheck", "", CStr(r("SelfCheckNote"))
+
+    ws.Range("A3").Value2 = -5
+    Set r = modFilterRun.RunFilter(body, area, 1, "-5" & vbLf & "1234", False, False, False, bValueCorrection:=True)
+    LogShim.AssertEq "pl_vlook_rows2", "3,4", RowList(ws, 2, 4)
+    LogShim.AssertEq "pl_vlook_missing2", CLng(0), MissingCount(r)
+    LogShim.AssertEq "pl_vlook_selfcheck2", "", CStr(r("SelfCheckNote"))
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_vlook_error", "", Err.Description
+    DropSheet
+End Sub

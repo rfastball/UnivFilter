@@ -2,15 +2,19 @@ Attribute VB_Name = "modMatch"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 토큰과 열 자산의 2레인 매칭 판정 담당
-' @depends modInputParse, modColumnScan, clsColAsset, clsColSig
+' @depends modInputParse, modColumnScan, modTextKey, clsColAsset, clsColSig
 Option Explicit
 
-' 지연 우주(Stage C): RenderedVec 보유 자산의 완전일치는 인덱스(집합) 없이
-' 자산 내부 렌더키 1패스 멤버십(ScanCount, 실측 91k행 ~10ms)으로 매칭하고, 매칭
-' 행수를 부산물(MatchedRows)로 반환해 자가검증이 스캔에 공짜로 얹힌다. 값 레인은
-' "파싱값이 블록 서식으로 렌더되면 우주에 어떤 키인가"(RenderValueKey) 후보의
-' 멤버십 - 셀별 폴백도 같은 경로를 사용한다. 부분일치는 지연 인덱스 경로
-' (구축 1회, MatchedRows=-1). 렌더 배열이 없는 Init 자산(빈 범위/테스트)은 표시 레인만.
+' 지연 우주(Stage C): 완전일치는 매칭 행수를 부산물(MatchedRows)로 반환해 자가검증이 공짜로 얹힌다.
+' 판정은 둘 중 하나다(ExecuteScan):
+'  - 열과 검색어가 전부 평범한 글자(ASCII, 한글 음절): 인덱스 없이 자산 내부 렌더키 1패스
+'    멤버십(ScanOne/ScanCount, 텍스트 비교, 실측 91k행 ~10ms). 이 범위에서는 매칭 키와 판정이 같다.
+'  - 그 밖: 행별 매칭 키 배열 1패스 멤버십(clsColAsset.ScanKeys, 키 배열은 지연 구축). 텍스트 비교는
+'    이 범위에서 엑셀보다 느슨하거나 깐깐하다(modTextKey 머리말). 렌더 배열이 없는 Init 자산
+'    (빈 범위/테스트)은 인덱스의 표기마다 매칭 키를 만들어 견준다(IndexKeys).
+' 값 레인은 "파싱값이 블록 서식으로 렌더되면 우주에 어떤 키인가"(RenderValueKey) 후보의
+' 멤버십 - 셀별 폴백도 같은 경로를 사용한다(렌더 자산 전용). 부분일치는 지연 인덱스 경로
+' (구축 1회, MatchedRows=-1).
 '
 ' Matched는 조건 배열에 그대로 넘길 표기의 집합(이진 Dictionary)이다. 판정(텍스트 비교)이 같다고 본
 ' 열의 표기를 전부 담는다 - AutoFilter는 전각/반각을 구분해 검색어가 아니라 열의 표기를 넘겨야 한다(실측).
@@ -20,7 +24,8 @@ Option Explicit
 Public Function Execute(ByVal vTokens As Variant, ByVal asset As clsColAsset, _
                         ByVal bPartial As Boolean, _
                         Optional ByVal bValueCorrection As Boolean = False) As Object
-    If asset.HasRendered And Not bPartial Then
+    If Not bPartial Then
+        If Not asset.HasRendered Then bValueCorrection = False   ' 수동 인덱스 자산은 표시 레인만
         Set Execute = ExecuteScan(vTokens, asset, bValueCorrection)
         Exit Function
     End If
@@ -39,13 +44,11 @@ Public Function Execute(ByVal vTokens As Variant, ByVal asset As clsColAsset, _
         ' 검색어마다 전체 키 배열을 복사하지 않고 실행 안에서 재사용한다.
         If CountTokens(vTokens) > 0 Then
             keys = asset.RowCountByKey.Keys
-            If bPartial Then
-                If TryPartialAho(keys, vTokens, matched, missing) Then GoTo Done
-            End If
+            If TryPartialAho(keys, vTokens, matched, missing) Then GoTo Done
         End If
         For i = LBound(vTokens) To UBound(vTokens)
             t = CStr(vTokens(i))
-            If Not MatchToken(t, bPartial, matched, keys) Then
+            If Not MatchToken(t, matched, keys) Then
                 missing.Add t
             End If
         Next i
@@ -62,11 +65,13 @@ Done:
     Set Execute = result
 End Function
 
-' 완전일치 직스캔 매칭: 인덱스 미구축 상태를 유지한 채 표시/값 레인을 판정한다.
+' 완전일치 매칭: 표시/값 레인을 판정한다.
 ' pass1 토큰 멤버십+행계수 -> 미스 토큰만 값 레인 후보 -> pass2 후보 멤버십+행계수.
 ' 후보는 토큰과 겹치지 않게 걸러 두 패스의 행계수가 서로소로 합산된다.
+' 딕셔너리의 키는 판정 단위(JudgeKey)다: 평범한 열과 검색어면 원문(텍스트 비교), 아니면 매칭 키(이진).
 Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsset, _
-                             ByVal bValueCorrection As Boolean) As Object
+                             ByVal bValueCorrection As Boolean, _
+                             Optional ByVal bForceKeys As Boolean = False) As Object
     Dim result As Object
     Set result = CreateObject("Scripting.Dictionary")
 
@@ -79,97 +84,107 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     ' 표기 -> 그 표기를 처음 매칭한 토큰의 붙여넣기 순번(1부터, 붙여넣은 순서 정렬용)
     Dim keyRank As Object
     Set keyRank = CreateObject("Scripting.Dictionary")
-    ' 적중한 검색어/후보(텍스트 비교로 한 값) - 개수가 MatchedCount
+    ' 적중한 검색어/후보의 판정 단위 - 개수가 MatchedCount
     Dim hits As Object
-    Set hits = CreateObject("Scripting.Dictionary")
-    hits.CompareMode = vbTextCompare
 
     Dim nTok As Long
     nTok = CountTokens(vTokens)
-    If nTok = 0 Then GoTo Done
-
-    ' pass 1: 토큰 소형 dict 멤버십 + 매칭 행수 (실측 91k행 ~10ms)
-    ' dict 값 = 열의 실제 표기(미발견이면 빈 문자열) - clsColAsset.ScanCount 참조
-    Dim tokDict As Object
-    Set tokDict = CreateObject("Scripting.Dictionary")
-    tokDict.CompareMode = vbTextCompare
-    Dim i As Long, t As String
-    For i = LBound(vTokens) To UBound(vTokens)
-        t = CStr(vTokens(i))
-        If Not tokDict.exists(t) Then tokDict(t) = vbNullString
-    Next i
-    Dim sp As String
-    If tokDict.Count = 1 Then
-        rows = asset.ScanOne(CStr(tokDict.Keys()(0)), sp)      ' 토큰 1개: StrComp 직비교
-        tokDict(tokDict.Keys()(0)) = sp
-    Else
-        rows = asset.ScanCount(tokDict)
+    If nTok = 0 Then
+        Set hits = JudgeDict(True)
+        GoTo Done
     End If
+
+    Dim useKeys As Boolean
+    useKeys = True
+    If Not bForceKeys Then
+        If asset.HasRendered Then
+            If asset.IsPlain Then useKeys = Not modTextKey.IsPlain(Join(vTokens, vbNullString))
+        End If
+    End If
+    Set hits = JudgeDict(useKeys)
+
+    ' pass 1: 토큰 멤버십 + 매칭 행수 (실측 91k행 ~10ms)
+    ' dict 값 = 열의 실제 표기(미발견이면 빈 문자열) - clsColAsset.ScanCount/ScanKeys 참조
+    Dim tokDict As Object
+    Set tokDict = JudgeDict(useKeys)
+    Dim i As Long, t As String, jks() As String
+    ReDim jks(LBound(vTokens) To UBound(vTokens))
+    For i = LBound(vTokens) To UBound(vTokens)
+        jks(i) = JudgeKey(CStr(vTokens(i)), useKeys)
+        If Not tokDict.exists(jks(i)) Then tokDict(jks(i)) = vbNullString
+    Next i
+    rows = Membership(asset, tokDict, useKeys)
 
     ' 값 레인 후보: 미스 토큰의 파싱값 x 블록 서식 -> 우주 후보키
     ' (토큰과 겹치는 후보는 pass1이 이미 판정 - candDict에 넣지 않아 계수 중복 방지)
-    Dim fmts As Collection
-    If bValueCorrection Then Set fmts = BlockFormats(asset)
-    Dim candDict As Object                    ' 후보키 -> 열의 실제 표기
-    Set candDict = CreateObject("Scripting.Dictionary")
-    candDict.CompareMode = vbTextCompare
+    Dim candDict As Object                    ' 후보의 판정 단위 -> 열의 실제 표기
+    Set candDict = JudgeDict(useKeys)
     Dim candsByTok As Object                  ' 토큰 -> 후보키 vbNullChar 연결
     Set candsByTok = CreateObject("Scripting.Dictionary")
 
-    Dim vTok As Variant, cands As Variant
-    Dim j As Long, f As Long, ck As String, lst As String
-    For Each vTok In tokDict.Keys
-        If bValueCorrection And Len(tokDict(vTok)) = 0 Then
-            cands = modInputParse.TryParseValues(CStr(vTok))
-            lst = ""
-            For j = LBound(cands) To UBound(cands)
-                For f = 1 To fmts.Count
-                    ck = modColumnScan.RenderValueKey(CDbl(cands(j)), CStr(fmts(f)))
-                    If Len(ck) > 0 Then
-                        If Not tokDict.exists(ck) Then
-                            If Not candDict.exists(ck) Then candDict(ck) = vbNullString
+    Dim cands As Variant, fmts As Collection
+    Dim j As Long, f As Long, ck As String, jc As String, lst As String
+    If bValueCorrection Then
+        Set fmts = BlockFormats(asset)
+        For i = LBound(vTokens) To UBound(vTokens)
+            t = CStr(vTokens(i))
+            If Len(tokDict(jks(i))) = 0 And Not candsByTok.exists(t) Then
+                cands = modInputParse.TryParseValues(t)
+                lst = ""
+                For j = LBound(cands) To UBound(cands)
+                    For f = 1 To fmts.Count
+                        ck = modColumnScan.RenderValueKey(CDbl(cands(j)), CStr(fmts(f)))
+                        If Len(ck) > 0 Then
+                            jc = JudgeKey(ck, useKeys)
+                            If Not tokDict.exists(jc) Then
+                                If Not candDict.exists(jc) Then candDict(jc) = vbNullString
+                            End If
+                            If InStr(1, vbNullChar & lst & vbNullChar, _
+                                     vbNullChar & ck & vbNullChar) = 0 Then
+                                If Len(lst) > 0 Then lst = lst & vbNullChar
+                                lst = lst & ck
+                            End If
                         End If
-                        If InStr(1, vbNullChar & lst & vbNullChar, _
-                                 vbNullChar & ck & vbNullChar) = 0 Then
-                            If Len(lst) > 0 Then lst = lst & vbNullChar
-                            lst = lst & ck
-                        End If
-                    End If
-                Next f
-            Next j
-            If Len(lst) > 0 Then candsByTok(vTok) = lst
-        End If
-    Next vTok
-
-    ' pass 2: 후보키 멤버십 + 행수 합산 (실측 값 브리지 ~12ms, 후보 없으면 생략)
-    If candDict.Count = 1 Then
-        rows = rows + asset.ScanOne(CStr(candDict.Keys()(0)), sp)
-        candDict(candDict.Keys()(0)) = sp
-    ElseIf candDict.Count > 0 Then
-        rows = rows + asset.ScanCount(candDict)
+                    Next f
+                Next j
+                If Len(lst) > 0 Then candsByTok(t) = lst
+            End If
+        Next i
     End If
 
+    ' 후보는 열의 서식이 만든 글자라 열이 평범해도 평범하지 않을 수 있다 - 그러면 처음부터 매칭 키로 다시 한다
+    If Not useKeys And candDict.Count > 0 Then
+        If Not modTextKey.IsPlain(Join(candDict.Keys, vbNullString)) Then
+            Set ExecuteScan = ExecuteScan(vTokens, asset, bValueCorrection, True)
+            Exit Function
+        End If
+    End If
+
+    ' pass 2: 후보키 멤버십 + 행수 합산 (실측 값 브리지 ~12ms, 후보 없으면 생략)
+    If candDict.Count > 0 Then rows = rows + Membership(asset, candDict, useKeys)
+
     ' 취합: 원 토큰 순서대로 매칭/보정/누락 분류 (기존 계약과 동일)
-    Dim parts() As String, d As Long, corr As String, anyHit As Boolean
+    Dim parts() As String, d As Long, corr As String, anyHit As Boolean, sp As String
     For i = LBound(vTokens) To UBound(vTokens)
         t = CStr(vTokens(i))
-        If Len(tokDict(t)) > 0 Then
-            AddSpellings matched, keyRank, tokDict(t), i - LBound(vTokens) + 1
-            hits(t) = Empty
+        If Len(tokDict(jks(i))) > 0 Then
+            AddSpellings matched, keyRank, tokDict(jks(i)), i - LBound(vTokens) + 1
+            hits(jks(i)) = Empty
         ElseIf candsByTok.exists(t) Then
             parts = Split(candsByTok(t), vbNullChar)
             corr = ""
             anyHit = False
             For d = 0 To UBound(parts)
                 ck = parts(d)
-                If tokDict.exists(ck) Then
-                    sp = tokDict(ck)          ' 토큰과 겹친 후보는 pass1 판정 재사용
+                jc = JudgeKey(ck, useKeys)
+                If tokDict.exists(jc) Then
+                    sp = tokDict(jc)          ' 토큰과 겹친 후보는 pass1 판정 재사용
                 Else
-                    sp = candDict(ck)
+                    sp = candDict(jc)
                 End If
                 If Len(sp) > 0 Then
                     AddSpellings matched, keyRank, sp, i - LBound(vTokens) + 1
-                    hits(ck) = Empty
+                    hits(jc) = Empty
                     If Len(corr) > 0 Then corr = corr & ", "
                     corr = corr & ck
                     anyHit = True
@@ -194,6 +209,53 @@ Done:
     result("MatchedCount") = hits.Count
     Set result("KeyRank") = keyRank
     Set ExecuteScan = result
+End Function
+
+' 판정 단위 키: 평범한 열과 검색어는 원문(텍스트 비교 Dictionary가 판정), 아니면 매칭 키(이진)
+Private Function JudgeKey(ByVal s As String, ByVal useKeys As Boolean) As String
+    If useKeys Then JudgeKey = modTextKey.MatchKey(s) Else JudgeKey = s
+End Function
+
+Private Function JudgeDict(ByVal useKeys As Boolean) As Object
+    Set JudgeDict = CreateObject("Scripting.Dictionary")
+    If Not useKeys Then JudgeDict.CompareMode = vbTextCompare
+End Function
+
+' 판정 단위 딕셔너리의 키마다 열의 표기를 값에 적고 매칭 행수를 돌려준다.
+Private Function Membership(ByVal asset As clsColAsset, ByVal keyDict As Object, _
+                            ByVal useKeys As Boolean) As Long
+    Dim sp As String
+    If useKeys Then
+        If asset.HasRendered Then
+            Membership = asset.ScanKeys(keyDict)
+        Else
+            Membership = IndexKeys(asset, keyDict)
+        End If
+    ElseIf keyDict.Count = 1 Then
+        Membership = asset.ScanOne(CStr(keyDict.Keys()(0)), sp)      ' 토큰 1개: StrComp 직비교
+        keyDict(keyDict.Keys()(0)) = sp
+    Else
+        Membership = asset.ScanCount(keyDict)
+    End If
+End Function
+
+' 렌더 배열이 없는 자산(빈 범위/테스트)의 ScanKeys: 인덱스의 표기마다 매칭 키를 만들어 견준다.
+Private Function IndexKeys(ByVal asset As clsColAsset, ByVal keyDict As Object) As Long
+    Dim idx As Object, vKey As Variant, k As String
+    Set idx = asset.RowCountByKey
+    For Each vKey In idx.Keys
+        If Len(vKey) > 0 Then
+            k = modTextKey.MatchKey(CStr(vKey))
+            If keyDict.exists(k) Then
+                If Len(keyDict(k)) = 0 Then
+                    keyDict(k) = CStr(vKey)
+                Else
+                    keyDict(k) = keyDict(k) & vbNullChar & vKey
+                End If
+                IndexKeys = IndexKeys + idx(vKey)
+            End If
+        End If
+    Next vKey
 End Function
 
 ' 스캔이 모은 열의 실제 표기(vbNullChar 구분)를 전부 적용 대상에 넣고, 처음 보는 표기에 순번을 적는다.
@@ -227,18 +289,12 @@ Private Function BlockFormats(ByVal asset As clsColAsset) As Collection
     Set BlockFormats = c
 End Function
 
-' 토큰 1개를 매칭한다(부분일치 또는 렌더 배열 없는 자산의 표시 레인). 성공 시 True.
+' 토큰 1개를 부분일치로 매칭한다. 성공 시 True.
 ' 표기 전수 스캔: 걸린 표기를 전부 모은다(적용은 여전히 정확한 표기 배열).
-Private Function MatchToken(ByVal t As String, ByVal bPartial As Boolean, _
-                            ByVal matched As Object, ByRef keys As Variant) As Boolean
-    Dim k As Long, hit As Boolean
+Private Function MatchToken(ByVal t As String, ByVal matched As Object, ByRef keys As Variant) As Boolean
+    Dim k As Long
     For k = LBound(keys) To UBound(keys)
-        If bPartial Then
-            hit = (InStr(1, CStr(keys(k)), t, vbTextCompare) > 0)
-        Else
-            hit = (StrComp(CStr(keys(k)), t, vbTextCompare) = 0)
-        End If
-        If hit Then
+        If InStr(1, CStr(keys(k)), t, vbTextCompare) > 0 Then
             matched(keys(k)) = Empty
             MatchToken = True
         End If
