@@ -86,6 +86,8 @@ Public Function SplitGrid(ByVal sRaw As String, ByVal unquote As Boolean) As Col
         End If
         first = boundary + 1
     Loop
+    ' 줄바꿈 없이 탭으로 끝난 텍스트는 마지막 행이 아직 담기지 않았다
+    If fields.Count > 0 Then lines.Add fields
     Set SplitGrid = lines
 End Function
 

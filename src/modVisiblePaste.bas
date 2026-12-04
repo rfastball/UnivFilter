@@ -105,10 +105,33 @@ End Function
 
 ' @desc 마지막 보이는 행 붙여넣기의 대상 셀 값과 표시 형식을 되돌림
 Public Sub UndoVisiblePaste()
+    Dim prevScreen As Boolean, prevCalc As XlCalculation, prevKey As XlEnableCancelKey, sErr As String
     If Not mHasUndo Then Exit Sub
-    RestoreUndo
     mHasUndo = False
-    modReport.ShowStatusBar "보이는 행 붙여넣기를 취소했습니다."
+    prevScreen = Application.ScreenUpdating
+    prevCalc = Application.Calculation
+    prevKey = Application.EnableCancelKey
+    ' 붙여넣기와 같은 보호: 칸마다 쓰므로 재계산과 화면 갱신을 멈추고, Esc가 반쯤 되돌린 채 끊지 못하게 한다
+    Application.EnableCancelKey = xlDisabled
+    On Error GoTo Fail
+    Application.ScreenUpdating = False
+    Application.Calculation = xlCalculationManual
+    RestoreUndo
+Done:
+    On Error Resume Next
+    Application.Calculation = prevCalc
+    Application.ScreenUpdating = prevScreen
+    Application.EnableCancelKey = prevKey
+    On Error GoTo 0
+    If Len(sErr) = 0 Then
+        modReport.ShowStatusBar "보이는 행 붙여넣기를 취소했습니다."
+    Else
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sErr, 3, "UnivFilter 알림"
+    End If
+    Exit Sub
+Fail:
+    sErr = "붙여넣기를 되돌리지 못했습니다: " & Err.Description
+    Resume Done
 End Sub
 
 Private Function MaxFields(ByVal lines As Collection) As Long

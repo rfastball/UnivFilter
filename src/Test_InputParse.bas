@@ -41,6 +41,18 @@ Public Sub Test_IP_Tokenize()
     LogShim.AssertEq "tok_quoted_trim", "a" & vbLf & "b|c", Join(arr, "|")
 End Sub
 
+' @desc 줄바꿈 없이 탭으로 끝난 텍스트도 마지막 행을 잃지 않는지 검증함
+Public Sub Test_IP_SplitGridTrailingTab()
+    Dim lines As Collection
+    Set lines = modInputParse.SplitGrid("a" & vbTab & "b" & vbCrLf & "c" & vbTab, True)
+    LogShim.AssertEq "grid_trailing_tab_rows", CLng(2), CLng(lines.Count)
+    LogShim.AssertEq "grid_trailing_tab_last", "c", CStr(lines(2)(1))
+    ' 줄바꿈으로 끝난 텍스트에는 빈 행이 덧붙지 않는다
+    Set lines = modInputParse.SplitGrid("a" & vbTab & vbCrLf, True)
+    LogShim.AssertEq "grid_newline_end_rows", CLng(1), CLng(lines.Count)
+    LogShim.AssertEq "grid_newline_end_fields", CLng(2), CLng(lines(1).Count)
+End Sub
+
 ' @desc 숫자/콤마/통화/괄호음수 값 해석을 검증함
 Public Sub Test_IP_ParseNumber()
     LogShim.AssertEq "parse_plain", True, HasVal("1000", 1000#)

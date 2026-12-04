@@ -137,7 +137,13 @@ Public Sub Test_VP_Undo()
         "2024-01-03" & vbCrLf & "y" & vbCrLf & "z" & vbCrLf, msg)
     LogShim.AssertEq "vp_undo_calc_restored", calc, Application.Calculation
     LogShim.AssertEq "vp_undo_written", "z", CStr(ws.Range("C4").Value2)
+    Dim key As XlEnableCancelKey, scr As Boolean
+    key = Application.EnableCancelKey
+    scr = Application.ScreenUpdating
     modVisiblePaste.UndoVisiblePaste
+    LogShim.AssertEq "vp_undo_calc_after", CLng(calc), CLng(Application.Calculation)
+    LogShim.AssertEq "vp_undo_screen_after", scr, Application.ScreenUpdating
+    LogShim.AssertEq "vp_undo_cancelkey_after", CLng(key), CLng(Application.EnableCancelKey)
     LogShim.AssertEq "vp_undo_val", "keep2", CStr(ws.Range("C2").Value2)
     LogShim.AssertEq "vp_undo_fmt", "General", ws.Range("C2").NumberFormat
     LogShim.AssertEq "vp_undo_formula", "=1+1", ws.Range("C3").Formula
