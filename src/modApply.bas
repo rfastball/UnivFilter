@@ -10,11 +10,14 @@ Private Const SAFE_MAX_AREAS As Long = 1000
 ' 실측 근거 (AutoFilterTest gap-probe-findings.md):
 '  - xlFilterValues 배열이 단일 Tier (날짜/회계 접힌형/분수 전부 소화, P2/P5/P6)
 '  - 배열 항목 255자 초과는 조용히 0건(P1) -> 등호 스칼라(<=2건) 또는 탈락 기록
+'  - 배열 항목 65,536개 초과는 오류 없이 앞의 (항목 수 - 65,536)개만 적용 -> 적용 전에 거부
+'    (docs/reference/2026-12-04_ghost_bug_candidates.md 4절, 중복/빈칸 항목도 개수에 든다)
 '  - 빈칸 포함은 배열 항목 "=" (P3)
 '  - 등호 스칼라와 2항목 이하 배열은 * ? 를 와일드카드로 해석 -> 리터럴화 필수,
 '    3항목 이상 배열은 리터럴 값 목록이라 이스케이프하면 오히려 0건 (P15/P15c/P15d)
 
 Private Const MAX_ITEM_LEN As Long = 255
+Private Const MAX_ITEMS As Long = 65536
 Private Const NOMATCH_SENTINEL As String = "###UF_NOMATCH###"
 Private Const UNRANKED As Long = 2147483647   ' 순번 없는 가시행(겹침 필터 등)은 맨 뒤
 
@@ -85,6 +88,12 @@ Public Function ApplyDisplays(ByVal rngFilterArea As Range, ByVal lField As Long
         If bNoDrop And nLong > 0 Then
             Err.Raise vbObjectError + 2102, "modApply.ApplyDisplays", _
                 "제외 후 남길 값 중 255자를 넘는 값이 있어 정확히 적용할 수 없습니다. 기존 필터를 유지합니다."
+        End If
+        ' "<>" 스칼라와 나눠 걸기는 대안이 못 된다(P10, 필드당 조건 배열 하나).
+        If n > MAX_ITEMS Then
+            Err.Raise vbObjectError + 2103, "modApply.ApplyDisplays", _
+                "남길 값이 " & Format$(n, "#,##0") & "개여서 적용할 수 없습니다(Excel 필터 한도 " & _
+                Format$(MAX_ITEMS, "#,##0") & "개). 기존 필터를 유지합니다."
         End If
         ReDim arr(0 To n - 1)
         Dim i As Long

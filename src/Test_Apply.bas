@@ -389,3 +389,45 @@ Private Sub DropSheet()
     On Error GoTo 0
     Application.DisplayAlerts = prev
 End Sub
+
+' @desc 조건 65,536개 한도에서 초과만 적용 전에 거부함을 검증함
+Public Sub Test_AP_ItemCap()
+    Dim ws As Worksheet
+    Set ws = PrepSheet()
+    PutTextCol ws, Array("k1", "k2", "k65537")
+    ws.Range("A1:A4").AutoFilter Field:=1, Criteria1:="k2"
+
+    Dim keys() As Variant, i As Long
+    ReDim keys(1 To 65537)
+    For i = 1 To 65537
+        keys(i) = "k" & i
+    Next i
+    Dim sel As New clsSet
+    sel.LoadFromArray keys
+
+    ' 65,537개: Excel은 오류 없이 첫 1개(k1)만 적용한다 - 걸기 전에 막고 기존 필터를 둔다
+    Dim errNum As Long
+    On Error Resume Next
+    modApply.ApplyDisplays ws.Range("A1:A4"), 1, sel, False, False
+    errNum = Err.Number
+    On Error GoTo 0
+    LogShim.AssertEq "ap_cap_rejected", CLng(vbObjectError + 2103), errNum
+    LogShim.AssertEq "ap_cap_preserved", False, ws.Rows(3).Hidden
+    LogShim.AssertEq "ap_cap_preserved_hidden", True, ws.Rows(2).Hidden
+
+    ' 빈칸 항목도 개수에 든다: 65,536개 + 빈칸은 거부
+    sel.Remove "k65537"
+    On Error Resume Next
+    modApply.ApplyDisplays ws.Range("A1:A4"), 1, sel, True, False
+    errNum = Err.Number
+    On Error GoTo 0
+    LogShim.AssertEq "ap_cap_blank_counts", CLng(vbObjectError + 2103), errNum
+
+    ' 65,536개는 온전히 적용된다
+    Dim info As Object
+    Set info = modApply.ApplyDisplays(ws.Range("A1:A4"), 1, sel, False, False)
+    LogShim.AssertEq "ap_cap_ok_applied", CLng(65536), CLng(info("Applied"))
+    LogShim.AssertEq "ap_cap_ok_visible", CLng(2), modApply.CountVisibleRows(ws.Range("A1:A4"))
+
+    DropSheet
+End Sub
