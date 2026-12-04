@@ -178,4 +178,3 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 - `docs/tasks/2026-07-09_cache_fingerprint_design.md` — 캐시 지문 재설계 관측기록 + 결정 (P8 실측 완료)
 - `docs/tasks/2026-07-09_cache_fingerprint_impl_plan.md` — 캐시 지문 구현 계획 (승인, 스테이지 A~D)
 - `docs/tasks/2026-07-09_engine_rebuild_plan.md` — 백지 재설계 승인 플랜 + 스테이지 기록
-- `docs/tasks/2026-07-07_internal_overhaul_plan.md` — (역사) 직전 세대 내부 개편 기록
