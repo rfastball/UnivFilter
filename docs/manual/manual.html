@@ -384,15 +384,24 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 <p>머리글이 일부만 겹치고 순서가 다른 두 표 사이에서 값을 옮길 때, 한쪽 표의 열을 다른 쪽과 같은 순서로 바꿉니다. <b>목록에 있는 열만 보이고, 목록 순서대로 표의 앞쪽에 모입니다.</b> 연습1 시트의 표를 <b>주문금액, 고객명</b> 순서로 바꿔 보겠습니다.</p>
 <ol class="steps">
   <li>아래쪽 <b>연습1_고객</b> 시트 탭을 클릭합니다. 필터가 걸려 있으면 표 안을 클릭하고 <span class="btn">데이터 → 지우기</span>로 풉니다.</li>
-  <li><b>머리글 목록 만들기</b>: 표 오른쪽 빈 칸 G1에 <code>주문금액</code>, G2에 <code>고객명</code>을 입력합니다.</li>
-  <li><b>목록 복사</b>: G1:G2를 선택하고 <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
+  <li><b>머리글 목록 만들기</b>: 표 오른쪽 빈 칸 G1에 <code>주문금액</code>, 그 옆 H1에 <code>고객명</code>을 입력합니다. 다른 표의 머리글 줄을 흉내 낸 것입니다.</li>
+  <li><b>목록 복사</b>: G1:H1을 선택하고 <kbd>Ctrl</kbd>+<kbd>C</kbd>. 두 칸 둘레에 점선이 돕니다.
+    <figure class="w-win"><img src="images/50_align_copy.png" alt="G1에 주문금액, H1에 고객명을 입력하고 복사해 두 칸 둘레에 점선 테두리가 생긴 모습"><figcaption>왼쪽부터 적힌 순서가 곧 맞춘 뒤의 열 순서입니다.</figcaption></figure>
+  </li>
   <li><b>실행</b>: 표 안의 셀 하나(A2)를 클릭하고 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>를 누릅니다. 오른쪽 클릭 → <span class="btn">복사한 머리글대로 열 맞추기</span>와 같습니다.</li>
-  <li><b>확인 창</b>: <b>맞는 열: 2개 (주문금액, 고객명)</b>, <b>숨길 열: 3개</b>가 나옵니다. <span class="btn">확인</span>을 누릅니다.</li>
-  <li>주문금액이 A열, 고객명이 B열로 오고 나머지 세 열은 숨습니다. 상태 표시줄에 <b>열 맞춤: 2개 열 표시, 3개 숨김</b>이 나옵니다.</li>
-  <li><b>되돌리기</b>: 맞춘 <b>바로 다음</b>에 <kbd>Ctrl</kbd>+<kbd>Z</kbd>를 누르면 열 순서와 숨김이 원래대로 돌아갑니다. 다음 장으로 가기 전에 되돌려 두세요.</li>
+  <li><b>확인 창</b>: <b>맞는 열: 2개 (주문금액, 고객명)</b>, <b>숨길 열: 3개</b>가 나옵니다. <span class="btn">확인</span>을 누릅니다.
+    <figure class="w-small"><img src="images/51_align_confirm.png" alt="UnivFilter 확인 창: 복사한 머리글대로 열을 맞춥니다. 맞는 열 2개 (주문금액, 고객명), 숨길 열 3개, 확인과 취소 단추"><figcaption><span class="btn">취소</span>를 누르면 표는 그대로입니다.</figcaption></figure>
+  </li>
+  <li>주문금액이 A열, 고객명이 B열로 오고 나머지 세 열은 숨습니다. 상태 표시줄에 <b>열 맞춤: 2개 열 표시, 3개 숨김</b>이 나옵니다.
+    <figure class="w-win"><img src="images/52_align_result.png" alt="주문금액이 A열, 고객명이 B열에 오고 C, D, E열이 숨은 표, 상태 표시줄에 열 맞춤: 2개 열 표시, 3개 숨김"><figcaption>열 머리글이 B 다음에 F로 건너뛰면 그 사이의 열이 숨은 상태입니다.</figcaption></figure>
+  </li>
+  <li><b>되돌리기</b>: 맞춘 <b>바로 다음</b>에 <kbd>Ctrl</kbd>+<kbd>Z</kbd>를 누르면 열 순서와 숨김이 원래대로 돌아가고, 상태 표시줄에 <b>열 맞춤을 취소했습니다.</b>가 나옵니다. 다음 장으로 가기 전에 되돌려 두세요.
+    <figure class="w-win"><img src="images/53_align_undo.png" alt="Ctrl+Z로 열 다섯 개가 원래 순서로 돌아온 표, 상태 표시줄에 열 맞춤을 취소했습니다"><figcaption>다른 작업을 한 뒤에는 Ctrl+Z로 되돌릴 수 없습니다.</figcaption></figure>
+  </li>
 </ol>
 <ul>
-  <li>목록은 다른 표의 머리글 줄, 세로 한 줄, 메모장에 적은 것을 모두 읽습니다.</li>
+  <li>보통은 <b>다른 표의 머리글 줄을 그대로 복사</b>해서 씁니다. 아래 행까지 함께 복사했으면 첫 줄만 머리글로 읽습니다.</li>
+  <li>세로 한 줄로 적은 목록과 메모장에 적은 목록도 읽습니다.</li>
   <li>머리글은 앞뒤 공백과 대소문자를 무시하고 비교합니다. 같은 이름의 열이 여럿이면 모두 가져옵니다.</li>
   <li>표에 없는 머리글은 확인 창에 <b>이 표에 없는 머리글</b>로 나옵니다. 양쪽 표를 서로의 머리글로 한 번씩 맞췄을 때 이 줄이 안 나오면 두 표의 열이 같습니다.</li>
   <li>열을 옮겨야 하면 표에 걸린 <b>필터 조건이 풀립니다</b>. 확인 창이 미리 알려 주고, <kbd>Ctrl</kbd>+<kbd>Z</kbd>로도 조건은 돌아오지 않습니다.</li>
