@@ -55,6 +55,10 @@ Public Function Execute(ByVal vTokens As Variant, ByVal asset As clsColAsset, _
     End If
 
 Done:
+    ' 평범한 열에는 엑셀이 같다고 보는데 표기가 다른 쌍이 없다(그런 쌍은 한쪽이 평범하지 않은 글자를 가진다)
+    If matched.Count > 0 Then
+        If Not asset.IsPlain Then asset.AddKeyTwins matched
+    End If
     Set result("Matched") = matched
     Set result("Corrections") = corrections
     result("Missing") = ToStringArray(missing)

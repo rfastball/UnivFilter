@@ -98,6 +98,19 @@ Private Function OneCase(ByVal kind As Long, ByVal mark As String, ByVal label A
     tWarm50 = (NowMs() - t) / 5
     note = note & ", 50개 매칭 행 " & o("MatchedRows") & " 누락 " & (UBound(o("Missing")) + 1)
 
+    ' 부분일치: 인덱스는 위에서 이미 만들었다. 첫 실행은 평범하지 않은 열에서 표기별 매칭 키 구축 포함
+    Dim tPart As Double, part As String, nPart As Long
+    part = Mid$(tok1, Len(tok1) - 2)
+    nPart = asset.RowCountByKey.Count
+    Dim tPart1 As Double
+    t = NowMs(): Set o = modMatch.Execute(Array(part), asset, True): tPart1 = NowMs() - t
+    t = NowMs()
+    For rep = 1 To 3
+        Set o = modMatch.Execute(Array(part), asset, True)
+    Next rep
+    tPart = (NowMs() - t) / 3
+    note = note & ", 부분일치 '" & part & "' 표기 " & o("MatchedCount") & "/" & nPart
+
     ' 한 셀 편집 뒤: 지문 대조 + 증분 패치 + 1개 매칭
     Dim tEdit As Double
     If kind = 4 Then ws.Cells(N, 1).Value2 = 987654300# Else ws.Cells(N, 1).Value2 = ws.Cells(N, 1).Value2 & "z"
@@ -117,7 +130,7 @@ Private Function OneCase(ByVal kind As Long, ByVal mark As String, ByVal label A
     Drop
     LogShim.Poll
     OneCase = label & ": 스캔 " & F0(tScan) & " / 매칭 콜드 " & F0(tCold) & " / 웜 1개 " & Format$(tWarm1, "0.0") & _
-              " / 웜 50개 " & Format$(tWarm50, "0.0") & " / 편집 뒤 " & F0(tEdit) & " / 포함 전체 콜드 " & F0(tAll) & " / 제외 전체 콜드 " & F0(tEx) & _
+              " / 웜 50개 " & Format$(tWarm50, "0.0") & " / 부분일치 첫 " & F0(tPart1) & " 이후 " & F0(tPart) & " / 편집 뒤 " & F0(tEdit) & " / 포함 전체 콜드 " & F0(tAll) & " / 제외 전체 콜드 " & F0(tEx) & _
               " ms (" & note & ")"
 End Function
 

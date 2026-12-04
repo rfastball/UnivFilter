@@ -36,6 +36,9 @@ Private mIndexesBuilt As Boolean
 ' 나타날 때 지연 구축하고(10만 행 134~216 ms), 편집 뒤에는 바뀐 행만 다시 만든다.
 Private mMatchKeys() As String
 Private mHasKeys As Boolean
+' 매칭 키가 같은 표기 묶음: 표기 -> 같은 묶음의 표기 전부(vbNullChar 구분, 자기 포함). 표기가 둘 이상인 묶음만 담는다.
+' 부분일치가 처음 쓸 때 만들고(Nothing = 미구축) 인덱스와 함께 버린다.
+Private mTwins As Object
 ' 열의 표시키가 전부 평범한 글자인지: 0 미확인, 1 평범, 2 아님
 Private mPlain As Long
 
@@ -51,6 +54,7 @@ Public Sub Init(ByVal rowCountByKey As Object, _
     mHasRendered = False
     Set mFallbackFormats = Nothing
     mIndexesBuilt = True
+    Set mTwins = Nothing
     mHasKeys = False
     Erase mMatchKeys
     mPlain = 0
@@ -68,6 +72,7 @@ Public Sub InitRendered(ByRef renderedVec() As String, ByVal lBlankCount As Long
     mHasRendered = True
     Set mFallbackFormats = fallbackFormats
     mIndexesBuilt = False
+    Set mTwins = Nothing
     mHasKeys = False
     Erase mMatchKeys
     mPlain = 0
@@ -96,6 +101,7 @@ Public Sub PatchRendered(ByRef rowsChanged() As Long, ByRef newKeys() As String,
     Set mSignature = newSig
     ' 지연 인덱스 무효화 - 다음 소비자 접근 시 RenderedVec에서 재구축
     mIndexesBuilt = False
+    Set mTwins = Nothing
     Set mRowCountByKey = Nothing
     mPlain = 0                                ' 평범 여부는 다음 완전일치가 다시 본다(10만 행 2 ms)
 End Sub
@@ -168,6 +174,58 @@ Private Sub EnsureMatchKeys()
     ReDim mMatchKeys(1 To mRowCount)
     modTextKey.FillMatchKeys mRenderedVec, mMatchKeys
     mHasKeys = True
+End Sub
+
+' @desc 표기 집합 받아 매칭 키가 같은 열의 다른 표기를 그 집합에 더함
+' 부분일치는 표기마다 따로 판정하므로 엑셀이 같다고 보는 두 표기(5kg과 kg 기호, 역슬래시와 원화 기호, 소프트 하이픈이
+' 낀 값) 중 하나만 걸릴 수 있다. 그러면 조건에 한쪽만 들어가는데 엑셀은 그 조건으로 다른 쪽 행도 보여, 포함은 거짓
+' 경고가 뜨고 제외는 제외한 행이 그대로 보인다(docs/tasks/2026-12-04_match_key_impl.md "남은 결함").
+' 묶음은 한 번 만들어 둔다. 대부분의 열은 묶음이 없어 이후 실행은 비용이 없다.
+Public Sub AddKeyTwins(ByVal matched As Object)
+    Dim v As Variant, parts() As String, i As Long
+    EnsureTwins
+    For Each v In mTwins.Keys
+        If matched.exists(v) Then
+            parts = Split(mTwins(v), vbNullChar)
+            For i = 0 To UBound(parts)
+                matched(parts(i)) = Empty
+            Next i
+        End If
+    Next v
+End Sub
+
+Private Sub EnsureTwins()
+    If Not mTwins Is Nothing Then Exit Sub
+    Dim keys As Variant, k As Long, src() As String, mk() As String
+    Dim byKey As Object, multi As Object, v As Variant, parts() As String
+    EnsureIndexes
+    Set mTwins = CreateObject("Scripting.Dictionary")
+    If mRowCountByKey.Count < 2 Then Exit Sub
+    keys = mRowCountByKey.Keys
+    ReDim src(0 To UBound(keys))
+    ReDim mk(0 To UBound(keys))
+    For k = 0 To UBound(keys)
+        src(k) = keys(k)
+    Next k
+    modTextKey.FillMatchKeys src, mk
+    Set byKey = CreateObject("Scripting.Dictionary")      ' 매칭 키 -> 표기들
+    Set multi = CreateObject("Scripting.Dictionary")     ' 표기가 둘 이상인 매칭 키
+    For k = 0 To UBound(keys)
+        If LenB(mk(k)) > 0 Then
+            If byKey.exists(mk(k)) Then
+                byKey(mk(k)) = byKey(mk(k)) & vbNullChar & src(k)
+                multi(mk(k)) = Empty
+            Else
+                byKey(mk(k)) = src(k)
+            End If
+        End If
+    Next k
+    For Each v In multi.Keys
+        parts = Split(byKey(v), vbNullChar)
+        For k = 0 To UBound(parts)
+            mTwins(parts(k)) = byKey(v)
+        Next k
+    Next v
 End Sub
 
 ' @desc 매칭 키 딕셔너리 받아 키 배열 1패스 멤버십 표시 후 매칭 행수 반환

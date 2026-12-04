@@ -962,3 +962,45 @@ Fail:
     LogShim.AssertEq "pl_vlook_error", "", Err.Description
     DropSheet
 End Sub
+
+' @desc 엑셀이 같다고 보는 두 표기가 한 열에 있을 때 부분일치가 둘을 함께 고르는지 검증함
+Public Sub Test_PL_PartialTwins()
+    Dim ws As Worksheet, r As Object, body As Range, area As Range, i As Long, tag As String
+    Dim a As Variant, b As Variant, q As Variant
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    ' 한쪽 표기만 검색어를 글자로 품는다. 조건에 한쪽만 넘기면 엑셀이 다른 쪽 행도 보여 결과가 기대와 어긋난다.
+    a = Array("5kg", "\100", "가" & ChrW(&HAD) & "람상사", "Stra" & ChrW(&HDF) & "e")
+    b = Array("5" & ChrW(&H338F), ChrW(&H20A9) & "100", "가람상사", "Strasse")
+    q = Array("kg", ChrW(&H20A9) & "1", "가람", "ss")
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    ws.Range("A4").Value2 = "other"
+    Set body = ws.Range("A2:A4")
+    Set area = ws.Range("A1:A4")
+    For i = 0 To UBound(a)
+        tag = "pl_twin_" & i
+        ws.AutoFilterMode = False
+        ws.Range("A2").Value2 = a(i)
+        ws.Range("A3").Value2 = b(i)
+        Set r = modFilterRun.RunFilter(body, area, 1, CStr(q(i)), False, False, True)
+        LogShim.AssertEq tag & "_include", "2,3", RowList(ws, 2, 4)
+        LogShim.AssertEq tag & "_include_selfcheck", "", CStr(r("SelfCheckNote"))
+        Set r = modFilterRun.RunFilter(body, area, 1, CStr(q(i)), True, False, True)
+        LogShim.AssertEq tag & "_exclude", "4", RowList(ws, 2, 4)
+        LogShim.AssertEq tag & "_exclude_selfcheck", "", CStr(r("SelfCheckNote"))
+    Next i
+
+    ' 엑셀이 다르다고 보는 표기는 끌려오지 않는다(원문자와 숫자)
+    ws.AutoFilterMode = False
+    ws.Range("A2").Value2 = ChrW(&H2460) & "번"
+    ws.Range("A3").Value2 = "1번"
+    Set r = modFilterRun.RunFilter(body, area, 1, "1", False, False, True)
+    LogShim.AssertEq "pl_twin_circled", "3", RowList(ws, 2, 4)
+    LogShim.AssertEq "pl_twin_circled_selfcheck", "", CStr(r("SelfCheckNote"))
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_twin_error", "", tag & ": " & Err.Description
+    DropSheet
+End Sub

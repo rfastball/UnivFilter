@@ -69,7 +69,9 @@ AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유�
    `modTextKey.MatchKey`(Windows 정렬 키, 사용자 로캘, 대소문자 무시)로 한다. 엑셀의 판정과 같고, 반각 변환을 먼저 해
    전각/반각과 가장자리 전각 공백만 더 같게 본다. 열과 검색어가 전부 평범한 글자면 세 비교의 판정이 같아 텍스트 비교
    스캔을 그대로 쓴다(`clsColAsset.IsPlain`, 10만 행 2 ms). 조건 1~2항목과 등호 스칼라도 판정이 같다(조사 문서 4.5).
-   부분일치는 `InStr(vbTextCompare)` 그대로다. 회귀 소유자: `Test_PL_PairTable`(실무형 45쌍),
+   부분일치는 `InStr(vbTextCompare)`로 표기마다 판정한 뒤, 고른 표기와 매칭 키가 같은 열의 다른 표기를 함께 넣는다
+   (`clsColAsset.AddKeyTwins` - 한쪽만 넣으면 엑셀이 다른 쪽 행도 보여 제외가 실패한다, `Test_PL_PartialTwins`).
+   회귀 소유자: `Test_PL_PairTable`(실무형 45쌍),
    `Test_TK_PlainAgreesWithTextCompare`(평범한 글자에서 세 비교가 같다는 전제). 구현 기록과 비용:
    `docs/tasks/2026-12-04_match_key_impl.md`.
 
@@ -150,13 +152,13 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 |---|---|
 | `modFilterRun` | 파이프라인 오케스트레이션 (폼/퀵 공용 진입점, 자가검증 포함) |
 | `modInputParse` | 토큰화(개행/탭, 콤마는 구분자 아님) + 값 후보 해석(통화/괄호음수/%/날짜) |
-| `modMatch` | 2레인 매칭: 완전일치는 멤버십 스캔(행계수 부산물. 평범한 글자는 렌더키 텍스트 비교, 그 밖은 매칭 키), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr |
+| `modMatch` | 2레인 매칭: 완전일치는 멤버십 스캔(행계수 부산물. 평범한 글자는 렌더키 텍스트 비교, 그 밖은 매칭 키), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr + 매칭 키가 같은 표기 더하기 |
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
 | `modTextKey` | 키와 검색어의 가장자리 ASCII 공백 다듬기(`TrimSpaces`), 평범한 글자 판별(`IsPlain`), 매칭 키(`MatchKey`/`FillMatchKeys` - Windows 정렬 키) |
 | `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 65,536개 한도 거부, 전체숨김/필드해제, 가시행 계수, 붙여넣은 순서 정렬 |
 | `modReport` | 상태/누락/보정/경고 메시지 구성 + 누락 클립보드 복사 |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
-| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount, 매칭 키 판 ScanKeys) + 지연 매칭 키 배열(IsPlain이 False인 열만, 프리웜은 WarmMatchKeys) |
+| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount, 매칭 키 판 ScanKeys) + 지연 매칭 키 배열(IsPlain이 False인 열만, 프리웜은 WarmMatchKeys) + 매칭 키가 같은 표기 묶음(AddKeyTwins, 부분일치용) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
