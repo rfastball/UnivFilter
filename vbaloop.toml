@@ -14,4 +14,4 @@ exclude = ["Test_*", "modPerfProbe", "modIndexKey"]
 
 [vbaloop]
 # 관리 파일을 마지막으로 쓴 vbaloop 버전. vbaloop init이 기록한다 - 직접 수정 금지
-managed_by = "0.6.0"
+managed_by = "0.6.3"
