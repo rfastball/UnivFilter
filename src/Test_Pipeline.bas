@@ -679,3 +679,37 @@ Private Sub DropSheet()
     On Error GoTo 0
     Application.DisplayAlerts = prev
 End Sub
+
+' @desc 가장자리 전각 공백이 든 값을 엑셀처럼 다른 값으로 다루는지 검증함
+Public Sub Test_PL_EdgeWideSpace()
+    Dim ws As Worksheet, r As Object, fw As String
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    fw = ChrW(&H3000)
+    ' AutoFilter는 앞뒤 ASCII 공백만 무시한다. Trim$으로 키를 만들면 2, 4행이 "abc"로 합쳐져 숨는다(T6)
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    ws.Range("A2").Value2 = fw & "abc"
+    ws.Range("A3").Value2 = " abc "
+    ws.Range("A4").Value2 = "abc" & fw
+    ws.Range("A5").Value2 = fw
+
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, "abc", False, False, False)
+    LogShim.AssertEq "pl_fw_include_rows", "3", VisibleRowList(ws)
+    LogShim.AssertEq "pl_fw_include_selfcheck", "", CStr(r("SelfCheckNote"))
+
+    ' 검색어의 전각 공백도 지우지 않는다. 전각 공백만 든 셀은 빈칸이 아니라 값이다
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, _
+                                   " " & fw & "abc " & vbLf & fw, False, False, False)
+    LogShim.AssertEq "pl_fw_token_rows", "2,5", VisibleRowList(ws)
+    LogShim.AssertEq "pl_fw_token_selfcheck", "", CStr(r("SelfCheckNote"))
+
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, "abc", True, False, False)
+    LogShim.AssertEq "pl_fw_exclude_rows", "2,4,5", VisibleRowList(ws)
+    LogShim.AssertEq "pl_fw_exclude_selfcheck", "", CStr(r("SelfCheckNote"))
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_fw_error", "", Err.Description
+    DropSheet
+End Sub

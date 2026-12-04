@@ -43,8 +43,9 @@ AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유�
    텍스트 셀은 `TEXT(표식 ChrW(&HE000) & 값, NormFmt(fmtLocal))`에서 표식을 지운 값이 키
    (`modColumnScan.TextKey`/`RenderTextBlock`). 표식이 숫자/날짜 강제 해석을 막는다. 판정은 `TEXT(표식&"x")` 불변 여부.
 8. **공백(P16/P16b)**: AutoFilter는 앞뒤 ASCII 공백만 무시한다("a" = "a " = " a", "1,234 " = "1,234",
-   공백만 셀 = 빈칸). 전각 공백/NBSP/탭/줄바꿈/내부 공백은 구분. 그래서 모든 키는 `Trim$`이고
-   그보다 넓은 정규화는 금지.
+   공백만 셀 = 빈칸). 전각 공백/NBSP/탭/줄바꿈/내부 공백은 구분. 그래서 모든 키와 검색어는
+   `modTextKey.TrimSpaces`(ASCII 공백만)로 다듬고 그보다 넓은 정규화는 금지. VBA `Trim$`은 전각 공백(U+3000)도
+   지워 엑셀이 구분하는 값을 합치므로 키에 쓰지 않는다(T6, 회귀 소유자 `Test_PL_EdgeWideSpace`).
 9. **렌더 서식 = 로컬 + 토큰 치환(P17/P17b, 이슈 #1)**: 영문 `NumberFormat`은 내장 로캘 서식(짧은 날짜
    ID 14/22, 통화 5/7, 회계 44)을 미국식으로 돌려줘 틀린다(`1/3/2024`, `($1,234)`). 로컬 서식은 맞지만 TEXT가
    못 읽는 토큰 3종만 `modColumnScan.NormFmt`가 바꾼다: 따옴표 밖 이스케이프 `!c` -> `"c"`(구 `!` 일괄 제거는
@@ -135,7 +136,8 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modInputParse` | 토큰화(개행/탭, 콤마는 구분자 아님) + 값 후보 해석(통화/괄호음수/%/날짜) |
 | `modMatch` | 2레인 매칭: 완전일치는 렌더키 멤버십 스캔(행계수 부산물), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr |
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
-| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 전체숨김/필드해제, 가시행 계수, 붙여넣은 순서 정렬 |
+| `modTextKey` | 키와 검색어의 가장자리 ASCII 공백 다듬기(`TrimSpaces`) |
+| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 65,536개 한도 거부, 전체숨김/필드해제, 가시행 계수, 붙여넣은 순서 정렬 |
 | `modReport` | 상태/누락/보정/경고 메시지 구성 + 누락 클립보드 복사 |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
 | `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(Displays/RowCountByKey) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) |

@@ -2,6 +2,7 @@ Attribute VB_Name = "modInputParse"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 입력 원문 토큰화와 값 후보 해석 담당
+' @depends modTextKey
 Option Explicit
 
 ' @desc 멀티라인 원문 받아 고유 토큰 배열 반환, 빈 입력 시 빈 배열 반환
@@ -26,10 +27,10 @@ Public Function Tokenize(ByVal sRaw As String) As Variant
         If Mid$(s, first, 1) = """" Then closing = ClosingCellQuote(s, first, separators)
         If closing > 0 Then
             ' 열의 표시키는 앞뒤 공백을 지운 값이다(P16) - 셀 안 값도 같은 규칙
-            t = Trim$(Replace(Mid$(s, first + 1, closing - first - 1), """""", """"))
+            t = modTextKey.TrimSpaces(Replace(Mid$(s, first + 1, closing - first - 1), """""", """"))
             boundary = closing + 1
         Else
-            t = Trim$(Mid$(s, first, boundary - first))
+            t = modTextKey.TrimSpaces(Mid$(s, first, boundary - first))
         End If
         If Len(t) > 0 Then
             If Not seen.exists(t) Then

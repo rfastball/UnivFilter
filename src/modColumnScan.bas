@@ -2,7 +2,7 @@ Attribute VB_Name = "modColumnScan"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 열 1회 스캔해 행별 표시키 자산 구축 담당
-' @depends clsColAsset, clsColSig, clsSet, modLogger
+' @depends clsColAsset, clsColSig, clsSet, modLogger, modTextKey
 Option Explicit
 
 ' 표시 키 규칙 (실측: AutoFilterTest gap-probe-findings.md P4/P6/P7/P11/P12):
@@ -220,7 +220,9 @@ Public Function RenderBlockBulk(ByVal rTarget As Range, ByVal v2 As Variant, _
             If Len(k) = 0 Then k = rTarget.Cells(i, 1).Text   ' 신형/미지 코드만 셀별
             keys(i) = k
         ElseIf VarType(val) = vbString Then
-            keys(i) = Trim$(CStr(val))                   ' 텍스트: 자기 자신 (텍스트 섹션은 아래 RenderTextBlock)
+            keys(i) = Trim$(val)                         ' 텍스트: 자기 자신 (텍스트 섹션은 아래 RenderTextBlock)
+            ' 길이가 줄었을 때만 부른다(행마다 함수 호출을 치르지 않게)
+            If Len(keys(i)) <> Len(val) Then keys(i) = modTextKey.TrimSpaces(CStr(val))
             hasText = True
         ElseIf VarType(val) = vbBoolean Then
             If val Then keys(i) = "TRUE" Else keys(i) = "FALSE"   ' 캐논 (P12)
@@ -231,11 +233,12 @@ Public Function RenderBlockBulk(ByVal rTarget As Range, ByVal v2 As Variant, _
                 rv = rendered(rBase + i - firstRow)
             End If
             If IsError(rv) Then
-                keys(i) = Trim$(rTarget.Cells(i, 1).Text)
+                keys(i) = modTextKey.TrimSpaces(rTarget.Cells(i, 1).Text)
             Else
                 k = CStr(rv)
                 If Len(k) = 0 Then k = rTarget.Cells(i, 1).Text   ' [색] 등 TEXT 빈문자열 폴백
                 keys(i) = Trim$(k)
+                If Len(keys(i)) <> Len(k) Then keys(i) = modTextKey.TrimSpaces(k)
             End If
         Else
             keys(i) = rTarget.Cells(i, 1).Text           ' 방어적 잔여 (Value2는 위 5형뿐)
@@ -317,7 +320,7 @@ Private Function TextKey(ByVal s As String, ByVal fmtLocal As String, ByVal c As
             If Not IsError(rv) Then s = Replace(CStr(rv), TextMark(), "")
         End If
     End If
-    TextKey = Trim$(s)
+    TextKey = modTextKey.TrimSpaces(s)
 End Function
 
 ' 텍스트 섹션 블록의 텍스트 셀 키를 표식 선행 배열 1회 렌더로 덮어쓴다(벌크 경로).
@@ -332,7 +335,7 @@ Private Sub RenderTextBlock(ByVal rTarget As Range, ByVal v2 As Variant, _
         If VarType(v2(i, 1)) = vbString Then
             s = v2(i, 1)
             If InStr(s, TextMark()) > 0 Then
-                keys(i) = Trim$(rTarget.Cells(i, 1).Text)   ' 표식 충돌: 셀별
+                keys(i) = modTextKey.TrimSpaces(rTarget.Cells(i, 1).Text)   ' 표식 충돌: 셀별
             Else
                 n = n + 1
                 rowsOf(n) = i
@@ -354,7 +357,7 @@ Private Sub RenderTextBlock(ByVal rTarget As Range, ByVal v2 As Variant, _
         Else
             rv = out
         End If
-        If Not IsError(rv) Then keys(rowsOf(j)) = Trim$(Replace(CStr(rv), TextMark(), ""))
+        If Not IsError(rv) Then keys(rowsOf(j)) = modTextKey.TrimSpaces(Replace(CStr(rv), TextMark(), ""))
     Next j
 End Sub
 
@@ -399,7 +402,7 @@ Public Function RenderValueKey(ByVal v As Double, ByVal fmt As String) As String
     If fmt = "@" Then
         RenderValueKey = SafeWText(v, "General")   ' @숫자 = General 캐논 (P11, 우주와 대칭)
     Else
-        RenderValueKey = Trim$(SafeWText(v, NormFmt(fmt)))
+        RenderValueKey = modTextKey.TrimSpaces(SafeWText(v, NormFmt(fmt)))
     End If
 End Function
 
@@ -455,7 +458,7 @@ Public Function TryPatchAsset(ByVal asset As clsColAsset, ByVal rngCol As Range,
                 If val Then k = "TRUE" Else k = "FALSE"
             ElseIf VarType(val) = vbDouble Then
                 k = RenderValueKey(CDbl(val), BlockFmtForRow(newSig, r))
-                If Len(k) = 0 Then k = Trim$(rTarget.Cells(r, 1).Text)
+                If Len(k) = 0 Then k = modTextKey.TrimSpaces(rTarget.Cells(r, 1).Text)
             Else
                 k = rTarget.Cells(r, 1).Text
             End If
@@ -560,7 +563,7 @@ Private Function BuildPerCell(ByVal rTarget As Range, ByVal v2 As Variant, _
                 keys(i) = SafeWText(v2(i, 1), NormFmt(f))
             End If
             If Len(keys(i)) = 0 Then keys(i) = c.Text    ' [색] 등 WText 빈문자열 폴백
-            keys(i) = Trim$(keys(i))
+            keys(i) = modTextKey.TrimSpaces(keys(i))
         Else
             keys(i) = rTarget.Cells(i, 1).Text           ' 방어적 잔여 (Value2는 위 5형뿐)
         End If
