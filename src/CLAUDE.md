@@ -57,7 +57,10 @@ AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유�
    전각/반각은 구분한다(`（주）` ≠ `(주)`, `ＡBC` ≠ `ABC`, `ｶﾅ` ≠ `カナ` - 배열 1항목/2항목/등호 스칼라 모두 0행).
    엔진의 텍스트 비교(`StrComp`, Dictionary)는 전각/반각을 같게 본다. 그래서 매칭 판정은 그대로 두고 조건에는
    검색어가 아니라 **열의 실제 표기**를 넘긴다(`clsColAsset.ScanOne`/`ScanCount`가 표기 수집 ->
-   `modMatch.AddSpellings` -> `ApplyDisplays`의 `extraKeys`). 열에 두 표기가 다 있으면 둘 다 조건에 들어간다.
+   `modMatch.AddSpellings` -> `Matched`). 열에 두 표기가 다 있으면 둘 다 조건에 들어간다.
+   **인덱스와 집합은 표기 단위(이진 Dictionary)다**: 표기를 텍스트 비교로 합치면 제외/부분일치의 조건에서 한쪽 표기가
+   빠져 그 행이 숨는다(T7, 회귀 소유자 `Test_PL_MixedWidthIndex`). 같음의 판정은 검색어가 어느 표기를 가리키는지
+   정할 때만 쓴다.
 
 **이 사실들에 반하는 "개선"(서식 파싱 재도입, 타입 잠금 부활, 날짜 특례 추가)을 하지 말 것.**
 새 동작 의문이 생기면 추측하지 말고 AutoFilterTest에 프로브를 추가해 실측한다.
@@ -74,8 +77,8 @@ universe  = 열의 행별 렌더키 배열 RenderedVec (modColumnScan이 블록�
             최초 접근할 때 1회 구축(고카디널 ~180ms), 자산에 캐시
 matched   = 표시레인(토큰 멤버십 스캔, 행계수 부산물) UNION
             값레인(파싱값 -> 블록서식 RenderValueKey 후보키 -> 멤버십)
-적용      = xlFilterValues(matched)            [포함]
-          = xlFilterValues(universe - matched) [제외, clsSet.Difference + 빈칸 "="]
+적용      = xlFilterValues(matched)            [포함, matched = 판정이 같다고 본 열의 표기 전부]
+          = xlFilterValues(universe - matched) [제외, 표기 단위 여집합 + 빈칸 "="]
 missing   = 양 레인 0건 토큰 (팝업 + 클립보드)
 corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정 리포트)
 ```
@@ -140,7 +143,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 65,536개 한도 거부, 전체숨김/필드해제, 가시행 계수, 붙여넣은 순서 정렬 |
 | `modReport` | 상태/누락/보정/경고 메시지 구성 + 누락 클립보드 복사 |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
-| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(Displays/RowCountByKey) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) |
+| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
@@ -149,7 +152,8 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 | `modColAlign` | Ctrl+Shift+H 열 맞춤: 복사한 머리글 목록의 열만 보이게 하고 그 순서로 표 앞쪽에 잘라 끼워 넣음, 자체 실행 취소(OnUndo) 제공 |
 
-인프라(불변): `clsSet`+`modIndexKey`(UnivDB 벤더링 - vendor.manifest, 직접 수정 금지),
+인프라(불변): `clsSet`+`modIndexKey`(UnivDB 벤더링 - vendor.manifest, 직접 수정 금지. 텍스트 비교 고정이라
+엔진은 쓰지 않는다 - 남은 사용처는 `Test_SetEngine`과 `modPerfProbe`),
 `LogShim`(vbaloop 관리), `modLogger`(기본 OFF), Win32 shim 3종, `Utilities.OptimizedMode`.
 
 ### Column data lifecycle + 지문(Signature) 계약
@@ -186,8 +190,8 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 
 - **옵션**: `G_PasteOrder` 세션 기본 OFF, 폼 옵션과 퀵 필터가 공유. **포함 + 완전일치**에서만
   동작(부분일치는 키 하나에 여러 토큰이 걸려 순번이 모호, 제외의 가시행은 붙여넣은 값이 아님).
-- **순번**: `modMatch.ExecuteScan`이 `KeyRank`(표시키 -> 그 키를 처음 매칭한 토큰의 붙여넣기 순번,
-  보정 후보키 포함, vbTextCompare)를 반환. 같은 순번 행은 원래 순서 유지(정렬 안정성 실측).
+- **순번**: `modMatch.ExecuteScan`이 `KeyRank`(열의 표기 -> 그 표기를 처음 매칭한 토큰의 붙여넣기 순번,
+  보정 후보키의 표기 포함, 이진)를 반환. 같은 순번 행은 원래 순서 유지(정렬 안정성 실측).
 - **정렬**(`modApply.SortVisibleByRank`): 필터 중 정렬은 가시행끼리만 자리를 바꾸고 숨김행/필터는 그대로다.
   필터 범위 배열 쓰기는 가시 Area마다 첫 원소부터 다시 채우므로 **보조 순번열에 가시 Area별 조각 쓰기**
   후 네이티브 정렬 1회. 일반 범위는 바로 오른쪽 열이 비어 있을 때만 보조열로 쓰고(아니면 안내 후 건너뜀),

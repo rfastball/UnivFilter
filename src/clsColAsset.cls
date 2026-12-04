@@ -9,16 +9,16 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 열 렌더키 배열/표시키 집합/지문 보관 담당
+' @desc 열 렌더키 배열/표기별 행수 지도/지문 보관 담당
 Option Explicit
 
 ' 지연 우주(docs/tasks/2026-07-10_lazy_universe_design.md): 우주의 원본은 행별
-' 렌더키 배열(RenderedVec)이고, 집합/지도는 그것에 대한 인덱스다. 인덱스를 요구하는
+' 렌더키 배열(RenderedVec)이고, 지도는 그것에 대한 인덱스다. 인덱스를 요구하는
 ' 소비자(제외/부분일치/자가검증)가 처음 나타날 때 1회 지연 구축한다(고카디널 ~180ms).
 
-' 표시 키 집합: AutoFilter가 실제로 매칭하는 문자열의 우주 (빈칸 제외)
-Private mDisplays As clsSet
-' 행수 지도: 표시 키 -> 해당 키의 행수 (적용 자가검증용)
+' 행수 지도: 표기 -> 그 표기의 행수 (빈칸 제외). 키 목록이 곧 열에 있는 표기의 우주다.
+' 이진 비교다: AutoFilter는 전각/반각을 구분하므로(실측) 표기를 합치면 제외/부분일치의
+' 조건에서 한쪽 표기가 빠져 그 행이 숨는다. 대소문자만 다른 표기는 둘 다 넘겨도 결과가 같다.
 Private mRowCountByKey As Object
 Private mBlankCount As Long
 Private mRowCount As Long
@@ -33,10 +33,9 @@ Private mFallbackFormats As Collection
 Private mIndexesBuilt As Boolean
 
 ' @desc 스캔 산출물 주입받아 자산을 초기화함
-Public Sub Init(ByVal displaySet As clsSet, ByVal rowCountByKey As Object, _
+Public Sub Init(ByVal rowCountByKey As Object, _
                 ByVal lBlankCount As Long, ByVal lRowCount As Long, _
                 ByVal sID As String, ByVal sig As clsColSig)
-    Set mDisplays = displaySet
     Set mRowCountByKey = rowCountByKey
     mBlankCount = lBlankCount
     mRowCount = lRowCount
@@ -83,7 +82,6 @@ Public Sub PatchRendered(ByRef rowsChanged() As Long, ByRef newKeys() As String,
     Set mSignature = newSig
     ' 지연 인덱스 무효화 - 다음 소비자 접근 시 RenderedVec에서 재구축
     mIndexesBuilt = False
-    Set mDisplays = Nothing
     Set mRowCountByKey = Nothing
 End Sub
 
@@ -141,11 +139,6 @@ Private Function AddSpelling(ByVal list As String, ByVal k As String) As String
     End If
 End Function
 
-Public Property Get Displays() As clsSet
-    EnsureIndexes
-    Set Displays = mDisplays
-End Property
-
 Public Property Get RowCountByKey() As Object
     EnsureIndexes
     Set RowCountByKey = mRowCountByKey
@@ -171,25 +164,23 @@ Public Property Get Signature() As clsColSig
     Set Signature = mSignature
 End Property
 
-' @desc 표시 키 집합 받아 기대 가시 행수 반환, 미지 키는 0으로 집계
-Public Function ExpectedRows(ByVal keySet As clsSet, ByVal bWithBlanks As Boolean) As Long
+' @desc 표기 딕셔너리 받아 기대 가시 행수 반환, 미지 표기는 0으로 집계
+Public Function ExpectedRows(ByVal keys As Object, ByVal bWithBlanks As Boolean) As Long
     EnsureIndexes
     Dim n As Long, vKey As Variant
-    For Each vKey In keySet.KeysArray
+    For Each vKey In keys.Keys
         If mRowCountByKey.exists(vKey) Then n = n + mRowCountByKey(vKey)
     Next vKey
     If bWithBlanks Then n = n + mBlankCount
     ExpectedRows = n
 End Function
 
-' 지연 인덱스 구축: RenderedVec + 지문 ContentVec 1패스로 집합/행수지도 생성.
-' 누적 규칙은 구 렌더 경로와 동일(빈칸 제외, 대소문자 무시 키).
+' 지연 인덱스 구축: RenderedVec + 지문 ContentVec 1패스로 행수 지도 생성(빈칸 제외, 표기 그대로).
 Private Sub EnsureIndexes()
     If mIndexesBuilt Then Exit Sub
 
     Dim rowByKey As Object
     Set rowByKey = CreateObject("Scripting.Dictionary")
-    rowByKey.CompareMode = vbTextCompare
 
     Dim v2 As Variant
     v2 = mSignature.ContentVec
@@ -202,10 +193,6 @@ Private Sub EnsureIndexes()
         End If
     Next i
 
-    Dim displays As New clsSet
-    displays.LoadFromArray rowByKey.Keys
-
-    Set mDisplays = displays
     Set mRowCountByKey = rowByKey
     mIndexesBuilt = True
 End Sub

@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_Pipeline"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc modFilterRun 파이프라인 e2e 계약 테스트 담당
-' @depends modFilterRun, modCache, modApply, modUnivFilter, modReport, frmFilter01, clsSet, Utilities, ClipboardAPI, LogShim
+' @depends modFilterRun, modCache, modApply, modUnivFilter, modReport, frmFilter01, Utilities, ClipboardAPI, LogShim
 Option Explicit
 
 Private Declare PtrSafe Function GetClipboardOwner Lib "user32" () As LongPtr
@@ -713,3 +713,53 @@ Fail:
     LogShim.AssertEq "pl_fw_error", "", Err.Description
     DropSheet
 End Sub
+
+' @desc 전각/반각 표기가 섞인 열의 제외와 부분일치가 고르지 않은 행을 숨기지 않는지 검증함
+Public Sub Test_PL_MixedWidthIndex()
+    Dim ws As Worksheet, r As Object, body As Range, area As Range
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    ' 인덱스가 두 표기를 한 키로 합치면 조건 배열에 한쪽만 들어가 다른 쪽 행이 숨는다(T7)
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    ws.Range("A2").Value2 = ChrW(&HFF08) & "주" & ChrW(&HFF09) & "가람"
+    ws.Range("A3").Value2 = "(주)가람"
+    ws.Range("A4").Value2 = "other"
+    ws.Range("A5").Value2 = "xyz"
+    ws.Range("A6").Value2 = ChrW(&HFF11) & ChrW(&HFF12) & ChrW(&HFF13)
+    ws.Range("A7").Value2 = "123"
+    Set body = ws.Range("A2:A7")
+    Set area = ws.Range("A1:A7")
+
+    Set r = modFilterRun.RunFilter(body, area, 1, "other", True, False, False)
+    LogShim.AssertEq "pl_mixw_exclude_rows", "2,3,5,6,7", RowList(ws, 2, 7)
+    LogShim.AssertEq "pl_mixw_exclude_selfcheck", "", CStr(r("SelfCheckNote"))
+
+    ' 제외한 값은 두 표기가 함께 숨는다(포함이 두 표기를 함께 보이는 것과 같은 규칙)
+    Set r = modFilterRun.RunFilter(body, area, 1, "123" & vbLf & "xyz", True, False, False)
+    LogShim.AssertEq "pl_mixw_exclude_both_rows", "2,3,4", RowList(ws, 2, 7)
+    LogShim.AssertEq "pl_mixw_exclude_both_matched", CLng(2), CLng(r("MatchedCount"))
+    LogShim.AssertEq "pl_mixw_exclude_both_selfcheck", "", CStr(r("SelfCheckNote"))
+
+    Set r = modFilterRun.RunFilter(body, area, 1, "가람", False, False, True)
+    LogShim.AssertEq "pl_mixw_partial_rows", "2,3", RowList(ws, 2, 7)
+    LogShim.AssertEq "pl_mixw_partial_selfcheck", "", CStr(r("SelfCheckNote"))
+
+    Set r = modFilterRun.RunFilter(body, area, 1, "xyz", True, False, True)
+    LogShim.AssertEq "pl_mixw_partial_exclude_rows", "2,3,4,6,7", RowList(ws, 2, 7)
+    LogShim.AssertEq "pl_mixw_partial_exclude_selfcheck", "", CStr(r("SelfCheckNote"))
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_mixw_error", "", Err.Description
+    DropSheet
+End Sub
+
+' firstRow~lastRow 중 보이는 행 번호를 콤마로 잇는다.
+Private Function RowList(ByVal ws As Worksheet, ByVal firstRow As Long, ByVal lastRow As Long) As String
+    Dim i As Long, s As String
+    For i = firstRow To lastRow
+        If Not ws.Rows(i).Hidden Then s = s & IIf(Len(s) > 0, ",", "") & i
+    Next i
+    RowList = s
+End Function

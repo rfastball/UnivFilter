@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_ColumnScan"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc modColumnScan 자산 구축 계약 단위테스트 담당
-' @depends modMatch, modColumnScan, clsColAsset, clsColSig, clsSet, LogShim
+' @depends modMatch, modColumnScan, clsColAsset, clsColSig, LogShim
 Option Explicit
 
 ' 2026-07 재설계 스펙: 실측 표시 키 규칙(gap-probe-findings.md)을 고정한다.
@@ -22,14 +22,16 @@ Public Sub Test_CS_UniformNumber()
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A4"), "T")
 
-    LogShim.AssertEq "cs_num_displays", CLng(2), asset.Displays.Count
-    LogShim.AssertEq "cs_num_has_comma", True, asset.Displays.Contains("1,000")
+    LogShim.AssertEq "cs_num_displays", CLng(2), asset.RowCountByKey.Count
+    LogShim.AssertEq "cs_num_has_comma", True, asset.RowCountByKey.exists("1,000")
     LogShim.AssertEq "cs_num_blank", CLng(1), asset.BlankCount
     LogShim.AssertEq "cs_num_rows", CLng(4), asset.RowCount
     LogShim.AssertEq "cs_num_rowbykey", CLng(2), CLng(asset.RowCountByKey("1,000"))
 
-    Dim sel As New clsSet
-    sel.Add "1,000"
+    Dim sel As Object
+
+    Set sel = CreateObject("Scripting.Dictionary")
+    sel("1,000") = Empty
     LogShim.AssertEq "cs_num_expected", CLng(2), asset.ExpectedRows(sel, False)
 
     DropSheet
@@ -55,10 +57,10 @@ Public Sub Test_CS_NumFmtNormalize()
     Set asset = modColumnScan.BuildAsset(rng, "T")
     ' 이 서식들은 화면 표시 = AutoFilter 매칭 키(P17/P17b 실측) - 넓은 열의 .Text를 기대값으로 쓴다
     For i = 0 To UBound(cs)
-        LogShim.AssertEq "cs_nf_" & i & "_" & cs(i)(0), True, asset.Displays.Contains(Trim$(ws.Cells(i + 1, 1).Text))
+        LogShim.AssertEq "cs_nf_" & i & "_" & cs(i)(0), True, asset.RowCountByKey.exists(Trim$(ws.Cells(i + 1, 1).Text))
     Next i
-    LogShim.AssertEq "cs_nf_escaped_zero", True, asset.Displays.Contains("120")
-    LogShim.AssertEq "cs_nf_old_strip_gone", False, asset.Displays.Contains("12")
+    LogShim.AssertEq "cs_nf_escaped_zero", True, asset.RowCountByKey.exists("120")
+    LogShim.AssertEq "cs_nf_old_strip_gone", False, asset.RowCountByKey.exists("12")
     ' 벌크(블록별) = 셀별 오라클, 값 레인 후보키도 같은 정규화
     AssertEquiv "numfmt", rng
     LogShim.AssertEq "cs_nf_valuekey", "-1,234", modColumnScan.RenderValueKey(-1234, ws.Cells(5, 1).NumberFormatLocal)
@@ -88,19 +90,19 @@ Public Sub Test_CS_TextSectionFormat()
 
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A12"), "T")
-    LogShim.AssertEq "cs_ts_display", True, asset.Displays.Contains("ID-abc")
-    LogShim.AssertEq "cs_ts_raw_gone", False, asset.Displays.Contains("abc")
-    LogShim.AssertEq "cs_ts_numlike", True, asset.Displays.Contains("ID-123")
-    LogShim.AssertEq "cs_ts_datelike", True, asset.Displays.Contains("ID-2024-01-03")
-    LogShim.AssertEq "cs_ts_hidden_empty", True, asset.Displays.Contains("")
-    LogShim.AssertEq "cs_ts_hidden_gone", False, asset.Displays.Contains("hid")
-    LogShim.AssertEq "cs_ts_acc_trimmed", True, asset.Displays.Contains("acc")
-    LogShim.AssertEq "cs_ts_bang_literal", True, asset.Displays.Contains("Hi!x")
-    LogShim.AssertEq "cs_ts_color", True, asset.Displays.Contains("abg")
-    LogShim.AssertEq "cs_ts_fill_dropped", True, asset.Displays.Contains("abd")
-    LogShim.AssertEq "cs_ts_space_trimmed", True, asset.Displays.Contains("sp")
-    LogShim.AssertEq "cs_ts_marker_collision", True, asset.Displays.Contains("ID-" & mk & "q")
-    LogShim.AssertEq "cs_ts_numpad_trimmed", True, asset.Displays.Contains("1,234")
+    LogShim.AssertEq "cs_ts_display", True, asset.RowCountByKey.exists("ID-abc")
+    LogShim.AssertEq "cs_ts_raw_gone", False, asset.RowCountByKey.exists("abc")
+    LogShim.AssertEq "cs_ts_numlike", True, asset.RowCountByKey.exists("ID-123")
+    LogShim.AssertEq "cs_ts_datelike", True, asset.RowCountByKey.exists("ID-2024-01-03")
+    LogShim.AssertEq "cs_ts_hidden_empty", True, asset.RowCountByKey.exists("")
+    LogShim.AssertEq "cs_ts_hidden_gone", False, asset.RowCountByKey.exists("hid")
+    LogShim.AssertEq "cs_ts_acc_trimmed", True, asset.RowCountByKey.exists("acc")
+    LogShim.AssertEq "cs_ts_bang_literal", True, asset.RowCountByKey.exists("Hi!x")
+    LogShim.AssertEq "cs_ts_color", True, asset.RowCountByKey.exists("abg")
+    LogShim.AssertEq "cs_ts_fill_dropped", True, asset.RowCountByKey.exists("abd")
+    LogShim.AssertEq "cs_ts_space_trimmed", True, asset.RowCountByKey.exists("sp")
+    LogShim.AssertEq "cs_ts_marker_collision", True, asset.RowCountByKey.exists("ID-" & mk & "q")
+    LogShim.AssertEq "cs_ts_numpad_trimmed", True, asset.RowCountByKey.exists("1,234")
     LogShim.AssertEq "cs_ts_blank_count", CLng(0), asset.BlankCount
     LogShim.AssertEq "cs_ts_empty_rows", CLng(2), CLng(asset.RowCountByKey(""))
 
@@ -133,10 +135,10 @@ Public Sub Test_CS_Accounting()
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A2"), "T")
 
-    LogShim.AssertEq "cs_acc_collapsed_pos", True, asset.Displays.Contains(expPos)
-    LogShim.AssertEq "cs_acc_collapsed_zero", True, asset.Displays.Contains(expZero)
+    LogShim.AssertEq "cs_acc_collapsed_pos", True, asset.RowCountByKey.exists(expPos)
+    LogShim.AssertEq "cs_acc_collapsed_zero", True, asset.RowCountByKey.exists(expZero)
     ' 폭 패딩된 .Text는 키가 아니다 (매칭 불가 실측)
-    LogShim.AssertEq "cs_acc_no_padded", False, asset.Displays.Contains(ws.Range("A1").Text)
+    LogShim.AssertEq "cs_acc_no_padded", False, asset.RowCountByKey.exists(ws.Range("A1").Text)
 
     DropSheet
 End Sub
@@ -153,9 +155,9 @@ Public Sub Test_CS_MixedFormats()
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A2"), "T")
 
-    LogShim.AssertEq "cs_mix_displays", CLng(2), asset.Displays.Count
-    LogShim.AssertEq "cs_mix_050", True, asset.Displays.Contains("0.50")
-    LogShim.AssertEq "cs_mix_50pct", True, asset.Displays.Contains("50%")
+    LogShim.AssertEq "cs_mix_displays", CLng(2), asset.RowCountByKey.Count
+    LogShim.AssertEq "cs_mix_050", True, asset.RowCountByKey.exists("0.50")
+    LogShim.AssertEq "cs_mix_50pct", True, asset.RowCountByKey.exists("50%")
 
     DropSheet
 End Sub
@@ -171,7 +173,7 @@ Public Sub Test_CS_HashNarrow()
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A1"), "T")
 
-    LogShim.AssertEq "cs_hash_ideal", True, asset.Displays.Contains("9,876,543")
+    LogShim.AssertEq "cs_hash_ideal", True, asset.RowCountByKey.exists("9,876,543")
     LogShim.AssertEq "cs_hash_width_restored", CDbl(2), ws.Columns("A").ColumnWidth
 
     DropSheet
@@ -205,10 +207,10 @@ Public Sub Test_CS_GeneralNarrow()
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A2"), "T")
 
     ' 좁은 열이어도 캐논형 키로 저장돼야 한다
-    LogShim.AssertEq "cs_gennar_big", True, asset.Displays.Contains(expBig)
-    LogShim.AssertEq "cs_gennar_frac", True, asset.Displays.Contains(expFrac)
+    LogShim.AssertEq "cs_gennar_big", True, asset.RowCountByKey.exists(expBig)
+    LogShim.AssertEq "cs_gennar_frac", True, asset.RowCountByKey.exists(expFrac)
     ' 잘린 현재폭형이 키로 새면 안 된다
-    LogShim.AssertEq "cs_gennar_no_trunc", False, asset.Displays.Contains(narrowBig)
+    LogShim.AssertEq "cs_gennar_no_trunc", False, asset.RowCountByKey.exists(narrowBig)
     ' 폭 복원
     LogShim.AssertEq "cs_gennar_width_restored", CDbl(6), ws.Columns("A").ColumnWidth
 
@@ -227,7 +229,7 @@ Public Sub Test_CS_DateAndText()
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A2"), "T")
 
-    LogShim.AssertEq "cs_date_one_key", CLng(1), asset.Displays.Count
+    LogShim.AssertEq "cs_date_one_key", CLng(1), asset.RowCountByKey.Count
     LogShim.AssertEq "cs_date_two_rows", CLng(2), CLng(asset.RowCountByKey("2024-01-03"))
 
     DropSheet
@@ -251,10 +253,10 @@ Public Sub Test_CS_BlockMixed()
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A5"), "T")
 
     ' 표시 키: "1,000"(블록1) / "2000"(블록2) / "2024-01-03"(블록3)
-    LogShim.AssertEq "cs_block_displays", CLng(3), asset.Displays.Count
-    LogShim.AssertEq "cs_block_comma", True, asset.Displays.Contains("1,000")
-    LogShim.AssertEq "cs_block_plain", True, asset.Displays.Contains("2000")
-    LogShim.AssertEq "cs_block_date", True, asset.Displays.Contains("2024-01-03")
+    LogShim.AssertEq "cs_block_displays", CLng(3), asset.RowCountByKey.Count
+    LogShim.AssertEq "cs_block_comma", True, asset.RowCountByKey.exists("1,000")
+    LogShim.AssertEq "cs_block_plain", True, asset.RowCountByKey.exists("2000")
+    LogShim.AssertEq "cs_block_date", True, asset.RowCountByKey.exists("2024-01-03")
     ' 행수 누적: 블록1 2행, 블록2 2행
     LogShim.AssertEq "cs_block_rows1", CLng(2), CLng(asset.RowCountByKey("1,000"))
     LogShim.AssertEq "cs_block_rows2", CLng(2), CLng(asset.RowCountByKey("2000"))
@@ -278,9 +280,9 @@ Public Sub Test_CS_DataUniformBlankPollution()
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A5"), "T")
 
     ' 데이터 셀만 재판정하면 #,##0 균일 -> 올바른 표시 키
-    LogShim.AssertEq "cs_pollute_displays", CLng(3), asset.Displays.Count
-    LogShim.AssertEq "cs_pollute_comma", True, asset.Displays.Contains("1,000")
-    LogShim.AssertEq "cs_pollute_2k", True, asset.Displays.Contains("2,000")
+    LogShim.AssertEq "cs_pollute_displays", CLng(3), asset.RowCountByKey.Count
+    LogShim.AssertEq "cs_pollute_comma", True, asset.RowCountByKey.exists("1,000")
+    LogShim.AssertEq "cs_pollute_2k", True, asset.RowCountByKey.exists("2,000")
     LogShim.AssertEq "cs_pollute_rows1k", CLng(2), CLng(asset.RowCountByKey("1,000"))
     LogShim.AssertEq "cs_pollute_blank", CLng(1), asset.BlankCount
 
@@ -305,9 +307,9 @@ Public Sub Test_CS_AtNumericCanon()
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A2"), "T")
 
-    LogShim.AssertEq "cs_atnum_canon", True, asset.Displays.Contains("212970000")
-    LogShim.AssertEq "cs_atnum_small", True, asset.Displays.Contains("1234")
-    LogShim.AssertEq "cs_atnum_no_clip", False, asset.Displays.Contains(narrowBig)
+    LogShim.AssertEq "cs_atnum_canon", True, asset.RowCountByKey.exists("212970000")
+    LogShim.AssertEq "cs_atnum_small", True, asset.RowCountByKey.exists("1234")
+    LogShim.AssertEq "cs_atnum_no_clip", False, asset.RowCountByKey.exists(narrowBig)
     ' 값 레인 대칭: RenderValueKey도 General 캐논
     LogShim.AssertEq "cs_atnum_vkey", "212970000", _
         modColumnScan.RenderValueKey(212970000#, "@")
@@ -333,11 +335,11 @@ Public Sub Test_CS_ErrBoolCanon()
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A4"), "T")
 
-    LogShim.AssertEq "cs_errbool_na", True, asset.Displays.Contains("#N/A")
-    LogShim.AssertEq "cs_errbool_div", True, asset.Displays.Contains("#DIV/0!")
-    LogShim.AssertEq "cs_errbool_true", True, asset.Displays.Contains("TRUE")
-    LogShim.AssertEq "cs_errbool_false", True, asset.Displays.Contains("FALSE")
-    LogShim.AssertEq "cs_errbool_no_clip", False, asset.Displays.Contains(narrowNa)
+    LogShim.AssertEq "cs_errbool_na", True, asset.RowCountByKey.exists("#N/A")
+    LogShim.AssertEq "cs_errbool_div", True, asset.RowCountByKey.exists("#DIV/0!")
+    LogShim.AssertEq "cs_errbool_true", True, asset.RowCountByKey.exists("TRUE")
+    LogShim.AssertEq "cs_errbool_false", True, asset.RowCountByKey.exists("FALSE")
+    LogShim.AssertEq "cs_errbool_no_clip", False, asset.RowCountByKey.exists(narrowNa)
 
     DropSheet
 End Sub
@@ -350,13 +352,13 @@ Public Sub Test_CS_ErrorAndEmpty()
 
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A1"), "T")
-    LogShim.AssertEq "cs_error_display", True, asset.Displays.Contains("#N/A")
+    LogShim.AssertEq "cs_error_display", True, asset.RowCountByKey.exists("#N/A")
 
     ' 빈 열: 주입 범위를 신뢰하므로 전 행이 빈칸으로 집계된다
     Set asset = modColumnScan.BuildAsset(ws.Range("C1:C5"), "T")
     LogShim.AssertEq "cs_empty_rows", CLng(5), asset.RowCount
     LogShim.AssertEq "cs_empty_blanks", CLng(5), asset.BlankCount
-    LogShim.AssertEq "cs_empty_displays", CLng(0), asset.Displays.Count
+    LogShim.AssertEq "cs_empty_displays", CLng(0), asset.RowCountByKey.Count
 
     DropSheet
 End Sub
@@ -389,11 +391,11 @@ Public Sub Test_CS_CondFormatRender()
     Set asset = modColumnScan.BuildAsset(ws.Range("A1:A2"), "T")
 
     ' 기본서식 캐논형이 키여야 AutoFilter가 매칭(CF형은 0건 무음실패)
-    LogShim.AssertEq "cs_cf_comma_base", True, asset.Displays.Contains(oracleComma)
-    LogShim.AssertEq "cs_cf_gen_base", True, asset.Displays.Contains(oracleGen)
+    LogShim.AssertEq "cs_cf_comma_base", True, asset.RowCountByKey.exists(oracleComma)
+    LogShim.AssertEq "cs_cf_gen_base", True, asset.RowCountByKey.exists(oracleGen)
     ' CF형이 키로 새면 안 된다
-    LogShim.AssertEq "cs_cf_no_cfform_comma", False, asset.Displays.Contains(ws.Range("A1").Text)
-    LogShim.AssertEq "cs_cf_no_cfform_gen", False, asset.Displays.Contains(ws.Range("A2").Text)
+    LogShim.AssertEq "cs_cf_no_cfform_comma", False, asset.RowCountByKey.exists(ws.Range("A1").Text)
+    LogShim.AssertEq "cs_cf_no_cfform_gen", False, asset.RowCountByKey.exists(ws.Range("A2").Text)
 
     ws.Range("A1:A2").FormatConditions.Delete
     DropSheet
@@ -523,10 +525,10 @@ Public Sub Test_CS_FallbackMatch()
             Set expected = modMatch.Execute(tokens, fast, False, True)
             Set actual = modMatch.Execute(tokens, fallback, False, True)
             If CStr(tokens(0)) = "1.44" Then
-                LogShim.AssertEq tag & "_oracle", True, expected("Matched").Contains("1.4")
+                LogShim.AssertEq tag & "_oracle", True, expected("Matched").exists("1.4")
             End If
             LogShim.AssertEq tag & "_count", expected("Matched").Count, actual("Matched").Count
-            LogShim.AssertEq tag & "_keys", CLng(0), expected("Matched").Difference(actual("Matched")).Count
+            LogShim.AssertEq tag & "_keys", CLng(0), KeysNotIn(expected("Matched"), actual("Matched"))
             LogShim.AssertEq tag & "_missing", Join(expected("Missing"), "|"), Join(actual("Missing"), "|")
             LogShim.AssertEq tag & "_corrections", expected("Corrections").Count, actual("Corrections").Count
             For Each key In expected("Corrections").Keys
@@ -612,10 +614,9 @@ Private Sub AssertEquiv(ByVal cas As String, ByVal rng As Range)
     LogShim.AssertEq cas & "_bulk_ok", True, okBulk
     If Not okBulk Then Exit Sub
 
-    ' 집계: 현행 누적 규칙과 동일(빈칸 제외 행수 합산, 대소문자 무시 키)
+    ' 집계: 현행 누적 규칙과 동일(빈칸 제외 행수 합산, 표기 그대로)
     Dim rbk2 As Object
     Set rbk2 = CreateObject("Scripting.Dictionary")
-    rbk2.CompareMode = vbTextCompare
     Dim i As Long
     For i = 1 To nRows
         If Not IsEmpty(v2(i, 1)) Then rbk2(keys(i)) = rbk2(keys(i)) + 1
@@ -623,7 +624,7 @@ Private Sub AssertEquiv(ByVal cas As String, ByVal rng As Range)
 
     ' 전수 대조: 빈칸 수 / 키 집합+행수
     LogShim.AssertEq cas & "_blank", CLng(asset.BlankCount), CLng(blank2)
-    LogShim.AssertEq cas & "_nkeys", CLng(asset.Displays.Count), CLng(rbk2.Count)
+    LogShim.AssertEq cas & "_nkeys", CLng(asset.RowCountByKey.Count), CLng(rbk2.Count)
 
     Dim k As Variant, mis As String
     For Each k In rbk2.Keys
@@ -670,3 +671,11 @@ Private Sub DropSheet()
     On Error GoTo 0
     Application.DisplayAlerts = prev
 End Sub
+
+' a의 키 가운데 b에 없는 것의 수
+Private Function KeysNotIn(ByVal a As Object, ByVal b As Object) As Long
+    Dim k As Variant
+    For Each k In a.Keys
+        If Not b.exists(k) Then KeysNotIn = KeysNotIn + 1
+    Next k
+End Function

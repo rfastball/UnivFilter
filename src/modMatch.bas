@@ -2,7 +2,7 @@ Attribute VB_Name = "modMatch"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 토큰과 열 자산의 2레인 매칭 판정 담당
-' @depends modInputParse, modColumnScan, clsSet, clsColAsset, clsColSig
+' @depends modInputParse, modColumnScan, clsColAsset, clsColSig
 Option Explicit
 
 ' 지연 우주(Stage C): RenderedVec 보유 자산의 완전일치는 인덱스(집합) 없이
@@ -11,6 +11,10 @@ Option Explicit
 ' "파싱값이 블록 서식으로 렌더되면 우주에 어떤 키인가"(RenderValueKey) 후보의
 ' 멤버십 - 셀별 폴백도 같은 경로를 사용한다. 부분일치는 지연 인덱스 경로
 ' (구축 1회, MatchedRows=-1). 렌더 배열이 없는 Init 자산(빈 범위/테스트)은 표시 레인만.
+'
+' Matched는 조건 배열에 그대로 넘길 표기의 집합(이진 Dictionary)이다. 판정(텍스트 비교)이 같다고 본
+' 열의 표기를 전부 담는다 - AutoFilter는 전각/반각을 구분해 검색어가 아니라 열의 표기를 넘겨야 한다(실측).
+' MatchedCount는 적중한 검색어/후보의 수(표기가 여럿이어도 값 하나)이고, 인덱스 경로에서는 표기 수다.
 
 ' @desc 토큰 배열과 자산 받아 매칭/누락/보정 결과 반환, 토큰 없으면 빈 결과 반환
 Public Function Execute(ByVal vTokens As Variant, ByVal asset As clsColAsset, _
@@ -24,23 +28,24 @@ Public Function Execute(ByVal vTokens As Variant, ByVal asset As clsColAsset, _
     Dim result As Object
     Set result = CreateObject("Scripting.Dictionary")
 
-    Dim matched As New clsSet
+    Dim matched As Object
+    Set matched = CreateObject("Scripting.Dictionary")
     Dim corrections As Object
     Set corrections = CreateObject("Scripting.Dictionary")
     Dim missing As New Collection
 
     Dim i As Long, t As String, keys As Variant
     If IsArray(vTokens) Then
-        If bPartial Then
-            ' 검색어마다 전체 키 배열을 복사하지 않고 실행 안에서 재사용한다.
-            If CountTokens(vTokens) > 0 Then
-                keys = asset.Displays.KeysArray
+        ' 검색어마다 전체 키 배열을 복사하지 않고 실행 안에서 재사용한다.
+        If CountTokens(vTokens) > 0 Then
+            keys = asset.RowCountByKey.Keys
+            If bPartial Then
                 If TryPartialAho(keys, vTokens, matched, missing) Then GoTo Done
             End If
         End If
         For i = LBound(vTokens) To UBound(vTokens)
             t = CStr(vTokens(i))
-            If Not MatchToken(t, asset, bPartial, matched, keys) Then
+            If Not MatchToken(t, bPartial, matched, keys) Then
                 missing.Add t
             End If
         Next i
@@ -52,7 +57,7 @@ Done:
     result("Missing") = ToStringArray(missing)
     result("InputCount") = CountTokens(vTokens)
     result("MatchedRows") = -1&              ' 인덱스 경로: 계수는 ExpectedRows가 담당
-    Set result("ExtraKeys") = CreateObject("Scripting.Dictionary")
+    result("MatchedCount") = matched.Count
     Set result("KeyRank") = CreateObject("Scripting.Dictionary")   ' 정렬은 렌더 자산 전용
     Set Execute = result
 End Function
@@ -65,18 +70,19 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     Dim result As Object
     Set result = CreateObject("Scripting.Dictionary")
 
-    Dim matched As New clsSet
+    Dim matched As Object
+    Set matched = CreateObject("Scripting.Dictionary")
     Dim corrections As Object
     Set corrections = CreateObject("Scripting.Dictionary")
     Dim missing As New Collection
     Dim rows As Long
-    ' 매칭 키의 다른 표기(전각/반각 등). matched(clsSet)는 텍스트 비교라 값당 한 표기만 담는다.
-    Dim extra As Object
-    Set extra = CreateObject("Scripting.Dictionary")
-    ' 표시키 -> 그 키를 처음 매칭한 토큰의 붙여넣기 순번(1부터, 붙여넣은 순서 정렬용)
+    ' 표기 -> 그 표기를 처음 매칭한 토큰의 붙여넣기 순번(1부터, 붙여넣은 순서 정렬용)
     Dim keyRank As Object
     Set keyRank = CreateObject("Scripting.Dictionary")
-    keyRank.CompareMode = vbTextCompare
+    ' 적중한 검색어/후보(텍스트 비교로 한 값) - 개수가 MatchedCount
+    Dim hits As Object
+    Set hits = CreateObject("Scripting.Dictionary")
+    hits.CompareMode = vbTextCompare
 
     Dim nTok As Long
     nTok = CountTokens(vTokens)
@@ -148,8 +154,8 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     For i = LBound(vTokens) To UBound(vTokens)
         t = CStr(vTokens(i))
         If Len(tokDict(t)) > 0 Then
-            AddSpellings matched, extra, tokDict(t)
-            If Not keyRank.exists(t) Then keyRank(t) = i - LBound(vTokens) + 1
+            AddSpellings matched, keyRank, tokDict(t), i - LBound(vTokens) + 1
+            hits(t) = Empty
         ElseIf candsByTok.exists(t) Then
             parts = Split(candsByTok(t), vbNullChar)
             corr = ""
@@ -162,8 +168,8 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
                     sp = candDict(ck)
                 End If
                 If Len(sp) > 0 Then
-                    AddSpellings matched, extra, sp
-                    If Not keyRank.exists(ck) Then keyRank(ck) = i - LBound(vTokens) + 1
+                    AddSpellings matched, keyRank, sp, i - LBound(vTokens) + 1
+                    hits(ck) = Empty
                     If Len(corr) > 0 Then corr = corr & ", "
                     corr = corr & ck
                     anyHit = True
@@ -185,20 +191,19 @@ Done:
     result("Missing") = ToStringArray(missing)
     result("InputCount") = nTok
     result("MatchedRows") = rows
+    result("MatchedCount") = hits.Count
     Set result("KeyRank") = keyRank
-    Set result("ExtraKeys") = extra
     Set ExecuteScan = result
 End Function
 
-' 스캔이 모은 열의 실제 표기(vbNullChar 구분)를 적용 대상에 넣는다. 첫 표기는 matched로,
-' 대소문자 말고도 다른 나머지 표기는 extra로 보낸다(AutoFilter는 대소문자만 무시 - 실측).
-Private Sub AddSpellings(ByVal matched As clsSet, ByVal extra As Object, ByVal spellings As String)
-    Dim parts() As String, i As Long, first As String
+' 스캔이 모은 열의 실제 표기(vbNullChar 구분)를 전부 적용 대상에 넣고, 처음 보는 표기에 순번을 적는다.
+Private Sub AddSpellings(ByVal matched As Object, ByVal keyRank As Object, _
+                         ByVal spellings As String, ByVal rank As Long)
+    Dim parts() As String, i As Long
     parts = Split(spellings, vbNullChar)
-    matched.Add parts(0)
-    first = LCase$(parts(0))
-    For i = 1 To UBound(parts)
-        If LCase$(parts(i)) <> first Then extra(parts(i)) = Empty
+    For i = 0 To UBound(parts)
+        matched(parts(i)) = Empty
+        If Not keyRank.exists(parts(i)) Then keyRank(parts(i)) = rank
     Next i
 End Sub
 
@@ -223,26 +228,21 @@ Private Function BlockFormats(ByVal asset As clsColAsset) As Collection
 End Function
 
 ' 토큰 1개를 매칭한다(부분일치 또는 렌더 배열 없는 자산의 표시 레인). 성공 시 True.
-Private Function MatchToken(ByVal t As String, ByVal asset As clsColAsset, _
-                            ByVal bPartial As Boolean, ByVal matched As clsSet, _
-                            ByRef keys As Variant) As Boolean
-    Dim hit As Boolean
-
-    If bPartial Then
-        ' 부분일치: 표시 키 전수 스캔 (적용은 여전히 정확한 키 배열)
-        Dim k As Long
-        For k = LBound(keys) To UBound(keys)
-            If InStr(1, CStr(keys(k)), t, vbTextCompare) > 0 Then
-                matched.Add keys(k)
-                hit = True
-            End If
-        Next k
-    ElseIf asset.Displays.Contains(t) Then
-        matched.Add t
-        hit = True
-    End If
-
-    MatchToken = hit
+' 표기 전수 스캔: 걸린 표기를 전부 모은다(적용은 여전히 정확한 표기 배열).
+Private Function MatchToken(ByVal t As String, ByVal bPartial As Boolean, _
+                            ByVal matched As Object, ByRef keys As Variant) As Boolean
+    Dim k As Long, hit As Boolean
+    For k = LBound(keys) To UBound(keys)
+        If bPartial Then
+            hit = (InStr(1, CStr(keys(k)), t, vbTextCompare) > 0)
+        Else
+            hit = (StrComp(CStr(keys(k)), t, vbTextCompare) = 0)
+        End If
+        If hit Then
+            matched(keys(k)) = Empty
+            MatchToken = True
+        End If
+    Next k
 End Function
 
 ' Collection의 문자열을 0-기반 배열로 변환한다(비면 빈 배열).
@@ -271,7 +271,7 @@ End Function
 
 ' shortcut: 합성 벤치의 보수적 기준. 실제 데이터에서 역전되면 기준만 재측정한다.
 Private Function TryPartialAho(ByRef keys As Variant, ByRef tokens As Variant, _
-                               ByVal matched As clsSet, ByVal missing As Collection) As Boolean
+                               ByVal matched As Object, ByVal missing As Collection) As Boolean
     Dim n As Long, count As Long, i As Long, total As Double, threshold As Long, cap As Long
     n = CountTokens(tokens)
     If n < 10 Then Exit Function
@@ -302,7 +302,7 @@ Private Function TryPartialAho(ByRef keys As Variant, ByRef tokens As Variant, _
 End Function
 
 Private Sub PartialAho(ByRef keys As Variant, ByRef tokens As Variant, _
-                       ByVal result As clsSet, ByVal missing As Collection, ByVal cap As Long)
+                       ByVal result As Object, ByVal missing As Collection, ByVal cap As Long)
     Dim i As Long, j As Long, c As Long, s As Long, node As Long
     Dim n As Long, text As String, asciiKey As Boolean
     Dim goToState() As Long, fail() As Long, output() As Long, suffix() As Long
@@ -387,7 +387,7 @@ Private Sub PartialAho(ByRef keys As Variant, ByRef tokens As Variant, _
                 End If
             Next j
         End If
-        If matched Then result.Add keys(i)
+        If matched Then result(keys(i)) = Empty
     Next i
     For i = LBound(tokens) To UBound(tokens)
         If Not tokenHit(i) Then missing.Add CStr(tokens(i))

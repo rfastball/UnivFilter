@@ -23,7 +23,7 @@ Public Sub Test_G2_CacheHit()
     Set a2 = modCache.GetColumnAsset(ws.Range("A1:A2"))
 
     LogShim.AssertEq "g2_hit_same_object", True, (a1 Is a2)
-    LogShim.AssertEq "g2_hit_content", True, a1.Displays.Contains("AA")
+    LogShim.AssertEq "g2_hit_content", True, a1.RowCountByKey.exists("AA")
 
     DropSheet
 End Sub
@@ -36,7 +36,7 @@ Public Sub Test_G2_StaleRebuild()
 
     Dim a1 As clsColAsset
     Set a1 = modCache.GetColumnAsset(ws.Range("A1:A1"))
-    LogShim.AssertEq "g2_before_edit", True, a1.Displays.Contains("AA")
+    LogShim.AssertEq "g2_before_edit", True, a1.RowCountByKey.exists("AA")
 
     ' 시트 편집만 (수동 무효화 없음 - 지문이 관측으로 잡아야 한다).
     ' 값만 바뀌면 증분 패치가 같은 자산을 제자리 갱신한다 (불변식은 내용 신선도).
@@ -46,8 +46,8 @@ Public Sub Test_G2_StaleRebuild()
     Set a2 = modCache.GetColumnAsset(ws.Range("A1:A1"))
 
     LogShim.AssertEq "g2_patched_same_object", True, (a1 Is a2)
-    LogShim.AssertEq "g2_rebuilt_content", True, a2.Displays.Contains("ZZ")
-    LogShim.AssertEq "g2_rebuilt_old_gone", False, a2.Displays.Contains("AA")
+    LogShim.AssertEq "g2_rebuilt_content", True, a2.RowCountByKey.exists("ZZ")
+    LogShim.AssertEq "g2_rebuilt_old_gone", False, a2.RowCountByKey.exists("AA")
 
     DropSheet
 End Sub
@@ -76,10 +76,10 @@ Public Sub Test_G2_PatchTransitions()
     Set a2 = modCache.GetColumnAsset(ws.Range("A1:A4"))
 
     LogShim.AssertEq "g2_patch_same_object", True, (a1 Is a2)
-    LogShim.AssertEq "g2_patch_new_3k", True, a2.Displays.Contains("3,000")
-    LogShim.AssertEq "g2_patch_new_5k", True, a2.Displays.Contains("5,000")
-    LogShim.AssertEq "g2_patch_old_2k_gone", False, a2.Displays.Contains("2,000")
-    LogShim.AssertEq "g2_patch_kept_1k", True, a2.Displays.Contains("1,000")
+    LogShim.AssertEq "g2_patch_new_3k", True, a2.RowCountByKey.exists("3,000")
+    LogShim.AssertEq "g2_patch_new_5k", True, a2.RowCountByKey.exists("5,000")
+    LogShim.AssertEq "g2_patch_old_2k_gone", False, a2.RowCountByKey.exists("2,000")
+    LogShim.AssertEq "g2_patch_kept_1k", True, a2.RowCountByKey.exists("1,000")
     LogShim.AssertEq "g2_patch_blank", CLng(1), a2.BlankCount
     LogShim.AssertEq "g2_patch_rows1k", CLng(1), CLng(a2.RowCountByKey("1,000"))
     LogShim.AssertEq "g2_patch_rowcount", CLng(4), a2.RowCount
@@ -98,13 +98,13 @@ Public Sub Test_G2_PatchTextSection()
 
     Dim a1 As clsColAsset, a2 As clsColAsset
     Set a1 = modCache.GetColumnAsset(ws.Range("A1:A2"))
-    LogShim.AssertEq "g2_ts_pre", True, a1.Displays.Contains("ID-abc")
+    LogShim.AssertEq "g2_ts_pre", True, a1.RowCountByKey.exists("ID-abc")
 
     ws.Range("A1").Value = "'456 "
     Set a2 = modCache.GetColumnAsset(ws.Range("A1:A2"))
     LogShim.AssertEq "g2_ts_same_object", True, (a1 Is a2)
-    LogShim.AssertEq "g2_ts_patched", True, a2.Displays.Contains("ID-456")
-    LogShim.AssertEq "g2_ts_old_gone", False, a2.Displays.Contains("ID-abc")
+    LogShim.AssertEq "g2_ts_patched", True, a2.RowCountByKey.exists("ID-456")
+    LogShim.AssertEq "g2_ts_old_gone", False, a2.RowCountByKey.exists("ID-abc")
     DropSheet
 End Sub
 
@@ -117,7 +117,7 @@ Public Sub Test_G2_FormatEditRebuild()
 
     Dim a1 As clsColAsset
     Set a1 = modCache.GetColumnAsset(ws.Range("A1:A1"))
-    LogShim.AssertEq "g2_fmt_before", True, a1.Displays.Contains("1,000")
+    LogShim.AssertEq "g2_fmt_before", True, a1.RowCountByKey.exists("1,000")
 
     ' 값 불변, 서식만 변경 (SheetChange 미발화 상황)
     ws.Range("A1").NumberFormat = "0.00"
@@ -125,8 +125,8 @@ Public Sub Test_G2_FormatEditRebuild()
     Dim a2 As clsColAsset
     Set a2 = modCache.GetColumnAsset(ws.Range("A1:A1"))
     LogShim.AssertEq "g2_fmt_new_object", False, (a1 Is a2)
-    LogShim.AssertEq "g2_fmt_new_key", True, a2.Displays.Contains("1000.00")
-    LogShim.AssertEq "g2_fmt_old_gone", False, a2.Displays.Contains("1,000")
+    LogShim.AssertEq "g2_fmt_new_key", True, a2.RowCountByKey.exists("1000.00")
+    LogShim.AssertEq "g2_fmt_old_gone", False, a2.RowCountByKey.exists("1,000")
 
     DropSheet
 End Sub
@@ -149,7 +149,7 @@ Public Sub Test_G2_PerColumnIsolation()
     Set ca2 = modCache.GetColumnAsset(ws.Range("A1:A1"))
     Set cb2 = modCache.GetColumnAsset(ws.Range("B1:B1"))
 
-    LogShim.AssertEq "g2_iso_a_fresh", True, ca2.Displays.Contains("ZZ")   ' 편집된 A는 갱신(패치)
+    LogShim.AssertEq "g2_iso_a_fresh", True, ca2.RowCountByKey.exists("ZZ")   ' 편집된 A는 갱신(패치)
     LogShim.AssertEq "g2_iso_b_hit", True, (cb1 Is cb2)        ' 무관한 B는 적중(스래싱 없음)
 
     DropSheet
@@ -180,9 +180,9 @@ Public Sub Test_G2_IndexBuildRetry()
     Dim sig As New clsColSig, asset As New clsColAsset
     sig.Init 2, values, False, "General", Nothing, False
     asset.InitRendered keys, 0, 2, "retry", sig
-    Dim displays As clsSet, errNum As Long
+    Dim idx As Object, errNum As Long
     On Error Resume Next
-    Set displays = asset.Displays
+    Set idx = asset.RowCountByKey
     errNum = Err.Number
     On Error GoTo 0
     LogShim.AssertEq "g2_index_first_failed", True, errNum <> 0
@@ -191,10 +191,10 @@ Public Sub Test_G2_IndexBuildRetry()
     ReDim values(1 To 2, 1 To 1)
     values(1, 1) = "AA": values(2, 1) = "AA"
     sig.Init 2, values, False, "General", Nothing, False
-    Set displays = asset.Displays
-    LogShim.AssertEq "g2_index_retry_ready", False, displays Is Nothing
-    If displays Is Nothing Then Exit Sub
-    LogShim.AssertEq "g2_index_retry_displays", CLng(1), displays.Count
+    Set idx = asset.RowCountByKey
+    LogShim.AssertEq "g2_index_retry_ready", False, idx Is Nothing
+    If idx Is Nothing Then Exit Sub
+    LogShim.AssertEq "g2_index_retry_displays", CLng(1), idx.Count
     LogShim.AssertEq "g2_index_retry_rows", CLng(2), CLng(asset.RowCountByKey("AA"))
 End Sub
 

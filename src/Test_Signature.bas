@@ -134,8 +134,8 @@ Public Sub Test_Sig_ErrorCellCacheHit()
     ws.Range("A2").Formula = "=1/0"
     Dim a3 As clsColAsset
     Set a3 = modCache.GetColumnAsset(ws.Range("A1:A4"))
-    LogShim.AssertEq "sig_errcell_change_new", True, a3.Displays.Contains("#DIV/0!")
-    LogShim.AssertEq "sig_errcell_change_old", False, a3.Displays.Contains("#N/A")
+    LogShim.AssertEq "sig_errcell_change_new", True, a3.RowCountByKey.exists("#DIV/0!")
+    LogShim.AssertEq "sig_errcell_change_old", False, a3.RowCountByKey.exists("#N/A")
 
     modCache.ClearCache
     DropSheet

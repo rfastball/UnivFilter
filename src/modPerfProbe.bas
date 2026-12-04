@@ -62,7 +62,7 @@ Private Sub MeasureFormat(ByVal tag As String, ByVal numFmt As String, ByVal nRo
     Set asset = modColumnScan.BuildAsset(rng, "PERF")
     LogShim.LogEvent "perf_buildasset", _
         Array("fmt", "rows", "ms", "displays"), _
-        Array(tag, nRows, CLng((Timer - t0) * 1000!), asset.Displays.Count)
+        Array(tag, nRows, CLng((Timer - t0) * 1000!), asset.RowCountByKey.Count)
 End Sub
 
 ' 고유값 100%(중복 없음) 균일 열: 중복제거 이득이 0인 최악 경우.
@@ -87,7 +87,7 @@ Private Sub MeasureHighCardinality(ByVal nRows As Long)
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(rng, "PERF")
     LogShim.LogEvent "perf_buildasset", Array("fmt", "rows", "ms", "displays"), _
-        Array("uniq100pct", nRows, CLng((Timer - t0) * 1000!), asset.Displays.Count)
+        Array("uniq100pct", nRows, CLng((Timer - t0) * 1000!), asset.RowCountByKey.Count)
 End Sub
 
 ' 블록 구조 혼합 열(전반/후반 서로 다른 서식): 이진 분할 이득 측정.
@@ -117,7 +117,7 @@ Private Sub MeasureBlockMixed(ByVal nRows As Long)
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(rng, "PERF")
     LogShim.LogEvent "perf_buildasset", Array("fmt", "rows", "ms", "displays"), _
-        Array("block_mixed3", nRows, CLng((Timer - t0) * 1000!), asset.Displays.Count)
+        Array("block_mixed3", nRows, CLng((Timer - t0) * 1000!), asset.RowCountByKey.Count)
 End Sub
 
 ' 혼합 서식 열(행마다 다른 서식): 셀별 폴백의 실제 비용(병리적 최악).
@@ -149,7 +149,7 @@ Private Sub MeasureMixedFormat(ByVal nRows As Long)
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(rng, "PERF")
     LogShim.LogEvent "perf_buildasset", Array("fmt", "rows", "ms", "displays"), _
-        Array("mixed_fmt", nRows, CLng((Timer - t0) * 1000!), asset.Displays.Count)
+        Array("mixed_fmt", nRows, CLng((Timer - t0) * 1000!), asset.RowCountByKey.Count)
 End Sub
 
 ' 데이터 균일 + 빈칸 같은 서식(열 전체 서식): 오판 없음 기대(단일 고속 경로).
@@ -171,7 +171,7 @@ Private Sub MeasureBlanksSameFmt(ByVal nRows As Long)
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(rng, "PERF")
     LogShim.LogEvent "perf_buildasset", Array("fmt", "rows", "ms", "displays"), _
-        Array("blank_samefmt", nRows, CLng((Timer - t0) * 1000!), asset.Displays.Count)
+        Array("blank_samefmt", nRows, CLng((Timer - t0) * 1000!), asset.RowCountByKey.Count)
 End Sub
 
 ' 데이터 균일 + 빈칸만 다른 서식(General): NumberFormatLocal Null 오판 -> 분할 폭증.
@@ -197,7 +197,7 @@ Private Sub MeasureBlanksDiffFmt(ByVal nRows As Long)
     Dim asset As clsColAsset
     Set asset = modColumnScan.BuildAsset(rng, "PERF")
     LogShim.LogEvent "perf_buildasset", Array("fmt", "rows", "ms", "displays"), _
-        Array("blank_difffmt", nRows, CLng((Timer - t0) * 1000!), asset.Displays.Count)
+        Array("blank_difffmt", nRows, CLng((Timer - t0) * 1000!), asset.RowCountByKey.Count)
 End Sub
 
 ' 진단: 빈칸 제외 데이터 셀만의 NumberFormatLocal이 균일값을 값싸게 주는가?
@@ -354,17 +354,14 @@ Public Sub RunStagePerf()
     Next i
     LogShim.LogEvent "stage", Array("op", "ms"), Array("renderloop", CLng((Timer - t0) * 1000!))
 
-    ' 단계 3: displays + rowByKey만
+    ' 단계 3: rowByKey만
     t0 = Timer
-    Dim displays As New clsSet
     Dim rowByKey As Object
     Set rowByKey = CreateObject("Scripting.Dictionary")
-    rowByKey.CompareMode = vbTextCompare
     Dim k As String
     For i = 1 To N
         k = keys(i)
         If Len(k) > 0 Then
-            displays.Add k
             If rowByKey.exists(k) Then
                 rowByKey(k) = rowByKey(k) + 1
             Else
@@ -694,7 +691,7 @@ Private Sub MeasureExec(ByVal tag As String, ByVal nBlk As Long, ByVal kind As S
     Next j
     Dim totalMs As Double
     totalMs = (Timer - t0) * 1000!
-    Dim matched As clsSet
+    Dim matched As Object
     Set matched = outcome("Matched")
     LogShim.LogEvent "vlane", _
         Array("case", "blocks", "kind", "tokens", "perOpMs", "matched"), _

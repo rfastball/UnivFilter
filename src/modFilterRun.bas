@@ -2,7 +2,7 @@ Attribute VB_Name = "modFilterRun"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 필터 실행 파이프라인 오케스트레이션 담당
-' @depends modCache, modInputParse, modMatch, modApply, modReport, clsColAsset, clsSet, Utilities, modLogger, modUnivFilter
+' @depends modCache, modInputParse, modMatch, modApply, modReport, clsColAsset, Utilities, modLogger, modUnivFilter
 Option Explicit
 
 ' 최초 스캔이 이 값을 넘으면 사후 안내(ScanNote). 캐시 적중은 즉시라 미스만 걸린다.
@@ -42,7 +42,7 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     scanMs = CLng((Timer - tScan) * 1000!)
     If scanMs > SCAN_SLOW_MS Then
         result("ScanNote") = "최초 스캔에 " & Format$(scanMs / 1000#, "0.0") & _
-            "초 걸렸습니다(서로 다른 표시값 " & asset.Displays.Count & "개)." & vbCrLf & _
+            "초 걸렸습니다(서로 다른 표시값 " & asset.RowCountByKey.Count & "개)." & vbCrLf & _
             "이 열은 값 종류가 많아 느릴 수 있습니다. 이후에는 캐시되어 빨라집니다."
     End If
 
@@ -57,9 +57,9 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     ' 3. 매칭 (2레인)
     Dim outcome As Object
     Set outcome = modMatch.Execute(tokens, asset, bPartial, bValueCorrection)
-    Dim matched As clsSet
+    Dim matched As Object
     Set matched = outcome("Matched")
-    result("MatchedCount") = matched.Count
+    result("MatchedCount") = outcome("MatchedCount")
     result("Missing") = outcome("Missing")
     ' 스캔 경로는 매칭 행수를 부산물로 반환(-1이면 인덱스 경로 - ExpectedRows로 대체)
     Dim matchedRows As Long
@@ -85,8 +85,12 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
             modApply.ClearField rngFilterArea, lField
             Set applyInfo = EmptyApplyInfo()
         Else
-            Dim comp As clsSet
-            Set comp = asset.Displays.Difference(matched)
+            ' 여집합은 표기 단위다: 열의 표기 중 매칭되지 않은 것을 그대로 남긴다
+            Dim comp As Object, vKey As Variant
+            Set comp = CreateObject("Scripting.Dictionary")
+            For Each vKey In asset.RowCountByKey.Keys
+                If Not matched.exists(vKey) Then comp(vKey) = Empty
+            Next vKey
             If comp.Count = 0 And Not asset.HasBlanks Then
                 modApply.ApplyHideAll rngFilterArea, lField, bStack
                 Set applyInfo = EmptyApplyInfo()
@@ -107,8 +111,7 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
             Set applyInfo = EmptyApplyInfo()
             expectedRows = 0
         Else
-            Set applyInfo = modApply.ApplyDisplays(rngFilterArea, lField, matched, False, bStack, _
-                                                   extraKeys:=outcome("ExtraKeys"))
+            Set applyInfo = modApply.ApplyDisplays(rngFilterArea, lField, matched, False, bStack)
             If matchedRows >= 0 Then
                 expectedRows = matchedRows                        ' 스캔 계수 = 기대 가시행
             Else

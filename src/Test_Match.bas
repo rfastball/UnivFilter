@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_Match"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc modMatch 2레인 매칭 계약 단위테스트 담당
-' @depends modMatch, modColumnScan, clsColAsset, clsSet, LogShim
+' @depends modMatch, modColumnScan, clsColAsset, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_MatchTest"
@@ -48,7 +48,7 @@ Public Sub Test_MT_ValueBridge()
 
     ' "1000" -> "1,000" 자동보정
     Set r = modMatch.Execute(Array("1000"), asset, False, True)
-    LogShim.AssertEq "mt_bridge_comma", True, r("Matched").Contains("1,000")
+    LogShim.AssertEq "mt_bridge_comma", True, r("Matched").exists("1,000")
     LogShim.AssertEq "mt_bridge_comma_corr", "1,000", CStr(r("Corrections")("1000"))
 
     Set r = modMatch.Execute(Array("1000", "0.5"), asset, False)
@@ -85,7 +85,7 @@ Public Sub Test_MT_Partial()
     Dim r As Object
     Set r = modMatch.Execute(Array("app"), asset, True)
     LogShim.AssertEq "mt_partial_hit", CLng(1), r("Matched").Count
-    LogShim.AssertEq "mt_partial_key", True, r("Matched").Contains("Apple")
+    LogShim.AssertEq "mt_partial_key", True, r("Matched").exists("Apple")
 
     ' "0"을 포함하는 표시: 0.50 / 50% / 1,000
     Set r = modMatch.Execute(Array("0"), asset, True)
@@ -97,8 +97,8 @@ End Sub
 
 ' @desc 혼합 부분일치의 겹침과 누락 순서 및 폴백을 검증함
 Public Sub Test_MT_PartialHybrid()
-    Dim displays As clsSet, asset As clsColAsset, emptyMap As Object, actual As Object
-    Dim expected As clsSet, keys As Variant, tokens() As Variant, hit() As Boolean
+    Dim displays As Object, asset As clsColAsset, actual As Object
+    Dim expected As Object, keys As Variant, tokens() As Variant, hit() As Boolean
     Dim spec As Variant, specs As Variant, width As Long, n As Long, i As Long, j As Long
     Dim missing As String, actualMissing As Variant, specials As Variant, value As Variant
     specs = Array(Array(15, 9), Array(15, 10), Array(64, 19), Array(64, 20), _
@@ -107,16 +107,15 @@ Public Sub Test_MT_PartialHybrid()
                      ChrW(&HFF21) & "BC", "a" & vbNullChar & "b", "", "I", ChrW(&H130), ChrW(&H131))
     For Each spec In specs
         width = spec(0): n = spec(1)
-        Set displays = New clsSet
+        Set displays = CreateObject("Scripting.Dictionary")
         For i = 1 To 1025
-            displays.Add String$(width - 6, "x") & Format$(i, "000000")
+            displays(String$(width - 6, "x") & Format$(i, "000000")) = Empty
         Next i
         For Each value In specials
-            displays.Add value
+            displays(value) = Empty
         Next value
-        Set emptyMap = CreateObject("Scripting.Dictionary")
         Set asset = New clsColAsset
-        asset.Init displays, emptyMap, 0, displays.Count, "혼합 단위검증", Nothing
+        asset.Init displays, 0, displays.Count, "혼합 단위검증", Nothing
         ReDim tokens(1 To n)
         For i = 1 To n
             tokens(i) = "MISS" & CStr(i)
@@ -127,13 +126,13 @@ Public Sub Test_MT_PartialHybrid()
         If n = 11 Then tokens(10) = "한글"
         If n = 12 Then tokens(10) = ""
         If n = 13 Then tokens(10) = String$(8193, "x")
-        keys = displays.KeysArray
+        keys = displays.Keys
         ReDim hit(1 To n)
-        Set expected = New clsSet
+        Set expected = CreateObject("Scripting.Dictionary")
         For i = LBound(keys) To UBound(keys)
             For j = 1 To n
                 If InStr(1, CStr(keys(i)), CStr(tokens(j)), vbTextCompare) > 0 Then
-                    expected.Add keys(i)
+                    expected(keys(i)) = Empty
                     hit(j) = True
                 End If
             Next j
@@ -144,7 +143,7 @@ Public Sub Test_MT_PartialHybrid()
         Next j
         Set actual = modMatch.Execute(tokens, asset, True)
         LogShim.AssertEq "mt_hybrid_count", expected.Count, actual("Matched").Count
-        LogShim.AssertEq "mt_hybrid_keys", CLng(0), expected.Difference(actual("Matched")).Count
+        LogShim.AssertEq "mt_hybrid_keys", CLng(0), KeysNotIn(expected, actual("Matched"))
         actualMissing = actual("Missing")
         actualMissing = Join(actualMissing, vbNullChar)
         If Len(actualMissing) > 0 Then actualMissing = actualMissing & vbNullChar
@@ -157,39 +156,31 @@ Public Sub Test_MT_PartialHybrid()
     LogShim.AssertEq "mt_hybrid_empty", CLng(0), actual("Matched").Count
 End Sub
 
-' @desc 제외 여집합(표시 집합 수준)을 검증함
+' @desc 제외 여집합의 재료(매칭 표기가 열의 표기 그대로임)를 검증함
 Public Sub Test_MT_ExcludeComplement()
     Dim asset As clsColAsset
     Set asset = BuildTestAsset()
 
+    ' 여집합은 modFilterRun이 "열의 표기 중 Matched에 없는 것"으로 만든다 - 검색어의 대소문자가 달라도
+    ' Matched에는 열의 표기가 들어가야 그 표기가 여집합에서 빠진다.
     Dim r As Object
-    Set r = modMatch.Execute(Array("Apple"), asset, False)
-
-    Dim comp As clsSet
-    Set comp = asset.Displays.Difference(r("Matched"))
-    LogShim.AssertEq "mt_comp_count", CLng(3), comp.Count
-    LogShim.AssertEq "mt_comp_excluded", False, comp.Contains("Apple")
-    LogShim.AssertEq "mt_comp_kept", True, comp.Contains("1,000")
+    Set r = modMatch.Execute(Array("APPLE"), asset, False)
+    LogShim.AssertEq "mt_comp_excluded", True, r("Matched").exists("Apple")
+    LogShim.AssertEq "mt_comp_count", CLng(3), KeysNotIn(asset.RowCountByKey, r("Matched"))
+    LogShim.AssertEq "mt_comp_kept", False, r("Matched").exists("1,000")
 End Sub
 
 ' 공용 테스트 자산을 만든다.
 Private Function BuildTestAsset() As clsColAsset
-    Dim displays As New clsSet
-    displays.Add "0.50"
-    displays.Add "50%"
-    displays.Add "1,000"
-    displays.Add "Apple"
-
     Dim rbk As Object
     Set rbk = CreateObject("Scripting.Dictionary")
-    rbk.CompareMode = vbTextCompare
     rbk("0.50") = 1
     rbk("50%") = 1
     rbk("1,000") = 1
     rbk("Apple") = 1
 
     Dim asset As New clsColAsset
-    asset.Init displays, rbk, 1, 5, "TEST!A1", Nothing
+    asset.Init rbk, 1, 5, "TEST!A1", Nothing
     Set BuildTestAsset = asset
 End Function
 
@@ -223,4 +214,12 @@ Private Function MissingCount(ByVal r As Object) As Long
     arr = r("Missing")
     MissingCount = UBound(arr) - LBound(arr) + 1
     If MissingCount < 0 Then MissingCount = 0
+End Function
+
+' a의 키 가운데 b에 없는 것의 수
+Private Function KeysNotIn(ByVal a As Object, ByVal b As Object) As Long
+    Dim k As Variant
+    For Each k In a.Keys
+        If Not b.exists(k) Then KeysNotIn = KeysNotIn + 1
+    Next k
 End Function

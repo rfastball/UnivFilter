@@ -30,7 +30,7 @@ Public Function BuildMessages(ByVal outcome As Object, ByVal bExclude As Boolean
 
     ' 상태 메시지
     Dim s As String
-    s = "매칭 " & outcome("Matched").Count & "건"
+    s = "매칭 " & outcome("MatchedCount") & "건"
     If bExclude Then s = s & " 제외"
     If nMissing > 0 Then s = s & ", 누락 " & nMissing & "건"
     If corrections.Count > 0 Then s = s & ", 자동보정 " & corrections.Count & "건"

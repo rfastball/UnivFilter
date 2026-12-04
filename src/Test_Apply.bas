@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_Apply"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc modApply 적용 계약과 스캔-매칭-적용 e2e 테스트 담당
-' @depends modApply, modColumnScan, modMatch, clsColAsset, clsSet, LogShim
+' @depends modApply, modColumnScan, modMatch, clsColAsset, LogShim
 Option Explicit
 
 ' 2026-07 재설계 스펙: xlFilterValues 단일 Tier 적용을 실기 시트로 고정한다.
@@ -15,9 +15,11 @@ Public Sub Test_AP_IncludeArray()
     Set ws = PrepSheet()
     PutTextCol ws, Array("Apple", "Banana", "Cherry")
 
-    Dim sel As New clsSet
-    sel.Add "Apple"
-    sel.Add "Cherry"
+    Dim sel As Object
+
+    Set sel = CreateObject("Scripting.Dictionary")
+    sel("Apple") = Empty
+    sel("Cherry") = Empty
 
     Dim info As Object
     Set info = modApply.ApplyDisplays(ws.Range("A1:A4"), 1, sel, False, False)
@@ -38,8 +40,9 @@ Public Sub Test_AP_ExcludeWithBlanks()
     ws.Range("A4").Value = "BB"
 
     ' "AA" 제외 -> 여집합 {BB} + 빈칸
-    Dim comp As New clsSet
-    comp.Add "BB"
+    Dim comp As Object
+    Set comp = CreateObject("Scripting.Dictionary")
+    comp("BB") = Empty
 
     Dim info As Object
     Set info = modApply.ApplyDisplays(ws.Range("A1:A4"), 1, comp, True, False)
@@ -78,12 +81,16 @@ Public Sub Test_AP_Stack()
     Dim rng As Range
     Set rng = ws.Range("A1:B4")
 
-    Dim s1 As New clsSet
-    s1.Add "X"
+    Dim s1 As Object
+
+    Set s1 = CreateObject("Scripting.Dictionary")
+    s1("X") = Empty
     modApply.ApplyDisplays rng, 1, s1, False, False
 
-    Dim s2 As New clsSet
-    s2.Add "P"
+    Dim s2 As Object
+
+    Set s2 = CreateObject("Scripting.Dictionary")
+    s2("P") = Empty
     modApply.ApplyDisplays rng, 2, s2, False, True   ' Stack: 1열 필터 유지
 
     LogShim.AssertEq "ap_stack_and", CLng(1), modApply.CountVisibleRows(rng)
@@ -107,8 +114,10 @@ Public Sub Test_AP_LongItem()
     ws.Range("A2").Value = longVal
     ws.Range("A3").Value = "BB"
 
-    Dim sel As New clsSet
-    sel.Add longVal
+    Dim sel As Object
+
+    Set sel = CreateObject("Scripting.Dictionary")
+    sel(longVal) = Empty
 
     Dim info As Object
     Set info = modApply.ApplyDisplays(ws.Range("A1:A3"), 1, sel, False, False)
@@ -117,13 +126,13 @@ Public Sub Test_AP_LongItem()
     LogShim.AssertEq "ap_long_visible", CLng(1), modApply.CountVisibleRows(ws.Range("A1:A3"))
 
     ' 2건 스칼라는 유지, 3건부터는 기존 필터를 보존하며 명시적으로 거부.
-    sel.Add String$(300, "B")
+    sel(String$(300, "B")) = Empty
     Set info = modApply.ApplyDisplays(ws.Range("A1:A3"), 1, sel, False, False)
     LogShim.AssertEq "ap_long_pair_mode", "scalar", CStr(info("Mode"))
     ws.Range("A1:A3").AutoFilter Field:=1, Criteria1:="BB"
     Dim oldCriteria As String
     oldCriteria = CStr(ws.AutoFilter.Filters(1).Criteria1)
-    sel.Add String$(300, "C")
+    sel(String$(300, "C")) = Empty
     Dim errNum As Long
     On Error Resume Next
     modApply.ApplyDisplays ws.Range("A1:A3"), 1, sel, False, False
@@ -133,23 +142,23 @@ Public Sub Test_AP_LongItem()
     LogShim.AssertEq "ap_long_preserved", oldCriteria, CStr(ws.AutoFilter.Filters(1).Criteria1)
     LogShim.AssertEq "ap_long_old_row_visible", False, ws.Rows(3).Hidden
 
-    sel.Clear
+    sel.RemoveAll
     Set info = modApply.ApplyDisplays(ws.Range("A1:A3"), 1, sel, False, False)
     LogShim.AssertEq "ap_empty_preserved", oldCriteria, CStr(ws.AutoFilter.Filters(1).Criteria1)
 
     ws.AutoFilterMode = False
     PutTextCol ws, Array(longVal & "*", longVal & "tail", longVal & "?", longVal & "~?", longVal & "Z")
-    sel.Add longVal & "*"
+    sel(longVal & "*") = Empty
     Set info = modApply.ApplyDisplays(ws.Range("A1:A6"), 1, sel, False, False)
     LogShim.AssertEq "ap_long_star_literal", CLng(1), modApply.CountVisibleRows(ws.Range("A1:A6"))
     LogShim.AssertEq "ap_long_star_selected", False, ws.Rows(2).Hidden
-    sel.Add longVal & "~?"
+    sel(longVal & "~?") = Empty
     Set info = modApply.ApplyDisplays(ws.Range("A1:A6"), 1, sel, False, False)
     LogShim.AssertEq "ap_long_pair_literal", CLng(2), modApply.CountVisibleRows(ws.Range("A1:A6"))
     LogShim.AssertEq "ap_long_tilde_selected", False, ws.Rows(5).Hidden
     LogShim.AssertEq "ap_long_question_hidden", True, ws.Rows(4).Hidden
-    sel.Clear
-    sel.Add longVal & "?"
+    sel.RemoveAll
+    sel(longVal & "?") = Empty
     Set info = modApply.ApplyDisplays(ws.Range("A1:A6"), 1, sel, False, False)
     LogShim.AssertEq "ap_long_question_literal", CLng(1), modApply.CountVisibleRows(ws.Range("A1:A6"))
     LogShim.AssertEq "ap_long_question_selected", False, ws.Rows(4).Hidden
@@ -173,9 +182,11 @@ Public Sub Test_AP_ExcludeLongRefused()
     Dim oldCriteria As String
     oldCriteria = CStr(ws.AutoFilter.Filters(1).Criteria1)
 
-    Dim comp As New clsSet
-    comp.Add longVal
-    comp.Add "b"
+    Dim comp As Object
+
+    Set comp = CreateObject("Scripting.Dictionary")
+    comp(longVal) = Empty
+    comp("b") = Empty
     Dim errNum As Long
     On Error Resume Next
     modApply.ApplyDisplays ws.Range("A1:A4"), 1, comp, False, False, bNoDrop:=True
@@ -187,8 +198,8 @@ Public Sub Test_AP_ExcludeLongRefused()
     LogShim.AssertEq "ap_exlong_b_visible", False, ws.Rows(4).Hidden
 
     ' 긴 값만 남기는 경우는 등호 스칼라라 정확하므로 그대로 적용한다.
-    comp.Clear
-    comp.Add longVal
+    comp.RemoveAll
+    comp(longVal) = Empty
     Dim info As Object
     Set info = modApply.ApplyDisplays(ws.Range("A1:A4"), 1, comp, False, False, bNoDrop:=True)
     LogShim.AssertEq "ap_exlong_scalar_mode", "scalar", CStr(info("Mode"))
@@ -208,39 +219,42 @@ Public Sub Test_AP_WildcardLiteral()
     Dim area As Range
     Set area = ws.Range("A1:A7")
 
-    Dim sel As New clsSet
-    sel.Add "a*b"
+    Dim sel As Object
+
+    Set sel = CreateObject("Scripting.Dictionary")
+    sel("a*b") = Empty
     modApply.ApplyDisplays area, 1, sel, False, False
     LogShim.AssertEq "ap_wc_star_only", CLng(1), modApply.CountVisibleRows(area)
     LogShim.AssertEq "ap_wc_star_row", False, ws.Rows(2).Hidden
 
-    sel.Clear
-    sel.Add "a?c"
+    sel.RemoveAll
+    sel("a?c") = Empty
     modApply.ApplyDisplays area, 1, sel, False, False
     LogShim.AssertEq "ap_wc_question_only", CLng(1), modApply.CountVisibleRows(area)
     LogShim.AssertEq "ap_wc_question_row", False, ws.Rows(5).Hidden
 
     ' 와일드카드 없는 ~ 는 이스케이프하지 않아야 매칭된다(P15c)
-    sel.Clear
-    sel.Add "a~b"
+    sel.RemoveAll
+    sel("a~b") = Empty
     modApply.ApplyDisplays area, 1, sel, False, False
     LogShim.AssertEq "ap_wc_tilde_only", CLng(1), modApply.CountVisibleRows(area)
     LogShim.AssertEq "ap_wc_tilde_row", False, ws.Rows(4).Hidden
 
     ' 2항목 배열도 패턴 해석 경계(P15d) - a*b가 axb/a~b/a~xb를 끌어오면 안 된다
-    sel.Clear
-    sel.Add "a*b"
-    sel.Add "abc"
+    sel.RemoveAll
+    sel("a*b") = Empty
+    sel("abc") = Empty
     modApply.ApplyDisplays area, 1, sel, False, False
     LogShim.AssertEq "ap_wc_pair_visible", CLng(2), modApply.CountVisibleRows(area)
 
     ' 제외 여집합(3항목 이상 = 리터럴 값 목록): "axb"만 제외되어야 한다
-    Dim comp As New clsSet
-    comp.Add "a*b"
-    comp.Add "a~b"
-    comp.Add "a?c"
-    comp.Add "abc"
-    comp.Add "a~xb"
+    Dim comp As Object
+    Set comp = CreateObject("Scripting.Dictionary")
+    comp("a*b") = Empty
+    comp("a~b") = Empty
+    comp("a?c") = Empty
+    comp("abc") = Empty
+    comp("a~xb") = Empty
     modApply.ApplyDisplays area, 1, comp, False, False
     LogShim.AssertEq "ap_wc_exclude_visible", CLng(5), modApply.CountVisibleRows(area)
     LogShim.AssertEq "ap_wc_exclude_axb_hidden", True, ws.Rows(3).Hidden
@@ -250,8 +264,8 @@ Public Sub Test_AP_WildcardLiteral()
     Dim longVal As String
     longVal = String$(300, "A") & "~Z"
     PutTextCol ws, Array(longVal, "BB")
-    sel.Clear
-    sel.Add longVal
+    sel.RemoveAll
+    sel(longVal) = Empty
     Dim info As Object
     Set info = modApply.ApplyDisplays(ws.Range("A1:A3"), 1, sel, False, False)
     LogShim.AssertEq "ap_wc_long_tilde_mode", "scalar", CStr(info("Mode"))
@@ -270,31 +284,34 @@ Public Sub Test_AP_OperatorText()
     Dim area As Range
     Set area = ws.Range("A1:A6")
 
-    Dim sel As New clsSet
-    sel.Add ">10"
+    Dim sel As Object
+
+    Set sel = CreateObject("Scripting.Dictionary")
+    sel(">10") = Empty
     modApply.ApplyDisplays area, 1, sel, False, False
     LogShim.AssertEq "ap_op_gt_visible", CLng(1), modApply.CountVisibleRows(area)
     LogShim.AssertEq "ap_op_gt_row", False, ws.Rows(2).Hidden
 
     ' = 로 시작하는 값이 x 행을 끌어오면 안 된다
-    sel.Clear
-    sel.Add "=x"
+    sel.RemoveAll
+    sel("=x") = Empty
     modApply.ApplyDisplays area, 1, sel, False, False
     LogShim.AssertEq "ap_op_eq_visible", CLng(1), modApply.CountVisibleRows(area)
     LogShim.AssertEq "ap_op_eq_row", False, ws.Rows(4).Hidden
 
-    sel.Clear
-    sel.Add "<5"
-    sel.Add "a"
+    sel.RemoveAll
+    sel("<5") = Empty
+    sel("a") = Empty
     modApply.ApplyDisplays area, 1, sel, False, False
     LogShim.AssertEq "ap_op_pair_visible", CLng(2), modApply.CountVisibleRows(area)
 
     ' 제외 여집합: 연산자 값이 섞여도 "a"만 숨긴다
-    Dim comp As New clsSet
-    comp.Add ">10"
-    comp.Add "<5"
-    comp.Add "=x"
-    comp.Add "x"
+    Dim comp As Object
+    Set comp = CreateObject("Scripting.Dictionary")
+    comp(">10") = Empty
+    comp("<5") = Empty
+    comp("=x") = Empty
+    comp("x") = Empty
     modApply.ApplyDisplays area, 1, comp, False, False
     LogShim.AssertEq "ap_op_exclude_visible", CLng(4), modApply.CountVisibleRows(area)
     LogShim.AssertEq "ap_op_exclude_a_hidden", True, ws.Rows(6).Hidden
@@ -397,13 +414,11 @@ Public Sub Test_AP_ItemCap()
     PutTextCol ws, Array("k1", "k2", "k65537")
     ws.Range("A1:A4").AutoFilter Field:=1, Criteria1:="k2"
 
-    Dim keys() As Variant, i As Long
-    ReDim keys(1 To 65537)
+    Dim sel As Object, i As Long
+    Set sel = CreateObject("Scripting.Dictionary")
     For i = 1 To 65537
-        keys(i) = "k" & i
+        sel("k" & i) = Empty
     Next i
-    Dim sel As New clsSet
-    sel.LoadFromArray keys
 
     ' 65,537개: Excel은 오류 없이 첫 1개(k1)만 적용한다 - 걸기 전에 막고 기존 필터를 둔다
     Dim errNum As Long

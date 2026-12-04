@@ -2,7 +2,7 @@ Attribute VB_Name = "modApply"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 표시 키 집합의 AutoFilter 적용 담당
-' @depends clsSet, clsColAsset, modLogger, Utilities
+' @depends clsColAsset, modLogger, Utilities
 Option Explicit
 
 Private Const SAFE_MAX_AREAS As Long = 1000
@@ -22,12 +22,12 @@ Private Const NOMATCH_SENTINEL As String = "###UF_NOMATCH###"
 Private Const UNRANKED As Long = 2147483647   ' 순번 없는 가시행(겹침 필터 등)은 맨 뒤
 
 ' bNoDrop: 배열 경로에서 255자 초과 항목이 탈락하면 적용 전에 거부(제외 모드 전용)
-' @desc 표시 키 집합 적용해 결과(모드/적용수/탈락) 딕셔너리 반환, 키 없으면 무적용 반환
+' displayKeys: 키가 조건에 넣을 표기인 Dictionary(값은 쓰지 않는다)
+' @desc 표기 딕셔너리 적용해 결과(모드/적용수/탈락) 딕셔너리 반환, 표기 없으면 무적용 반환
 Public Function ApplyDisplays(ByVal rngFilterArea As Range, ByVal lField As Long, _
-                              ByVal displaySet As clsSet, ByVal bIncludeBlanks As Boolean, _
+                              ByVal displayKeys As Object, ByVal bIncludeBlanks As Boolean, _
                               ByVal bStack As Boolean, _
-                              Optional ByVal bNoDrop As Boolean = False, _
-                              Optional ByVal extraKeys As Object = Nothing) As Object
+                              Optional ByVal bNoDrop As Boolean = False) As Object
     Dim result As Object
     Set result = CreateObject("Scripting.Dictionary")
     result("Mode") = "none"
@@ -37,23 +37,13 @@ Public Function ApplyDisplays(ByVal rngFilterArea As Range, ByVal lField As Long
     ' 항목 분류: 배열 가능(<=255자) / 초과
     Dim shortItems As New Collection, longItems As New Collection
     Dim vKey As Variant
-    For Each vKey In displaySet.KeysArray
+    For Each vKey In displayKeys.Keys
         If Len(CStr(vKey)) > MAX_ITEM_LEN Then
             longItems.Add CStr(vKey)
         Else
             shortItems.Add CStr(vKey)
         End If
     Next vKey
-    ' 같은 값의 다른 표기(전각/반각 등, Dictionary 키): clsSet은 한 표기만 담아 따로 받는다
-    If Not extraKeys Is Nothing Then
-        For Each vKey In extraKeys.Keys
-            If Len(CStr(vKey)) > MAX_ITEM_LEN Then
-                longItems.Add CStr(vKey)
-            Else
-                shortItems.Add CStr(vKey)
-            End If
-        Next vKey
-    End If
 
     Dim nShort As Long, nLong As Long
     nShort = shortItems.Count

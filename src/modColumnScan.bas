@@ -2,7 +2,7 @@ Attribute VB_Name = "modColumnScan"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 열 1회 스캔해 행별 표시키 자산 구축 담당
-' @depends clsColAsset, clsColSig, clsSet, modLogger, modTextKey
+' @depends clsColAsset, clsColSig, modLogger, modTextKey
 Option Explicit
 
 ' 표시 키 규칙 (실측: AutoFilterTest gap-probe-findings.md P4/P6/P7/P11/P12):
@@ -84,7 +84,7 @@ Public Function BuildAssetFromSig(ByVal rngCol As Range, ByVal sID As String, _
     Set rTarget = ResolveTarget(rngCol)
 
     If rTarget Is Nothing Then
-        asset.Init New clsSet, CreateObject("Scripting.Dictionary"), 0, 0, sID, sig
+        asset.Init CreateObject("Scripting.Dictionary"), 0, 0, sID, sig
         Set BuildAssetFromSig = asset
         Exit Function
     End If
