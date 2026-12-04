@@ -1,0 +1,259 @@
+Attribute VB_Name = "modProbeCritForm"
+' @desc 조건 1~2개 배열과 등호 스칼라의 판정을 3항목 이상 배열과 대조하는 프로브 담당
+' @depends LogShim
+Option Explicit
+
+' 전수 대조(2026-12-04_text_equiv_survey.md)는 3항목 이상 배열(리터럴 값 목록)만 쟀다.
+' 엔진은 표기가 1~2개면 2항목 이하 배열(패턴 경로)로, 255자 초과면 등호 스칼라로 건다.
+' 문자열마다 그 값을 조건으로 다섯 형태로 걸어, 보이는 행 집합이 기준(3항목 배열)과 같은지 본다.
+'   f0 기준: Array(값, zzq1, zzq2)   f1: Array(값)   f2: Array(값, zzq1)
+'   f3: "=" & 값                      f4: "=" & 값 Or "=zzq1"
+'   f5 대조용: Array(값) 이스케이프 없음 - 와일드카드가 든 값에서만 달라야 프로브가 차이를 잡는 것이다
+' 값의 와일드카드는 modApply와 같은 규칙으로 이스케이프한다.
+' 결과: <통합 문서 폴더>\_dbg\texteq\critform_<이름>.csv (다른 행만: i,cps,form,기준 행수,형태 행수,처음 다른 행의 cps)
+
+Private Declare PtrSafe Function LCMapStringEx Lib "kernel32" (ByVal lpLocaleName As LongPtr, _
+    ByVal dwMapFlags As Long, ByVal lpSrcStr As LongPtr, ByVal cchSrc As Long, _
+    ByVal lpDestStr As LongPtr, ByVal cchDest As Long, ByVal lpVer As LongPtr, _
+    ByVal lpReserved As LongPtr, ByVal sortHandle As LongPtr) As Long
+
+Private Const LCMAP_SORTKEY As Long = &H400
+Private Const NORM_IGNORECASE As Long = &H1
+Private Const SH As String = "UF_CritForm"
+
+Private mBuf(0 To 8191) As Byte
+
+Private Function SortKey(ByRef s As String) As String
+    Dim n As Long, t As String, m As Long
+    If Len(s) = 0 Then Exit Function
+    n = LCMapStringEx(0, LCMAP_SORTKEY Or NORM_IGNORECASE, StrPtr(s), Len(s), VarPtr(mBuf(0)), 8192, 0, 0, 0)
+    If n = 0 Then SortKey = vbNullChar & s: Exit Function
+    t = mBuf
+    m = n - 1
+    SortKey = LeftB$(t, m + (m And 1))
+End Function
+
+Private Function Prep() As Worksheet
+    Dim ws As Worksheet
+    Drop
+    Set ws = ThisWorkbook.Worksheets.Add( _
+        After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    Set Prep = ws
+End Function
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function Cps(ByRef s As String) As String
+    Dim i As Long
+    For i = 1 To Len(s)
+        If i > 1 Then Cps = Cps & " "
+        Cps = Cps & Hex$(AscW(Mid$(s, i, 1)) And &HFFFF&)
+    Next i
+End Function
+
+' modApply.ApplyDisplays와 같은 순서: P19 접두 뒤 와일드카드 이스케이프(2항목 이하일 때)
+Private Function P19(ByRef s As String) As String
+    Select Case Left$(s, 1)
+        Case "=", "<", ">": P19 = "=" & s
+        Case Else: P19 = s
+    End Select
+End Function
+
+Private Function Esc(ByVal text As String) As String
+    If InStr(text, "*") = 0 Then
+        If InStr(text, "?") = 0 Then
+            Esc = text
+            Exit Function
+        End If
+    End If
+    text = Replace(text, "~", "~~")
+    text = Replace(text, "*", "~*")
+    Esc = Replace(text, "?", "~?")
+End Function
+
+Private Function OutDir() As String
+    Dim d As String
+    d = ThisWorkbook.Path & "\_dbg"
+    If Len(Dir$(d, vbDirectory)) = 0 Then MkDir d
+    d = d & "\texteq"
+    If Len(Dir$(d, vbDirectory)) = 0 Then MkDir d
+    OutDir = d
+End Function
+
+Private Function RunForms(ByVal name As String, ByRef s() As String, ByVal n As Long) As String
+    Dim ws As Worksheet, area As Range, helper As Range, v() As Variant, back As Variant
+    Dim i As Long, j As Long, f As Long, c As String, ref As Variant, vis As Variant
+    Dim nRef As Long, nF As Long, firstDiff As Long, diff(1 To 5) As Long, errs(0 To 5) As Long
+    Dim changed As Long, fh As Integer, t As Single, line As String, ex As String, nEx As Long
+    t = Timer
+    Set ws = Prep()
+    ReDim v(1 To n, 1 To 1)
+    For i = 1 To n
+        v(i, 1) = s(i)
+    Next i
+    ws.Range("A2").Resize(n, 1).Value2 = v
+    back = ws.Range("A2").Resize(n, 1).Value2
+    For i = 1 To n
+        If CStr(back(i, 1)) <> s(i) Then changed = changed + 1
+    Next i
+    Set area = ws.Range("A1").Resize(n + 1, 1)
+    Set helper = ws.Range("C2").Resize(n, 1)
+    helper.Formula = "=SUBTOTAL(103,A2)"
+
+    fh = FreeFile
+    Open OutDir() & "\critform_" & name & ".csv" For Output As #fh
+    Print #fh, "i,cps,form,refRows,formRows,firstDiffCps"
+    For i = 1 To n
+        c = s(i)
+        For f = 0 To 5
+            On Error Resume Next
+            Err.Clear
+            Select Case f
+                Case 0: area.AutoFilter Field:=1, Criteria1:=Array(P19(c), "zzq1", "zzq2"), Operator:=xlFilterValues
+                Case 1: area.AutoFilter Field:=1, Criteria1:=Array(Esc(P19(c))), Operator:=xlFilterValues
+                Case 2: area.AutoFilter Field:=1, Criteria1:=Array(Esc(P19(c)), "zzq1"), Operator:=xlFilterValues
+                Case 3: area.AutoFilter Field:=1, Criteria1:="=" & Esc(c)
+                Case 4: area.AutoFilter Field:=1, Criteria1:="=" & Esc(c), Operator:=xlOr, Criteria2:="=zzq1"
+                Case 5: area.AutoFilter Field:=1, Criteria1:=Array(P19(c)), Operator:=xlFilterValues
+            End Select
+            If Err.Number <> 0 Then
+                errs(f) = errs(f) + 1
+                Err.Clear
+                On Error GoTo 0
+                If f = 0 Then Exit For
+            Else
+                On Error GoTo 0
+                helper.Calculate
+                vis = helper.Value2
+                If f = 0 Then
+                    ref = vis
+                Else
+                    nRef = 0: nF = 0: firstDiff = 0
+                    For j = 1 To n
+                        nRef = nRef + ref(j, 1)
+                        nF = nF + vis(j, 1)
+                        If firstDiff = 0 Then
+                            If ref(j, 1) <> vis(j, 1) Then firstDiff = j
+                        End If
+                    Next j
+                    If firstDiff > 0 Then
+                        diff(f) = diff(f) + 1
+                        line = i & "," & Cps(c) & "," & f & "," & nRef & "," & nF & "," & Cps(s(firstDiff))
+                        Print #fh, line
+                        If nEx < 12 Then
+                            nEx = nEx + 1
+                            ex = ex & vbLf & "   " & line
+                        End If
+                    End If
+                End If
+            End If
+        Next f
+        If (i And 63) = 0 Then LogShim.Poll
+    Next i
+    Close #fh
+    ws.AutoFilterMode = False
+    Drop
+    RunForms = name & ": " & n & "개, 쓰면서 바뀐 값 " & changed & _
+        ", 기준과 다른 문자열 수 f1=" & diff(1) & " f2=" & diff(2) & " f3=" & diff(3) & " f4=" & diff(4) & " f5(대조)=" & diff(5) & _
+        ", 오류 f0~f5=" & errs(0) & "/" & errs(1) & "/" & errs(2) & "/" & errs(3) & "/" & errs(4) & "/" & errs(5) & _
+        ", " & Format$(Timer - t, "0.0") & " s" & ex
+End Function
+
+Private Sub AddStr(ByRef s() As String, ByRef n As Long, ByVal seen As Object, ByVal t As String)
+    If seen.exists(t) Then Exit Sub
+    seen(t) = Empty
+    n = n + 1
+    s(n) = t
+End Sub
+
+' @desc 실무형 문자열(T4의 45쌍 양쪽)을 조건 형태별로 재어 요약 반환
+Public Function ProbeCF_Practical() As String
+    Dim s() As String, n As Long, seen As Object, fwsp As String, v As Variant, i As Long
+    Set seen = CreateObject("Scripting.Dictionary")
+    ReDim s(1 To 200)
+    fwsp = ChrW(&H3000)
+    v = Array("가람상사", "Abc-01", "ABC-01", ChrW(&HFF08&) & "주" & ChrW(&HFF09&) & "가람", "(주)가람", _
+        ChrW(&HFF21&) & ChrW(&HFF22&) & ChrW(&HFF11&) & ChrW(&HFF12&), "AB12", _
+        ChrW(&HFF76&) & ChrW(&HFF85&), ChrW(&H30AB) & ChrW(&H30CA), "가람" & fwsp & "상사", "가람 상사", _
+        "가람 ", "가람", fwsp & "가람", "가람" & fwsp, ChrW(160) & "가람", "가" & ChrW(&HAD) & "람", _
+        "가" & ChrW(&H200B) & "람", ChrW(&HFEFF&) & "가람", "가람" & ChrW(&H200E), "가" & ChrW(&H200D) & "람", _
+        ChrW(&H3231) & "가람", "5" & ChrW(&H338F), "5kg", "84" & ChrW(&H33A1), "84m2", ChrW(&H2460) & "번", "1번", _
+        "m" & ChrW(&HB2), "m2", ChrW(&H2116) & "1", "No1", "25" & ChrW(&H2103), "25" & ChrW(&HB0) & "C", _
+        ChrW(&H2161) & "급", "II급", _
+        ChrW(&H1112) & ChrW(&H1161) & ChrW(&H11AB) & ChrW(&H1100) & ChrW(&H1173) & ChrW(&H11AF), "한글", _
+        "cafe" & ChrW(&H301), "caf" & ChrW(&HE9), ChrW(&H5C) & "100", ChrW(&H20A9) & "100", ChrW(&HFFE6&) & "100", _
+        "O" & ChrW(&H2019) & "Neil", "O'Neil", "A" & ChrW(&H2013) & "1", "A-1", "A" & ChrW(&H2010) & "1", _
+        "A" & ChrW(&H2212) & "1", "가" & ChrW(&HB7) & "나", "가" & ChrW(&H318D) & "나", "가" & ChrW(&H30FB) & "나", _
+        "1" & ChrW(&HFF5E&) & "2", "1~2", "1" & ChrW(&H301C) & "2", "등" & ChrW(&H2026), "등...", _
+        ChrW(&H3042) & ChrW(&H3044), ChrW(&H30A2) & ChrW(&H30A4), ChrW(&HF9E1&) & "철수", ChrW(&H674E) & "철수", _
+        ChrW(&HF90A&) & "철수", ChrW(&H91D1&) & "철수", "Stra" & ChrW(&HDF) & "e", "Strasse", _
+        ChrW(&H260E) & ChrW(&HFE0F&) & "02", ChrW(&H260E) & "02", "가람" & ChrW(&H2122), "가람TM", _
+        ChrW(&H3131) & "팀", ChrW(&HFFA1&) & "팀", "A-" & ChrW(&HFF10&) & ChrW(&HFF11&), "A-01", _
+        "가" & vbTab & "람", "가 람", "a*b", "a?b", "a~b", "axb", "=x", "x", "<5", ">10")
+    For i = 0 To UBound(v)
+        AddStr s, n, seen, CStr(v(i))
+    Next i
+    ProbeCF_Practical = RunForms("practical", s, n)
+End Function
+
+' @desc BMP에서 고른 글자("a" & 글자 & "b")를 조건 형태별로 재어 요약 반환
+' 고르는 기준: 폭/가나/첨자 등 텍스트 비교가 느슨한 범위 전부 + 정렬 키가 다른 글자와 같은 글자의 표본.
+Public Function ProbeCF_BmpSample() As String
+    Dim s() As String, n As Long, seen As Object, cp As Long, k As String, cls As Object
+    Dim r As Variant, v As Variant, i As Long, parts() As String, stepN As Long, m As Long, total As Long
+    Set seen = CreateObject("Scripting.Dictionary")
+    ReDim s(1 To 70000)
+    ' 1) 느슨한 범위 전부
+    For Each r In Array(Array(&H21&, &H7E&), Array(&HFF01&, &HFF5E&), Array(&HFF61&, &HFF9F&), Array(&H30A1&, &H30FA&), _
+                        Array(&H3041&, &H3096&), Array(&H2460&, &H2473&), Array(&HB2&, &HB3&), Array(&HB9&, &HB9&), _
+                        Array(&H2070&, &H2079&), Array(&H2080&, &H2089&), Array(&H3131&, &H314E&), _
+                        Array(&HFFA1&, &HFFBE&), Array(&H3371&, &H33DD&), Array(&H20A9&, &H20A9&), Array(&HFFE0&, &HFFE6&))
+        For cp = r(0) To r(1)
+            AddStr s, n, seen, "a" & ChrW(cp) & "b"
+        Next cp
+    Next r
+    ' 2) 정렬 키 묶음: 묶음마다 2개까지, 무시 문자 같은 큰 묶음은 60개
+    Set cls = CreateObject("Scripting.Dictionary")
+    For cp = &H20& To &HFFFD&
+        If cp < &HD800& Or cp > &HDFFF& Then
+            k = SortKey("a" & ChrW(cp) & "b")
+            If cls.exists(k) Then
+                cls(k) = cls(k) & "," & cp
+            Else
+                cls(k) = CStr(cp)
+            End If
+        End If
+        If (cp And 4095) = 0 Then LogShim.Poll
+    Next cp
+    For Each v In cls.Keys
+        If InStr(cls(v), ",") > 0 Then total = total + 1
+    Next v
+    stepN = total \ 450 + 1                       ' 묶음 450개 안팎만
+    i = 0
+    For Each v In cls.Keys
+        If InStr(cls(v), ",") > 0 Then
+            parts = Split(cls(v), ",")
+            If UBound(parts) >= 50 Then
+                For m = 0 To UBound(parts) Step (UBound(parts) + 1) \ 60
+                    AddStr s, n, seen, "a" & ChrW(CLng(parts(m))) & "b"
+                Next m
+            ElseIf (i Mod stepN) = 0 Then
+                AddStr s, n, seen, "a" & ChrW(CLng(parts(0))) & "b"
+                AddStr s, n, seen, "a" & ChrW(CLng(parts(1))) & "b"
+            End If
+            i = i + 1
+        End If
+    Next v
+    ProbeCF_BmpSample = "묶음 " & total & "개 중 " & stepN & "개마다 하나. " & RunForms("bmp_sample", s, n)
+End Function
