@@ -23,7 +23,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유다:
 - 61-포맷 전수: `../../AutoFilterTest/src/docs/reference/winner_table.csv`
-- 갭 프로브 P1~P19: `../../AutoFilterTest/src/docs/reference/gap-probe-findings.md`
+- 갭 프로브 P1~P22: `../../AutoFilterTest/src/docs/reference/gap-probe-findings.md`
 
 핵심 사실:
 1. **AutoFilter 등호/xlFilterValues는 렌더링된 표시 문자열로 매칭한다** (값 아님).
@@ -32,7 +32,7 @@ AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유�
    그 외는 `Range.Text`가 키. #-런(좁은 열)은 AutoFit 재독. 접힌형은 배열 안에서도 매칭된다.
 3. 날짜 전용 경로 불필요: Criteria2 날짜 페어는 이 환경에서 1004, 표시 문자열 배열이 날짜를 직접 매칭.
 4. 배열은 **65,536개까지** 온전하다(20k/39ms). 넘으면 오류 없이 앞의 (항목 수 - 65,536)개만 적용되고 중복/빈칸 항목도
-   개수에 든다(2026-12-04 실측, `docs/reference/2026-12-04_ghost_bug_candidates.md`) → `ApplyDisplays`가 적용 전에 거부.
+   개수에 든다(P21, `docs/reference/2026-12-04_ghost_bug_candidates.md`) → `ApplyDisplays`가 적용 전에 거부.
    **255자 초과 항목은 조용히 0건** → 등호 스칼라(<=2건) 특례.
 5. 빈칸은 배열 항목 `"="`로 포함.
 6. **와일드카드(P15/P15c/P15d)**: 등호 스칼라와 **2항목 이하** 배열(빈칸 `"="` 포함 개수)은
@@ -54,7 +54,7 @@ AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유�
 10. **연산자로 시작하는 값(P19)**: 배열 항목은 항목 수와 무관하게 앞 글자 `<` `>`면 오류 1004, `=`면 등호
    연산자로 소비된다(`"=x"`가 `x`를 매칭). 그런 항목만 앞에 `=`를 하나 더 붙이면 리터럴로 매칭된다
    (`modApply.ApplyDisplays`). 와일드카드 규칙(6번)과는 독립이다.
-11. **전각/반각(2026-12-03 실측, 임시 프로브 - AutoFilterTest 미등록)**: AutoFilter는 대소문자만 무시하고
+11. **전각/반각(P20)**: AutoFilter는 대소문자만 무시하고
    전각/반각은 구분한다(`（주）` ≠ `(주)`, `ＡBC` ≠ `ABC`, `ｶﾅ` ≠ `カナ` - 배열 1항목/2항목/등호 스칼라 모두 0행).
    엔진은 전각/반각을 같은 값으로 찾아 준다. 그래서 조건에는 검색어가 아니라 **열의 실제 표기**를 넘긴다
    (`clsColAsset.ScanOne`/`ScanCount`/`ScanKeys`가 표기 수집 -> `modMatch.AddSpellings` -> `Matched`).
@@ -62,7 +62,7 @@ AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유�
    **인덱스와 집합은 표기 단위(이진 Dictionary)다**: 표기를 텍스트 비교로 합치면 제외/부분일치의 조건에서 한쪽 표기가
    빠져 그 행이 숨는다(T7, 회귀 소유자 `Test_PL_MixedWidthIndex`). 같음의 판정은 검색어가 어느 표기를 가리키는지
    정할 때만 쓴다.
-12. **같음의 판정은 매칭 키(2026-12-04 전수 대조, `docs/reference/2026-12-04_text_equiv_survey.md`)**: VBA의 텍스트
+12. **같음의 판정은 매칭 키(P20/P22, 상세 `docs/reference/2026-12-04_text_equiv_survey.md`)**: VBA의 텍스트
    비교는 평범한 글자(ASCII 인쇄 문자, 한글 음절) 안에서만 엑셀과 같다. 그 밖에서 `StrComp`는 느슨하고(`①` = `1`,
    `m²` = `m2`, 히라가나 = 가타카나 등 517자) 텍스트 Dictionary는 깐깐하다(소프트 하이픈/BOM/LRM이 낀 값, `\`와 `₩`,
    `㎏`와 `kg` 등 4,074자). 검색어가 1개냐 여럿이냐에 따라 결과가 달라지던 원인이다. 완전일치의 판정은

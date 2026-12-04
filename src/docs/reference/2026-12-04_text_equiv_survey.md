@@ -5,7 +5,7 @@
 T9 "재지 못한 것"을 메우는 조사다.
 
 - 환경: Windows 11, Excel 16 (Microsoft 365), 한국어 로캘
-- 프로브: `2026-12-04_text_equiv_survey/modProbeTextEq.bas.txt` (임시 프로브, AutoFilterTest 미등록)
+- 프로브: `2026-12-04_text_equiv_survey/modProbeTextEq.bas.txt` (AutoFilterTest에 P20~P22로 등록: `modProbeTextEq`, `modProbeCritForm`)
 - 집계: 같은 폴더의 `analyze.py`, `safe.py`, `practical.py`
 - 산출물: `texteq_bmp_4way.csv`(글자별 4자 대조표), `texteq_safe_ranges.csv`(안전 범위), `summary.txt`, `safe_summary.txt`
 - 후속 조사용: `modProbeGhost.bas.txt`(엔진 실행), `fit.py`(4.2의 원인 가설 대조)
