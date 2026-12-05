@@ -72,6 +72,39 @@ Public Sub Test_VP_RowsLeft()
     DropSheet
 End Sub
 
+' 키 s, s, h, s, s, s, h, s, s, s(2~11행)를 s로 거르면 보이는 행은 2~3, 5~7, 9~11이다(여러 행짜리 조각 셋).
+' 표는 합계 행(12행)을 켠다 - 필터 범위의 끝은 본문 끝(11행)이다.
+' @desc 남은 보이는 행을 조각이 아니라 행으로, 보이는 열에서, 필터 범위 끝까지만 세는지 검증함
+Public Sub Test_VP_RowsLeftCount()
+    Dim ws As Worksheet, msg As String, mode As Variant, lo As ListObject
+    For Each mode In Array("filter", "table")
+        Set ws = PrepSheet("none")
+        ws.Range("D1").Value2 = "etc"
+        ws.Range("A2:A11").Value2 = Application.Transpose(Array("s", "s", "h", "s", "s", "s", "h", "s", "s", "s"))
+        If mode = "filter" Then
+            ws.Range("A1:D11").AutoFilter Field:=1, Criteria1:="s"
+        Else
+            Set lo = ws.ListObjects.Add(xlSrcRange, ws.Range("A1:D11"), , xlYes)
+            lo.ShowTotals = True
+            lo.Range.AutoFilter Field:=1, Criteria1:="s"
+        End If
+        ' 남은 보이는 행 3, 5~7, 9~11: 조각 셋에 행 일곱
+        LogShim.AssertEq "vp_count_" & mode & "_rows", True, modVisiblePaste.PasteVisible(ws.Range("C2"), "1" & vbCrLf, msg)
+        LogShim.AssertEq "vp_count_" & mode & "_rows_msg", "보이는 칸 붙여넣기: 1행 x 1열, 아래에 보이는 행 7개 남음", msg
+        ' 숨긴 열에서 시작하면 쓰는 열(D, E)에서 센다
+        ws.Columns(3).Hidden = True
+        LogShim.AssertEq "vp_count_" & mode & "_hidcol", True, modVisiblePaste.PasteVisible(ws.Range("C2"), _
+            "p1" & vbTab & "q1" & vbCrLf & "p2" & vbTab & "q2" & vbCrLf, msg)
+        LogShim.AssertEq "vp_count_" & mode & "_hidcol_cell", "q2", CStr(ws.Range("E3").Value2)
+        LogShim.AssertEq "vp_count_" & mode & "_hidcol_msg", "보이는 칸 붙여넣기: 2행 x 2열, 아래에 보이는 행 6개 남음", msg
+        ws.Columns(3).Hidden = False
+        ' 필터 범위의 마지막 행(보이는 행)에 붙이면 남은 행이 없다 - 바로 아래 행(범위 밖, 합계 행)은 세지 않는다
+        LogShim.AssertEq "vp_count_" & mode & "_last", True, modVisiblePaste.PasteVisible(ws.Range("C11"), "1" & vbCrLf, msg)
+        LogShim.AssertEq "vp_count_" & mode & "_last_msg", "보이는 칸 붙여넣기: 1행 x 1열", msg
+    Next mode
+    DropSheet
+End Sub
+
 ' @desc 숨긴 열은 건너뛰고 다음 보이는 열에 쓰는지 검증함
 Public Sub Test_VP_HiddenColumn()
     Dim ws As Worksheet, msg As String
