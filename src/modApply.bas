@@ -300,22 +300,23 @@ Private Function VisibleColumn(ByVal rngFilterArea As Range) As Long
 End Function
 
 ' 행마다 셀을 읽지 않고 보이는 조각마다 표시한다(10만 행, 조각 50,000개에 약 125 ms - 실측)
-' @desc 본문 행별 보임 여부를 배열에 채움(필터 영역의 열이 모두 숨김이면 모두 숨김)
+' @desc 본문 행별 보임 여부를 배열에 채움
 Public Sub VisibleRowMask(ByVal rngFilterArea As Range, ByVal rngBody As Range, _
                           ByRef visible() As Boolean)
     Dim c As Long, n As Long, col As Range, vis As Range, ar As Range, i As Long, off As Long
     n = rngBody.Rows.Count
     ReDim visible(1 To n)
     c = VisibleColumn(rngFilterArea)
-    If c = 0 Then Exit Sub
+    ' 한 셀의 SpecialCells는 시트 전체로 넓어지고, 열이 모두 숨으면 보이는 셀이 없다 - 행의 숨김을 하나씩 읽는다(드물다)
+    If n = 1 Or c = 0 Then
+        For i = 1 To n
+            visible(i) = Not rngBody.Rows(i).EntireRow.Hidden
+        Next i
+        Exit Sub
+    End If
     c = rngFilterArea.Columns(c).Column
     Set col = rngBody.Worksheet.Range(rngBody.Worksheet.Cells(rngBody.Row, c), _
                                       rngBody.Worksheet.Cells(rngBody.Row + n - 1, c))
-    ' 한 셀의 SpecialCells는 시트 전체로 넓어진다
-    If n = 1 Then
-        visible(1) = Not col.EntireRow.Hidden
-        Exit Sub
-    End If
     On Error Resume Next
     Set vis = col.SpecialCells(xlCellTypeVisible)
     On Error GoTo 0

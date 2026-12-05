@@ -143,8 +143,22 @@ Public Function VisibleOnly(ByRef visible() As Boolean) As clsColAsset
     For i = 1 To mRowCount
         If Not visible(i) Then vec(i) = vbNullString
     Next i
+    ' 자동보정 후보는 보이는 행이 걸친 블록의 서식으로만 만든다(보이는 표만 복사한 기준에는 숨은 행의 서식이 없다)
+    ' shortcut: 셀별 폴백 열은 서식과 행의 짝이 없어 열 전체의 서식을 쓴다, 그런 열에서 틀림이 보고되면 폴백이 행별 서식을 남기게 올린다
+    Dim fmts As Collection, blk As Variant, r As Long
+    Set fmts = mFallbackFormats
+    If fmts Is Nothing Then
+        If mSignature.IsMixed Then
+            Set fmts = New Collection
+            For Each blk In mSignature.Blocks
+                For r = CLng(blk(0)) To CLng(blk(1))
+                    If visible(r) Then fmts.Add CStr(blk(2)): Exit For
+                Next r
+            Next blk
+        End If
+    End If
     Set a = New clsColAsset
-    a.InitRendered vec, mBlankCount, mRowCount, mID, mSignature, mFallbackFormats
+    a.InitRendered vec, mBlankCount, mRowCount, mID, mSignature, fmts
     If mHasKeys Then a.MaskMatchKeys mMatchKeys, visible
     Set VisibleOnly = a
 End Function

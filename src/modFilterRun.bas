@@ -108,7 +108,7 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
                 k = asset.RowKey(i)
                 If matched.exists(k) <> bExclude Then
                     expectedRows = expectedRows + 1
-                    If Len(k) = 0 Then bBlanks = True Else keep(k) = Empty
+                    If Len(k) = 0 Then bBlanks = True Else keep(k) = keep(k) + 1   ' 값은 보이는 행 수
                 End If
             End If
         Next i
@@ -157,6 +157,10 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     Dim vis As Long, stackNote As String
     vis = modApply.CountVisibleRows(rngFilterArea)
     If bStack Then
+        ' 255자 넘어 조건에서 빠진 표기의 행은 기대에서 뺀다 - 빼지 않으면 다시 나타난 행과 상쇄되어 경고가 사라진다
+        For Each vKey In applyInfo("DroppedLong")
+            expectedRows = expectedRows - keep(vKey)
+        Next vKey
         ' 엑셀은 조건을 걸 때 손으로 숨긴 행을 다시 보여 주고, 값 목록이 아닌 조건은 값 목록과 함께 걸리지 않는다(실측)
         If vis > expectedRows Then
             If Len(kind) > 0 Then

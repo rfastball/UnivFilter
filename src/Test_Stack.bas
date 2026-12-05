@@ -17,6 +17,7 @@ Private Const MSG_NO_ROWS As String = "목록이 이 열의 값을 모두 담고
 
 Private mTable As Boolean
 Private mBlank As Boolean
+Private mOdd As Boolean       ' 엑셀이 같게 보는 두 표기를 품목에 넣는다: id 11(서울)은 5kg, id 12(부산)는 킬로그램 기호, id 7(서울)은 1과 킬로그램 기호
 
 ' 기대: "=" 기준과 같고 경고 없음, "1" 보이는 행에 맞는 값 없음, "2" 제외하면 남는 행 없음,
 ' "손" 손으로 숨긴 행 경고, 그 밖은 경고에 적을 조건의 종류
@@ -31,6 +32,7 @@ Public Sub Test_ST_Situations()
 Cleanup:
     mTable = False
     mBlank = False
+    mOdd = False
     DropOne SH
     DropOne SH2
     modCache.ClearCache
@@ -76,11 +78,21 @@ Private Sub RunSituations()
     Sc "b2_listblank_ex", "listblank", 2, "배", True, False, "="
     Sc "b3_listblank", "listblank", 2, "사과", False, False, "="
     Sc "b5_other_ex", "other", 2, "사과" & L & "배", True, False, "="
+    ' 평범하지 않은 글자가 든 열(매칭 키 경로): 숨은 행의 키가 보이는 쪽 다시 맞추기에 들면 빈 표기가 맞은 값이 되어 빈칸 행이 갈린다
+    mOdd = True
+    Sc "m1_odd_twin", "other", 2, "5kg", False, False, "="
+    Sc "m2_odd_twin_ex", "other", 2, "5kg", True, False, "="
+    Sc "m3_odd", "other", 2, "사과", False, False, "="
+    Sc "m4_odd_ex", "other", 2, "사과", True, False, "="
+    mOdd = False
     mBlank = False
+    ' 자동보정을 켠 결과내: 100.4가 서식 0의 표시 100으로 보정된다
+    Sc "v1_correction", "other", 5, "100.4", False, False, "=", True
 End Sub
 
 Private Sub Sc(ByVal tag As String, ByVal sPre As String, ByVal f As Long, ByVal sText As String, _
-               ByVal bEx As Boolean, ByVal bPartial As Boolean, ByVal expect As String)
+               ByVal bEx As Boolean, ByVal bPartial As Boolean, ByVal expect As String, _
+               Optional ByVal bVC As Boolean = False)
     Dim ws As Worksheet, r As Object, before As String, after As String, oracle As String
     Dim others As String, n As Long, want As String
     tag = "st_" & IIf(mTable, "tbl_", "rng_") & tag
@@ -89,7 +101,7 @@ Private Sub Sc(ByVal tag As String, ByVal sPre As String, ByVal f As Long, ByVal
     before = Ids(ws)
     others = OtherState(ws, f)
     Set r = modFilterRun.RunFilter(ws.Range(ws.Cells(2, f), ws.Cells(13, f)), ws.Range("A1:F13"), f, _
-                                   sText, bEx, True, bPartial)
+                                   sText, bEx, True, bPartial, bVC)
     after = Ids(ws)
     LogShim.AssertEq tag & "_err", "", CStr(r("ErrMsg"))
     LogShim.AssertEq tag & "_others", others, OtherState(ws, f)
@@ -102,7 +114,7 @@ Private Sub Sc(ByVal tag As String, ByVal sPre As String, ByVal f As Long, ByVal
     LogShim.AssertEq tag & "_applied", "", CStr(r("NoApplyMessage"))
     Set ws = Build()
     Pre ws, sPre
-    oracle = OracleIds(ws, f, sText, bEx, bPartial)
+    oracle = OracleIds(ws, f, sText, bEx, bPartial, bVC)
     ' 기준의 행은 모두 보이고, 더 보이는 행은 경고에 적은 수만큼이다
     LogShim.AssertEq tag & "_covers", "", Minus(oracle, after)
     n = CountIds(Minus(after, oracle))
@@ -122,7 +134,7 @@ End Sub
 
 ' 기준: 지금 보이는 표만 새 시트에 복사해 새검색으로 거른 결과의 id
 Private Function OracleIds(ByVal ws As Worksheet, ByVal f As Long, ByVal sText As String, _
-                        ByVal bEx As Boolean, ByVal bPartial As Boolean) As String
+                        ByVal bEx As Boolean, ByVal bPartial As Boolean, ByVal bVC As Boolean) As String
     Dim ws2 As Worksheet, n As Long
     DropOne SH2
     Set ws2 = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
@@ -134,7 +146,7 @@ Private Function OracleIds(ByVal ws As Worksheet, ByVal f As Long, ByVal sText A
     If n >= 2 Then
         ws2.Range("A1:F" & n).AutoFilter
         modFilterRun.RunFilter ws2.Range(ws2.Cells(2, f), ws2.Cells(n, f)), ws2.Range("A1:F" & n), f, _
-                               sText, bEx, False, bPartial
+                               sText, bEx, False, bPartial, bVC
         OracleIds = Ids(ws2, n)
     End If
     DropOne SH2
@@ -163,6 +175,10 @@ Private Function Build() As Worksheet
     If mBlank Then ws.Range("B10:B11").ClearContents          ' id 9, 10의 품목을 비운다
     ws.Range("E2:E13").NumberFormat = "0"
     ws.Range("B2,B4,B6,B8,B12").Interior.Color = vbYellow
+    If mOdd Then
+        ws.Range("B8").Value = "1" & ChrW(&H338F)      ' 보이는 쪽에도 평범하지 않은 글자를 두어 다시 맞추기가 매칭 키를 쓰게 한다
+        ws.Range("B12:B13").Value = Application.Transpose(Array("5kg", "5" & ChrW(&H338F)))
+    End If
     If mBlank Then ws.Range("B10").Interior.Color = vbYellow  ' 빈칸 하나는 노랑(id 9), 하나는 색 없음(id 10)
     ws.Range("F2:F13").FormatConditions.AddIconSetCondition.IconSet = ThisWorkbook.IconSets(xl3Arrows)
     If mTable Then
@@ -406,5 +422,81 @@ Cleanup:
     Exit Sub
 Fail:
     LogShim.AssertEq "st_long_error", "", Err.Description
+    Resume Cleanup
+End Sub
+
+' @desc 긴 값 탈락, 열 숨김, 자동보정 서식, 한 행 표, 날짜 필터에서 결과내의 알림과 결과를 검증함
+Public Sub Test_ST_Edges()
+    Dim ws As Worksheet, r As Object, lng As String, before As String, lo As ListObject, sDate As String
+    Set ws = PrepXY()
+    On Error GoTo Fail
+    ' 1) 255자 넘어 빠진 표기의 행은 기대에서 빠진다: 손으로 숨긴 a가 다시 보이면 경고한다
+    lng = String$(300, "x")
+    ws.Range("A1:B1").Value2 = Array("H", "K")
+    ws.Range("A2:A5").Value2 = Application.Transpose(Array(lng, "a", "a", "c"))
+    ws.Range("B2:B5").Value2 = Application.Transpose(Array("p", "q", "r", "s"))
+    ws.Range("A1:B5").AutoFilter
+    ws.Rows(4).Hidden = True
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:B5"), 1, lng & vbLf & "a", False, True, False)
+    LogShim.AssertEq "st_edge_long_hand_warn", "255자를 초과하는 값 1건은 필터에 반영되지 못했습니다." & vbCrLf & _
+                     "손으로 숨겨 둔 1행이 함께 보입니다.", CStr(r("WarningMessage"))
+
+    ' 2) 필터 범위의 열이 모두 숨어도 행의 숨김으로 보이는 행을 가려 건다(보이는 행 수는 셀 수 없어 괄호를 생략한다)
+    Set ws = PrepXY()
+    ws.Range("A1:B1").Value2 = Array("H", "K")
+    ws.Range("A2:A4").Value2 = Application.Transpose(Array("a", "c", "b"))
+    ws.Range("B2:B4").Value2 = Application.Transpose(Array("x", "x", "y"))
+    ws.Range("A1:B4").AutoFilter Field:=2, Criteria1:="x"
+    ws.Columns("A:B").Hidden = True
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A4"), ws.Range("A1:B4"), 1, "a", False, True, False)
+    LogShim.AssertEq "st_edge_cols_hidden_applied", "", CStr(r("NoApplyMessage"))
+    LogShim.AssertEq "st_edge_cols_hidden_rows", "=a|=x|2,", State(ws, 4)
+    LogShim.AssertEq "st_edge_cols_hidden_status", "행 거르기: 1건 찾음", modReport.StatusLine(r)
+    LogShim.AssertEq "st_edge_cols_hidden_warn", "", CStr(r("WarningMessage"))
+
+    ' 3) 자동보정은 숨은 행에만 있는 서식(#,##0)으로 맞추지 않는다
+    Set ws = PrepXY()
+    ws.Range("A1:B1").Value2 = Array("H", "K")
+    ws.Range("A2:A4").Value2 = Application.Transpose(Array("x", "y", "x"))
+    ws.Range("B2").NumberFormat = "@"
+    ws.Range("B2").Value = "1,000"
+    ws.Range("B3").NumberFormat = "#,##0"
+    ws.Range("B3").Value = 1000
+    ws.Range("B4").Value = "x"
+    ws.Range("A1:B4").AutoFilter Field:=1, Criteria1:="x"
+    before = State(ws, 4)
+    Set r = modFilterRun.RunFilter(ws.Range("B2:B4"), ws.Range("A1:B4"), 2, "1000", False, True, False, True)
+    LogShim.AssertEq "st_edge_vc_hidden_fmt", MSG_NOT_VISIBLE, CStr(r("NoApplyMessage"))
+    LogShim.AssertEq "st_edge_vc_hidden_fmt_state", before, State(ws, 4)
+
+    ' 4) 본문이 한 행인 표에서 그 행이 숨어 있으면 걸지 않는다
+    Set ws = PrepXY()
+    ws.Range("A1:B1").Value2 = Array("H", "K")
+    ws.Range("A2:B2").Value2 = Array("a", "b")
+    Set lo = ws.ListObjects.Add(xlSrcRange, ws.Range("A1:B2"), , xlYes)
+    ws.Rows(2).Hidden = True
+    Set r = modFilterRun.RunFilter(lo.ListColumns(1).DataBodyRange, lo.Range, 1, "a", False, True, False)
+    LogShim.AssertEq "st_edge_one_row", MSG_NOT_VISIBLE, CStr(r("NoApplyMessage"))
+    LogShim.AssertEq "st_edge_one_row_hidden", True, ws.Rows(2).Hidden
+
+    ' 5) 동적 날짜 조건(올해)이 풀리면 날짜 필터로 적는다
+    Set ws = PrepXY()
+    ws.Range("A1:B1").Value2 = Array("D", "K")
+    ws.Range("A2:A4").Value = Application.Transpose(Array(Date, Date, DateSerial(Year(Date) - 3, 1, 1)))
+    ws.Range("A2:A4").NumberFormat = "yyyy-mm-dd"
+    ws.Range("B2:B4").Value2 = Application.Transpose(Array("x", "y", "z"))
+    ws.Range("A1:B4").AutoFilter Field:=1, Criteria1:=xlFilterThisYear, Operator:=xlFilterDynamic
+    ws.Rows(3).Hidden = True
+    sDate = Format$(Date, "yyyy-mm-dd")
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A4"), ws.Range("A1:B4"), 1, sDate, False, True, False)
+    LogShim.AssertEq "st_edge_date_warn", "이 열의 날짜 필터가 풀렸습니다." & vbCrLf & _
+                     "한 열에 날짜 필터와 값 필터를 함께 걸 수 없어, 숨어 있던 1행이 함께 보입니다.", _
+                     CStr(r("WarningMessage"))
+Cleanup:
+    DropOne SH
+    modCache.ClearCache
+    Exit Sub
+Fail:
+    LogShim.AssertEq "st_edge_error", "", Err.Description
     Resume Cleanup
 End Sub
