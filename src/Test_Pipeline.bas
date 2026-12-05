@@ -115,6 +115,18 @@ Public Sub Test_PL_CorrectionAndMissing()
     frm.ToggleValueCorrection
     LogShim.AssertEq "pl_corr_ui_checked", ChrW(&H2714), box.Caption
     LogShim.AssertEq "pl_corr_ui_shared", True, modUnivFilter.ValueCorrection
+    ' 옵션을 접었을 때의 표시는 옵션 이름 그대로다
+    Dim priorOrder As Boolean
+    priorOrder = modUnivFilter.G_PasteOrder
+    modUnivFilter.G_PasteOrder = False
+    frm.ToggleValueCorrection
+    frm.ToggleValueCorrection
+    LogShim.AssertEq "pl_corr_collapsed_name", "옵션 " & ChrW(&H25BE) & " (숫자·날짜 자동보정)", frm.Controls("lblOptions").Caption
+    modUnivFilter.G_PasteOrder = True
+    frm.ToggleValueCorrection
+    LogShim.AssertEq "pl_order_collapsed_name", "옵션 " & ChrW(&H25BE) & " (목록 순서로 정렬)", frm.Controls("lblOptions").Caption
+    frm.ToggleValueCorrection
+    modUnivFilter.G_PasteOrder = priorOrder
     ClipboardAPI.SetClipboardText "1000"
     Set offResult = modShortcuts.KeyFilter(ws.Range("A3"), False, False)
     LogShim.AssertEq "pl_corr_quick_on", CLng(1), offResult("MatchedCount")

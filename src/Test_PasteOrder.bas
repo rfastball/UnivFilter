@@ -6,6 +6,7 @@ Attribute VB_Name = "Test_PasteOrder"
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_OrderTest"
+Private Const OTHER_NAME As String = "UF_OrderOther"
 ' 행 2..9 키/원번호: c1 a2 b3 a4 d5 b6 1000(#,##0)7 e8
 ' 붙여넣기 b, a, zz(누락), 1000(보정 -> 1,000), c -> 가시 원번호 3,6,2,4,7,1, 숨김 5/8은 제자리
 Private Const PASTE As String = "b" & vbLf & "a" & vbLf & "zz" & vbLf & "1000" & vbLf & "c"
@@ -97,7 +98,7 @@ Public Sub Test_PO_SortSafeFormulas()
         LogShim.AssertEq "po_ss_safe_" & (i + 1), True, modApply.SortSafeFormulas(body)
     Next i
     f = Array("=B2+N(C1)", "=B3", "=B2/$B$2", "=B2*$Z$1", "=COUNTIF(A$2:A2,A2)", "=ROW()-1", _
-              "=OFFSET(B2,-1,0)", "=INDIRECT(""B""&2)")
+              "=OFFSET(B2,-1,0)", "=INDIRECT(""B""&2)", "=G2", "=B2+$G2", "=SUM(B2:G2)")
     For i = 0 To UBound(f)
         ws.Range("C2:C9").Formula = f(i)
         LogShim.AssertEq "po_ss_unsafe_" & (i + 1), False, modApply.SortSafeFormulas(body)
@@ -123,6 +124,71 @@ Public Sub Test_PO_SortSafeFormulas()
     LogShim.AssertEq "po_ss_protected", False, modApply.SortSafeFormulas(body)
     ws.Unprotect
     DropSheet
+End Sub
+
+' @desc 같은 행이라도 표 밖의 칸을 가리키는 수식은 거절하고 표 안, 열 전체, 다른 시트, [@열]은 정렬하는지 검증함
+Public Sub Test_PO_SameRowOutside()
+    Dim t As Variant, f As Variant, i As Long, sOther As String
+    sOther = "'" & PrepOther() & "'!B2"
+    For Each t In Array(False, True)
+        ' G열은 범위 밖이다: 정렬하면 다른 행의 G를 읽는다(실측) - 필터만 걸고 알린다
+        LogShim.AssertEq "po_out_refused_" & t, EXPECT_ORIGINAL & "|True|0", OrderCase(CBool(t), "=G2")
+        f = Array("=B2*2", "=VLOOKUP(A2,$A:$B,2,FALSE)", "=" & sOther)
+        For i = 0 To UBound(f)
+            LogShim.AssertEq "po_out_safe_" & t & "_" & (i + 1), EXPECT_SORTED & "|False|0", OrderCase(CBool(t), CStr(f(i)))
+        Next i
+    Next t
+    LogShim.AssertEq "po_out_table_col", EXPECT_SORTED & "|False|0", OrderCase(True, "=[@N]*2")
+    DropOther
+End Sub
+
+' 정렬 결과|수식 안내가 있는지|값이 행을 따라가지 않은 행 수 (B열이 행마다 다른 원번호다)
+Private Function OrderCase(ByVal bTable As Boolean, ByVal sFormula As String) As String
+    Dim ws As Worksheet, lo As ListObject, r As Object, kept As Object, i As Long, bad As Long
+    Set ws = PrepSheet()
+    ws.Range("C1").Value2 = "F"
+    For i = 2 To 9
+        ws.Cells(i, 7).Value2 = i * 100
+    Next i
+    If bTable Then Set lo = ws.ListObjects.Add(xlSrcRange, ws.Range("A1:C9"), , xlYes)
+    ws.Range("C2:C9").Formula = sFormula
+    Set kept = CreateObject("Scripting.Dictionary")
+    For i = 2 To 9
+        kept(ws.Cells(i, 2).Value2) = ws.Cells(i, 3).Value2
+    Next i
+    If bTable Then
+        Set r = modFilterRun.RunFilter(lo.DataBodyRange.Columns(1), lo.Range, 1, PASTE, False, False, False, _
+                                       bValueCorrection:=True, bPasteOrder:=True)
+    Else
+        Set r = modFilterRun.RunFilter(ws.Range("A2:A9"), ws.Range("A1:C9"), 1, PASTE, False, False, False, _
+                                       bValueCorrection:=True, bPasteOrder:=True)
+    End If
+    For i = 2 To 9
+        If ws.Cells(i, 3).Value2 <> kept(ws.Cells(i, 2).Value2) Then bad = bad + 1
+    Next i
+    OrderCase = VisibleOrig(ws) & "|" & (InStr(CStr(r("WarningMessage")), "수식") > 0) & "|" & bad
+    DropSheet
+End Function
+
+Private Function PrepOther() As String
+    Dim ws As Worksheet, i As Long
+    DropOther
+    Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = OTHER_NAME
+    For i = 2 To 9
+        ws.Cells(i, 2).Value2 = 1000 + i
+    Next i
+    PrepOther = OTHER_NAME
+End Function
+
+Private Sub DropOther()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(OTHER_NAME).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
 End Sub
 
 ' @desc 오른쪽 열에 데이터가 있으면 덮어쓰지 않고 정렬을 건너뛰며 안내하는지 검증함

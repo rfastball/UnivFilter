@@ -175,7 +175,7 @@ Private Sub btnApply_Click()
     ' 1. 유효성 검사 (View Validation)
     If m_rngBody Is Nothing Or m_rngFilterArea Is Nothing Then
         Log "btnApply_Click: 필수 객체 누락", lvlError
-        MsgBox "대상 정보가 누락되었습니다.", vbCritical, "UnivFilter": Unload Me: Exit Sub
+        MsgBox "대상 정보를 찾지 못했습니다.", vbCritical, "UnivFilter": Unload Me: Exit Sub
     End If
 
     ' 2. 입력값 수집 (View -> Data)
@@ -279,9 +279,10 @@ Private Sub UpdateUI()
         lblOptions.Caption = "옵션 " & ChrW(&H25B4)
     Else
         lblOptions.Caption = "옵션 " & ChrW(&H25BE)
+        ' 접힌 표시는 옵션 이름 그대로 쓴다
         Dim nOn As Long, onName As String
-        If modUnivFilter.ValueCorrection Then nOn = nOn + 1: onName = "보정 켜짐"
-        If G_PasteOrder Then nOn = nOn + 1: onName = "순서 정렬"
+        If modUnivFilter.ValueCorrection Then nOn = nOn + 1: onName = lblCorrectionText.Caption
+        If G_PasteOrder Then nOn = nOn + 1: onName = lblPasteOrderText.Caption
         If nOn > 1 Then
             lblOptions.Caption = lblOptions.Caption & " (" & nOn & "개 켜짐)"
         ElseIf nOn = 1 Then

@@ -138,7 +138,7 @@ End Function
 Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As Range, _
                                   ByVal asset As clsColAsset, ByVal keyRank As Object) As String
     If Not asset.HasRendered Then mHasSortUndo = False: Exit Function
-    ' 표의 특정 칸이나 다른 행을 가리키는 수식은 정렬 뒤 다른 행의 값을 읽고 되돌릴 수도 없다(실측). 표 밖 수식은 보지 않는다.
+    ' 표의 특정 칸, 다른 행, 같은 행이라도 표 밖의 칸을 가리키는 수식은 정렬 뒤 다른 행의 값을 읽고 되돌릴 수도 없다(실측). 표 밖 수식은 보지 않는다.
     If Not SortSafeFormulas(Intersect(rngFilterArea, rngBody.EntireRow)) Then
         SortVisibleByRank = "정렬하면 값이 달라질 수 있는 수식이 표에 있어 목록 순서로 정렬하지 않았습니다."
         Exit Function
@@ -303,8 +303,10 @@ Cleanup:
     End If
 End Function
 
-' 같은 행만 참조하는 수식은 행과 함께 옮겨져 값이 유지된다(실측: 같은 행 계산, 열 전체를 찾는 VLOOKUP/SUMIF, 표의 [@열]).
+' 같은 행에서 정렬되는 범위 안의 칸만 참조하는 수식은 행과 함께 옮겨져 값이 유지된다(실측: 같은 행 계산, 열 전체를 찾는
+' VLOOKUP/SUMIF, 표의 [@열], 다른 시트의 같은 행). 같은 시트에서 범위 밖 열의 같은 행(=G2)은 정렬 뒤 다른 행을 읽는다(실측).
 ' R1C1 표기에서는 다른 행이나 고정된 행을 가리킬 때만 R 뒤에 대괄호나 숫자가 붙으므로 수식을 해석하지 않고 글자로 가린다.
+' 같은 행 참조(RC, RC[n], RCn)는 가리키는 열이 범위 안인지 본다.
 ' 열마다 수식 하나만 읽고 나머지는 ColumnDifferences로 같은 수식인지 본다(필터로 숨은 행의 다른 수식도 잡는다 - 실측).
 ' 수식이 많은 표에서 SpecialCells(수식)는 느리다(10만 행 x 수식 5열에 690ms) - 첫 칸이 값인 열에만 쓴다(수식이 없으면 1ms).
 ' 한 열에 서로 다른 수식이 섞여 있으면 따져 보지 않고 거절한다.
@@ -328,7 +330,7 @@ Public Function SortSafeFormulas(ByVal body As Range) As Boolean
             If part Is Nothing Then Set first = Nothing Else Set first = part.Areas(1).Cells(1)
         End If
         If Not first Is Nothing Then
-            If Not RowSafe(first.FormulaR1C1) Then Exit Function
+            If Not RowSafe(first.FormulaR1C1, first.Column, body.Column, body.Column + body.Columns.Count - 1) Then Exit Function
             Set diff = Nothing
             On Error Resume Next
             Set diff = col.ColumnDifferences(first)     ' 다른 칸이 없으면 1004
@@ -346,12 +348,43 @@ End Function
 
 ' ROW()로 행 번호를 계산해 다른 행을 읽는 수식(=INDEX(C:C,ROW()-1))은 글자로 구분되지 않아 ROW( 자체를 막는다.
 ' 연번 수식 =ROW()-1도 함께 막힌다(사용자 결정). 상대 참조로 정의한 이름은 글자에 이름만 보여 놓친다.
-Private Function RowSafe(ByVal sR1C1 As String) As Boolean
+' 같은 행 참조는 lCol(수식 칸의 열) 기준으로 열을 셈해 lFirst..lLast 밖이면 거절한다. ! 바로 뒤(다른 시트)는 받는다.
+' 이름이나 글자의 일부인지 가려낼 수 없으면(앞뒤에 글자가 붙음) 거절 쪽으로 둔다 - 안전한 수식을 거절하는 편이 낫다.
+Private Function RowSafe(ByVal sR1C1 As String, ByVal lCol As Long, ByVal lFirst As Long, ByVal lLast As Long) As Boolean
+    Dim i As Long, j As Long, k As Long, c As Long, sPrev As String, sNum As String
     If sR1C1 Like "*R[[]*" Then Exit Function
     If sR1C1 Like "*R#*" Then Exit Function
     If InStr(1, sR1C1, "OFFSET(", vbTextCompare) > 0 Then Exit Function
     If InStr(1, sR1C1, "INDIRECT(", vbTextCompare) > 0 Then Exit Function
     If InStr(1, sR1C1, "ROW(", vbTextCompare) > 0 Then Exit Function
+    i = InStr(1, sR1C1, "RC", vbBinaryCompare)
+    Do While i > 0
+        If i > 1 Then sPrev = Mid$(sR1C1, i - 1, 1) Else sPrev = ""
+        ' 영문자나 숫자 뒤의 RC는 함수 이름의 일부다(SEARCH)
+        If sPrev <> "!" And Not sPrev Like "[A-Za-z0-9_.]" Then
+            j = i + 2
+            If Mid$(sR1C1, j, 1) = "[" Then
+                k = InStr(j, sR1C1, "]")
+                If k = 0 Then Exit Function
+                sNum = Mid$(sR1C1, j + 1, k - j - 1)
+                If Len(sNum) = 0 Or Len(sNum) > 6 Or sNum Like "*[!0-9-]*" Then Exit Function
+                c = lCol + CLng(sNum)
+                j = k + 1
+            ElseIf Mid$(sR1C1, j, 1) Like "#" Then
+                k = j
+                Do While Mid$(sR1C1, j, 1) Like "#"
+                    j = j + 1
+                Loop
+                If j - k > 5 Then Exit Function
+                c = CLng(Mid$(sR1C1, k, j - k))
+            Else
+                c = lCol
+            End If
+            If Mid$(sR1C1, j, 1) Like "[A-Za-z0-9_.(]" Then Exit Function
+            If c < lFirst Or c > lLast Then Exit Function
+        End If
+        i = InStr(i + 2, sR1C1, "RC", vbBinaryCompare)
+    Loop
     RowSafe = True
 End Function
 

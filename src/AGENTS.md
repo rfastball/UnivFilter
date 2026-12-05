@@ -164,6 +164,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   오른쪽 열이 차 있는 표만 `ListColumns.Add/Delete`(실 fixture 86ms 대 Resize 8ms). `CustomOrder`/`AddCustomList`는
   콤마 분해/등록 한도로 기각. 실 fixture 91k행 추가 비용: 일반 범위 붙여넣기 20/200/2000개 12/18/82ms, 표 17/48/113ms,
   가시 8.2만행이 3천 Area로 흩어진 최악 437ms. 많은 행이 옮겨지면 다음 필터 1회가 재스캔(+80ms).
+- **수식**(`modApply.SortSafeFormulas`): 정렬 뒤 다른 행을 읽을 수 있는 수식이 본문에 있으면 정렬하지 않는다. 같은 행에서 필터 범위 안의 칸만 참조하는 수식, 열 전체 참조, 표의 `[@열]`, 다른 시트의 같은 행은 허용한다. 같은 시트에서 범위 밖 열의 같은 행(`=G2`, R1C1 `RC[3]`)은 값이 바뀌므로(실측 2026-12-06) 같은 행 참조(`RC`, `RC[n]`, `RCn`)마다 열이 범위 밖이면 거절한다. 판별은 R1C1 글자이고 가려낼 수 없으면 거절 쪽이다(상세는 CLAUDE.md).
 - 실패는 창의 옵션이면 필터를 유지한 채 `WarningMessage`로, 키면 `NoApplyMessage`로 안내하고, Esc(오류 18)만 RunFilter 중단으로 전파한다.
 - **실행 취소(Ctrl+Z, 키와 창 공통)**: 보조열 키에 원래 자리를 붙여 정렬 뒤 한 번 읽어 기억하고, `ShowResult`가 마지막에 `Application.OnUndo "행 순서 맞춤 취소"`를 건다. 되돌리기(`modApply.UndoRowOrder`)는 원래 자리로 다시 정렬한다. 정렬 직후와 대상 열의 값이나 보이는 행, 표/필터 범위 주소가 다르면 되돌리지 않고 알린다. 거절된 정렬은 앞의 되돌리기를 지우지 않는다. 보이는 행은 필터 범위로 정해 보조열에 쓴다(숨긴 오른쪽 열). 회귀 소유자: `Test_PasteOrder`, `Test_KS_RowOrderUndo`, `Test_KS_RowOrderGuards`.
 

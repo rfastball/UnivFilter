@@ -343,6 +343,8 @@ Public Sub Test_KS_RowOrderGuards()
     Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, True)
     LogShim.AssertEq "ks_guard_prot_stack_ok", False, r("Ok")
     LogShim.AssertEq "ks_guard_prot_stack_msg", True, InStr(CStr(r("ErrMsg")), "보호") > 0
+    ' Excel이 낸 오류는 번호를 남긴다(스스로 올린 오류만 설명만 보인다)
+    LogShim.AssertEq "ks_guard_prot_stack_num", 1, InStr(CStr(r("ErrMsg")), "오류 1004: ")
     LogShim.AssertEq "ks_guard_prot_stack_rows", "a,b,b,1000,d", Shown(ws, 7)
     Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, False, True, True)
     LogShim.AssertEq "ks_guard_prot_order_sorted", False, r("Sorted")
