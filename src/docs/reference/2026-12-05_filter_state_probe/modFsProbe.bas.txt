@@ -1,0 +1,358 @@
+Attribute VB_Name = "modFsProbe"
+' @desc 자동 필터의 열별 조건 읽기를 Excel에서 실측하는 임시 프로브 담당
+Option Explicit
+
+Private Const SH As String = "UF_FsProbe"
+Private mOut As String
+
+Private Sub W(ByVal s As String)
+    mOut = mOut & s & vbLf
+End Sub
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function Prep() As Worksheet
+    Dim ws As Worksheet
+    Drop
+    Set ws = ThisWorkbook.Worksheets.Add( _
+        After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    ws.Range("A1:D1").Value = Array("txt", "num", "dt", "col")
+    ws.Range("A2:A13").NumberFormat = "@"
+    ws.Range("B2:B13").NumberFormat = "#,##0"
+    ws.Range("C2:C13").NumberFormat = "yyyy-mm-dd"
+    Dim t As Variant, n As Variant, d As Variant, c As Variant, i As Long
+    t = Array("a", "b", "c", "a", "=x", "*lit", "a b", "", "A", "~t", "lit", "axb")
+    n = Array(1000, 2000, 3000, 1000, 1500, 2500, 500, Empty, 1000.4, 3000, 4000, 4500)
+    d = Array(DateSerial(2024, 1, 15), DateSerial(2024, 1, 20), DateSerial(2024, 2, 3), _
+              DateSerial(2024, 2, 10), DateSerial(2025, 3, 1), DateSerial(2025, 3, 2), _
+              DateSerial(2024, 1, 15), Empty, DateSerial(2024, 12, 31), DateSerial(2024, 6, 30), _
+              DateSerial(2024, 7, 1), DateSerial(2024, 7, 2))
+    c = Array("p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "k")
+    For i = 0 To 11
+        ws.Cells(i + 2, 1).Value = t(i)
+        If Not IsEmpty(n(i)) Then ws.Cells(i + 2, 2).Value = n(i)
+        If Not IsEmpty(d(i)) Then ws.Cells(i + 2, 3).Value = d(i)
+        ws.Cells(i + 2, 4).Value = c(i)
+    Next i
+    ws.Range("D2").Interior.Color = RGB(255, 255, 0)
+    ws.Range("D4").Interior.Color = RGB(255, 255, 0)
+    ws.Range("D5").Font.Color = RGB(255, 0, 0)
+    Set Prep = ws
+End Function
+
+Private Function GetAf(ByVal rng As Range) As AutoFilter
+    If rng.ListObject Is Nothing Then
+        Set GetAf = rng.Worksheet.AutoFilter
+    Else
+        Set GetAf = rng.ListObject.AutoFilter
+    End If
+End Function
+
+Private Function Vis(ByVal rng As Range) As String
+    Dim r As Long, s As String
+    For r = 2 To rng.Rows.Count
+        If Not rng.Rows(r).EntireRow.Hidden Then s = s & (rng.Row + r - 1) & " "
+    Next r
+    Vis = Trim$(s)
+End Function
+
+Private Function ValText(ByVal v As Variant) As String
+    Dim i As Long, s As String
+    If IsArray(v) Then
+        s = "Array(" & LBound(v) & " To " & UBound(v) & ")={"
+        For i = LBound(v) To UBound(v)
+            If i - LBound(v) >= 8 Then
+                s = s & "|..."
+                Exit For
+            End If
+            If i > LBound(v) Then s = s & "|"
+            s = s & ValText(v(i))
+        Next i
+        ValText = s & "}"
+    ElseIf IsNull(v) Then
+        ValText = "Null"
+    ElseIf IsEmpty(v) Then
+        ValText = "Empty"
+    Else
+        ValText = TypeName(v) & "<" & CStr(v) & ">"
+    End If
+End Function
+
+Private Function CritText(ByVal f As Filter, ByVal which As Long) As String
+    Dim v As Variant
+    On Error GoTo Fail
+    If which = 1 Then
+        If IsObject(f.Criteria1) Then
+            CritText = "Object:" & TypeName(f.Criteria1)
+            Exit Function
+        End If
+        v = f.Criteria1
+    Else
+        If IsObject(f.Criteria2) Then
+            CritText = "Object:" & TypeName(f.Criteria2)
+            Exit Function
+        End If
+        v = f.Criteria2
+    End If
+    CritText = ValText(v)
+    Exit Function
+Fail:
+    CritText = "ERR" & Err.Number
+End Function
+
+Private Function PropText(ByVal f As Filter, ByVal propName As String) As String
+    On Error GoTo Fail
+    PropText = CStr(CallByName(f, propName, VbGet))
+    Exit Function
+Fail:
+    PropText = "ERR" & Err.Number
+End Function
+
+Private Sub Dump(ByVal tag As String, ByVal rng As Range, Optional ByVal bAll As Boolean = False)
+    Dim af As AutoFilter, i As Long, f As Filter, s As String, isOn As Boolean
+    Set af = GetAf(rng)
+    If af Is Nothing Then
+        W "## " & tag & " | AutoFilter Is Nothing"
+        Exit Sub
+    End If
+    W "## " & tag & " | FilterMode=" & af.FilterMode & " | vis=" & Vis(rng)
+    For i = 1 To af.Filters.Count
+        Set f = af.Filters(i)
+        isOn = False
+        On Error Resume Next
+        isOn = f.On
+        On Error GoTo 0
+        s = "  F" & i & " On=" & PropText(f, "On")
+        If isOn Or bAll Then
+            s = s & " Op=" & PropText(f, "Operator") & " Cnt=" & PropText(f, "Count") & _
+                " C1=" & CritText(f, 1) & " C2=" & CritText(f, 2)
+            W s
+        End If
+    Next i
+End Sub
+
+Private Sub ClearAll(ByVal rng As Range)
+    On Error Resume Next
+    If rng.ListObject Is Nothing Then
+        If rng.Worksheet.FilterMode Then rng.Worksheet.ShowAllData
+    Else
+        rng.ListObject.AutoFilter.ShowAllData
+    End If
+    On Error GoTo 0
+End Sub
+
+Private Function TryApply(ByVal rng As Range, ByVal field As Long, ByVal c1 As Variant, _
+                          Optional ByVal op As Long = 0, Optional ByVal c2 As Variant) As Boolean
+    On Error GoTo Fail
+    If op = 0 Then
+        rng.AutoFilter Field:=field, Criteria1:=c1
+    ElseIf IsMissing(c2) Then
+        rng.AutoFilter Field:=field, Criteria1:=c1, Operator:=op
+    Else
+        rng.AutoFilter Field:=field, Criteria1:=c1, Operator:=op, Criteria2:=c2
+    End If
+    TryApply = True
+    Exit Function
+Fail:
+    W "  APPLY-ERR " & Err.Number & " " & Err.Description
+End Function
+
+' 읽은 조건을 그대로 다시 걸어 보이는 행이 같은지 본다
+Private Sub RoundTrip(ByVal rng As Range, ByVal field As Long)
+    Dim f As Filter, op As Long, c1 As Variant, c2 As Variant, has2 As Boolean
+    Dim v1 As String, v2 As String
+    Set f = GetAf(rng).Filters(field)
+    If Not f.On Then
+        W "  RT skip(off)"
+        Exit Sub
+    End If
+    v1 = Vis(rng)
+    On Error GoTo Fail
+    op = f.Operator
+    c1 = f.Criteria1
+    On Error Resume Next
+    c2 = f.Criteria2
+    If Err.Number = 0 Then
+        If Not IsEmpty(c2) Then has2 = True
+    End If
+    Err.Clear
+    On Error GoTo Fail
+    rng.AutoFilter Field:=field
+    If op = 0 Then
+        rng.AutoFilter Field:=field, Criteria1:=c1
+    ElseIf has2 Then
+        rng.AutoFilter Field:=field, Criteria1:=c1, Operator:=op, Criteria2:=c2
+    Else
+        rng.AutoFilter Field:=field, Criteria1:=c1, Operator:=op
+    End If
+    v2 = Vis(rng)
+    If v1 = v2 Then
+        W "  RT same"
+    Else
+        W "  RT DIFF before=[" & v1 & "] after=[" & v2 & "]"
+    End If
+    Exit Sub
+Fail:
+    W "  RT ERR" & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Scn(ByVal tag As String, ByVal rng As Range, ByVal field As Long, ByVal c1 As Variant, _
+                Optional ByVal op As Long = 0, Optional ByVal c2 As Variant)
+    ClearAll rng
+    W "## " & tag
+    If Not TryApply(rng, field, c1, op, c2) Then Exit Sub
+    Dump tag, rng
+    RoundTrip rng, field
+End Sub
+
+Private Sub BigArray(ByVal ws As Worksheet, ByVal nItems As Long)
+    Dim rng As Range, arr() As Variant, i As Long, t As Single, v As Variant, f As Filter
+    Dim nVis As Long
+    Set rng = ws.Range("H1").Resize(70001, 1)
+    ReDim arr(0 To nItems - 1)
+    For i = 0 To nItems - 1
+        arr(i) = CStr(i + 1)
+    Next i
+    On Error GoTo Fail
+    ws.AutoFilterMode = False
+    rng.AutoFilter Field:=1, Criteria1:=arr, Operator:=xlFilterValues
+    Set f = ws.AutoFilter.Filters(1)
+    t = Timer
+    v = f.Criteria1
+    t = (Timer - t) * 1000!
+    nVis = rng.SpecialCells(xlCellTypeVisible).Count - 1
+    W "## BIG n=" & nItems & " | Op=" & f.Operator & " Cnt=" & PropText(f, "Count") & _
+      " read=" & Format$(t, "0") & "ms items=" & (UBound(v) - LBound(v) + 1) & _
+      " LBound=" & LBound(v) & " first=" & ValText(v(LBound(v))) & " last=" & ValText(v(UBound(v))) & _
+      " visRows=" & nVis
+    Exit Sub
+Fail:
+    W "## BIG n=" & nItems & " ERR" & Err.Number & " " & Err.Description
+End Sub
+
+' @desc 자동 필터의 열별 조건을 종류별로 걸고 읽은 모양을 줄 목록으로 반환함
+Public Function RunProbe() As String
+    Dim ws As Worksheet, rng As Range, i As Long
+    mOut = ""
+    Application.ScreenUpdating = False
+    Set ws = Prep()
+    Set rng = ws.Range("A1:D13")
+    rng.AutoFilter
+
+    Dump "S00 on, no criteria", rng, True
+
+    Scn "S01 A arr3 a,b,c", rng, 1, Array("a", "b", "c"), xlFilterValues
+    Scn "S02 A arr2 a,b", rng, 1, Array("a", "b"), xlFilterValues
+    Scn "S03 A arr1 a", rng, 1, Array("a"), xlFilterValues
+    Scn "S04 A scalar =a", rng, 1, "=a"
+    Scn "S05 A =a Or =b", rng, 1, "=a", xlOr, "=b"
+    Scn "S06 A arr3 a,==x,= (literal =x, blank)", rng, 1, Array("a", "==x", "="), xlFilterValues
+    Scn "S07 A arr2 ~*lit,a", rng, 1, Array("~*lit", "a"), xlFilterValues
+    Scn "S08 A scalar =~*lit", rng, 1, "=~*lit"
+    Scn "S09 A arr3 a,zzz1,zzz2 (absent items)", rng, 1, Array("a", "zzz1", "zzz2"), xlFilterValues
+    Scn "S10 A arr3 A,B,C (upper)", rng, 1, Array("A", "B", "C"), xlFilterValues
+    Scn "S11 A arr3 'a ',' b',c (edge spaces)", rng, 1, Array("a ", " b", "c"), xlFilterValues
+    Scn "S12 A scalar =a* (pattern)", rng, 1, "=a*"
+    Scn "S13 A scalar <>a", rng, 1, "<>a"
+    Scn "S14 A sentinel", rng, 1, "=###UF_NOMATCH###"
+    Scn "S15 B arr3 1,000 2,000 3,000", rng, 2, Array("1,000", "2,000", "3,000"), xlFilterValues
+    Scn "S16 B >1500", rng, 2, ">1500"
+    Scn "S17 B >=1000 And <=2000", rng, 2, ">=1000", xlAnd, "<=2000"
+    Scn "S18 B top 2 items", rng, 2, "2", xlTop10Items
+    Scn "S19 B dynamic above average", rng, 2, xlFilterAboveAverage, xlFilterDynamic
+    Scn "S20 C arr3 date displays", rng, 3, Array("2024-01-15", "2024-01-20", "2025-03-01"), xlFilterValues
+    Scn "S22 C dynamic last year", rng, 3, xlFilterLastYear, xlFilterDynamic
+    Scn "S23 D cell color yellow", rng, 4, RGB(255, 255, 0), xlFilterCellColor
+    Scn "S24 D font color red", rng, 4, RGB(255, 0, 0), xlFilterFontColor
+
+    ' 날짜 묶음 조건(머리글 단추의 연/월/일 트리)
+    ClearAll rng
+    W "## S21 C date group Criteria2 (level 1, 1/15/2024)"
+    On Error Resume Next
+    rng.AutoFilter Field:=3, Operator:=xlFilterValues, Criteria2:=Array(1, "1/15/2024")
+    If Err.Number <> 0 Then
+        W "  APPLY-ERR " & Err.Number & " " & Err.Description
+        Err.Clear
+        On Error GoTo 0
+    Else
+        On Error GoTo 0
+        Dump "S21", rng
+        RoundTrip rng, 3
+    End If
+
+    ' 채우기 없음
+    ClearAll rng
+    W "## S25 D no fill"
+    On Error Resume Next
+    rng.AutoFilter Field:=4, Operator:=xlFilterNoFill
+    If Err.Number <> 0 Then
+        W "  APPLY-ERR " & Err.Number & " " & Err.Description
+        Err.Clear
+        On Error GoTo 0
+    Else
+        On Error GoTo 0
+        Dump "S25", rng
+        RoundTrip rng, 4
+    End If
+
+    ' 두 열에 조건
+    ClearAll rng
+    rng.AutoFilter Field:=1, Criteria1:=Array("a", "b", "c"), Operator:=xlFilterValues
+    rng.AutoFilter Field:=2, Criteria1:=Array("1,000", "2,000", "9,999"), Operator:=xlFilterValues
+    Dump "S26 two fields A arr3 + B arr3", rng, True
+
+    ' 같은 열에 다시 걸면 바뀌는지
+    rng.AutoFilter Field:=1, Criteria1:=Array("b", "c", "lit"), Operator:=xlFilterValues
+    Dump "S26b field A re-applied b,c,lit (B kept)", rng
+
+    ClearAll rng
+    Dump "S27 after ShowAllData", rng, True
+
+    ' 손으로 숨긴 행: 조건을 걸면 다시 보이는가
+    ws.Rows(3).Hidden = True
+    ws.Rows(12).Hidden = True
+    W "## S28 manual hide rows 3,12 before filter | vis=" & Vis(rng)
+    rng.AutoFilter Field:=1, Criteria1:=Array("a", "b", "lit"), Operator:=xlFilterValues
+    Dump "S28 after apply a,b,lit (row 3=b, 12=lit were hidden by hand)", rng
+    ClearAll rng
+    W "  after ShowAllData vis=" & Vis(rng)
+    ws.Rows.Hidden = False
+
+    ' 표
+    Dim lo As ListObject, tr As Range
+    ws.AutoFilterMode = False
+    ws.Range("A1:D13").Copy ws.Range("J1")
+    Application.CutCopyMode = False
+    Set lo = ws.ListObjects.Add(xlSrcRange, ws.Range("J1:M13"), , xlYes)
+    Set tr = lo.Range
+    Dump "T00 table, no criteria", tr, True
+    Scn "T01 table A arr3 a,b,c", tr, 1, Array("a", "b", "c"), xlFilterValues
+    Scn "T02 table A arr2 ~*lit,a", tr, 1, Array("~*lit", "a"), xlFilterValues
+    Scn "T03 table B >1500", tr, 2, ">1500"
+    Scn "T04 table D cell color", tr, 4, RGB(255, 255, 0), xlFilterCellColor
+    ClearAll tr
+
+    ' 큰 배열
+    Dim big() As Variant
+    ReDim big(1 To 70001, 1 To 1)
+    big(1, 1) = "n"
+    For i = 2 To 70001
+        big(i, 1) = i - 1
+    Next i
+    ws.Range("H1").Resize(70001, 1).Value2 = big
+    BigArray ws, 5000
+    BigArray ws, 65536
+
+    Drop
+    Application.ScreenUpdating = True
+    RunProbe = mOut
+End Function

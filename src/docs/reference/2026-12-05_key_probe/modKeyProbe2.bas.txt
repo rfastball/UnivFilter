@@ -1,0 +1,199 @@
+Attribute VB_Name = "modKeyProbe2"
+' @desc 순서 맞춤의 표 경로와 필터 없는 범위, 원본 종류별 복사 되살리기를 실측하는 임시 프로브 담당
+' @depends ClipboardAPI, modCopySource, modMatch, modApply, modCache, modInputParse
+Option Explicit
+
+Private Const SH As String = "UF_KeyProbe"
+Private Const SH2 As String = "UF_KeyProbeSrc"
+Private mOut As String
+
+Private Sub W(ByVal s As String)
+    mOut = mOut & s & vbLf
+End Sub
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    ThisWorkbook.Worksheets(SH2).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function Flat(ByVal s As String) As String
+    Flat = "[" & Replace(Replace(s, vbCrLf, "|"), vbTab, "~") & "]"
+End Function
+
+Private Function St() As String
+    St = "mode=" & CLng(Application.CutCopyMode) & " textLen=" & Len(ClipboardAPI.GetClipboardText()) & _
+         " linkLen=" & Len(ClipboardAPI.GetClipboardLink())
+End Function
+
+Private Function AddrOf(ByVal r As Range) As String
+    If r Is Nothing Then
+        AddrOf = "Nothing"
+    Else
+        AddrOf = r.Worksheet.Parent.Name & "!" & r.Worksheet.Name & "!" & r.Address(False, False)
+    End If
+End Function
+
+Private Function ColKeys(ByVal ws As Worksheet, ByVal col As Long) As String
+    Dim r As Long, s As String
+    For r = 2 To 13
+        If Not ws.Rows(r).Hidden Then s = s & ws.Cells(r, col).Value & " "
+    Next r
+    ColKeys = Trim$(s)
+End Function
+
+Private Function SortOnly(ByVal body As Range, ByVal area As Range, ByVal sClip As String) As String
+    Dim asset As clsColAsset, outcome As Object
+    Set asset = modCache.GetColumnAsset(body)
+    Set outcome = modMatch.Execute(modInputParse.Tokenize(sClip), asset, False, False)
+    SortOnly = modApply.SortVisibleByRank(area, body, asset, outcome("KeyRank"))
+End Function
+
+Private Sub Fill(ByVal ws As Worksheet, ByVal col As Long)
+    Dim i As Long
+    For i = 1 To 12
+        ws.Cells(i + 1, col).Value = "K" & Format$(i, "00")
+        ws.Cells(i + 1, col + 1).Value = i
+    Next i
+End Sub
+
+Private Sub Sec11(ByVal ws As Worksheet, ByVal src As Range)
+    Dim lo As ListObject, body As Range, note As String, pass As Long, t0 As String, col As Long
+    On Error GoTo Fail
+    W "## 11. engine order-only on a table: copy state afterwards"
+    ' 오른쪽 칸의 값은 표를 만들기 전에 써 둔다(만든 뒤에 쓰면 표가 그 열까지 늘어난다)
+    ws.Range("P2").Value = "x"
+    For pass = 1 To 4
+        col = IIf(pass <= 2, 10, 14)
+        If pass = 1 Or pass = 3 Then
+            ws.Cells(1, col).Resize(1, 2).Value = Array("tk", "tv")
+            Fill ws, col
+            Set lo = ws.ListObjects.Add(xlSrcRange, ws.Cells(1, col).Resize(13, 2), , xlYes)
+        Else
+            Fill ws, col
+            lo.Range.AutoFilter Field:=1, Criteria1:=Array("K01", "K02", "K05", "K09"), Operator:=xlFilterValues
+        End If
+        Application.CutCopyMode = False
+        Set body = lo.ListColumns(1).DataBodyRange
+        src.Copy
+        t0 = ClipboardAPI.GetClipboardText()
+        note = SortOnly(body, lo.Range, t0)
+        W "11-" & pass & IIf(pass Mod 2 = 0, " filtered", " unfiltered") & IIf(pass >= 3, ", right column filled", ", right column empty") & _
+          " | note=[" & note & "] order=" & ColKeys(ws, col) & " | " & St() & " textSame=" & (ClipboardAPI.GetClipboardText() = t0) & _
+          " tableCols=" & lo.ListColumns.Count & " rightCell=" & Flat(CStr(ws.Cells(2, col + 2).Value))
+        If pass Mod 2 = 0 Then lo.AutoFilter.ShowAllData
+    Next pass
+    Application.CutCopyMode = False
+    Exit Sub
+Fail:
+    W "11 ERR" & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Sec12(ByVal ws As Worksheet, ByVal src As Range)
+    Dim body As Range, area As Range, note As String, pass As Long, t0 As String
+    On Error GoTo Fail
+    W "## 12. order-only on a plain range with the auto filter off"
+    Set area = ws.Range("A1:B13")
+    Set body = ws.Range("A2:A13")
+    For pass = 1 To 2
+        Application.CutCopyMode = False
+        ws.AutoFilterMode = False
+        ws.Range("A1:B1").Value = Array("k", "v")
+        Fill ws, 1
+        ws.Range("C1:C13").ClearContents
+        If pass = 2 Then ws.Range("C2").Value = "x"
+        src.Copy
+        t0 = ClipboardAPI.GetClipboardText()
+        note = SortOnly(body, area, t0)
+        W "12-" & pass & IIf(pass = 2, " right column filled", " right column empty") & " | note=[" & note & "] order=" & ColKeys(ws, 1) & _
+          " | autoFilterOn=" & ws.AutoFilterMode & " | " & St() & " | helperLeft=" & Flat(CStr(ws.Range("C3").Value))
+    Next pass
+    ws.Range("C1:C13").ClearContents
+    Exit Sub
+Fail:
+    W "12 ERR" & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Restore13(ByVal tag As String, ByVal ws As Worksheet, ByVal src As Range)
+    Dim mode As Long, t0 As String, t1 As String, found As Range, area As Range
+    On Error GoTo Fail
+    Set area = ws.Range("A1:B13")
+    Application.CutCopyMode = False
+    If ws.FilterMode Then ws.ShowAllData
+    src.Copy
+    mode = Application.CutCopyMode
+    t0 = ClipboardAPI.GetClipboardText()
+    Set found = modCopySource.LinkSource()
+    area.AutoFilter Field:=1, Criteria1:=Array("K01", "K02", "K05"), Operator:=xlFilterValues
+    modCopySource.RestoreCopy modCopySource.OutsideSource(found, area), mode, t0
+    t1 = ClipboardAPI.GetClipboardText()
+    W tag & " | link source=" & AddrOf(found) & " | text0=" & Flat(t0) & " | restored " & St() & " same=" & (t1 = t0) & _
+      IIf(t1 = t0, "", " text1=" & Flat(t1))
+    Exit Sub
+Fail:
+    W tag & " | ERR" & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Sec13(ByVal ws As Worksheet, ByVal ws2 As Worksheet)
+    Dim wb As Workbook, wsx As Worksheet, i As Long, v As Variant
+    On Error GoTo Fail
+    W "## 13. restoring the copy after a filter, by kind of source (RestoreCopy with OutsideSource)"
+    ws.AutoFilterMode = False
+    ws.Range("A1:B1").Value = Array("k", "v")
+    Fill ws, 1
+    ws.Range("A1:B13").AutoFilter
+    ws2.Range("C1:D5").Value = ws2.Range("A1:A5").Value
+    For i = 1 To 5
+        ws2.Cells(i, 4).Value = i * 1000
+    Next i
+    ws2.Range("D1:D5").NumberFormat = "#,##0"
+    Restore13 "13-1 other sheet, one column", ws, ws2.Range("A1:A5")
+    Restore13 "13-2 other sheet, two columns", ws, ws2.Range("C1:D5")
+    Restore13 "13-3 other sheet, two areas in one column", ws, Union(ws2.Range("A1:A2"), ws2.Range("A4:A5"))
+    ws2.Rows(3).Hidden = True
+    Restore13 "13-4 other sheet, a row hidden by hand inside the source", ws, ws2.Range("A1:A5")
+    ws2.Rows(3).Hidden = False
+    Set wb = Workbooks.Add
+    Set wsx = wb.Worksheets(1)
+    v = Array("K05", "K02", "K09", "ZZ1", "K01")
+    For i = 0 To 4
+        wsx.Cells(i + 1, 1).Value = v(i)
+    Next i
+    Restore13 "13-5 another workbook (unsaved)", ws, wsx.Range("A1:A5")
+    Application.CutCopyMode = False
+    wb.Close False
+    Set wb = Nothing
+    If ws.FilterMode Then ws.ShowAllData
+    Exit Sub
+Fail:
+    W "13 ERR" & Err.Number & " " & Err.Description
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close False
+End Sub
+
+' @desc 남은 세 항목(표의 순서 맞춤, 필터 없는 범위, 원본 종류별 되살리기)을 재어 줄 목록으로 반환함
+Public Function RunProbe() As String
+    Dim ws As Worksheet, ws2 As Worksheet, i As Long, v As Variant
+    mOut = ""
+    Drop
+    Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    Set ws2 = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws2.Name = SH2
+    v = Array("K05", "K02", "K09", "ZZ1", "K01")
+    For i = 0 To 4
+        ws2.Cells(i + 1, 1).Value = v(i)
+    Next i
+    Sec11 ws, ws2.Range("A1:A5")
+    Sec12 ws, ws2.Range("A1:A5")
+    Sec13 ws, ws2
+    Application.CutCopyMode = False
+    Drop
+    modCache.ClearCache
+    RunProbe = mOut
+End Function

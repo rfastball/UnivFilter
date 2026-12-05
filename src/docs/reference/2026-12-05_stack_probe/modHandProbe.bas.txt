@@ -1,0 +1,87 @@
+Attribute VB_Name = "modHandProbe"
+' @desc 상태 표시줄과 실행 취소 기록의 손 측정용 시트를 차리고 지금 상태를 글자로 반환 담당
+' @depends Utilities, modCache
+Option Explicit
+
+' @desc 입력 없이 받아 손 측정용 시트를 만들고 엑셀 판 문자열 반환, 실패 시 오류 문구 반환
+Public Function Prepare() As String
+    Dim ws As Worksheet, wl As Worksheet, i As Long, v As Variant
+    On Error GoTo Fail
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets("손측정").Delete
+    ThisWorkbook.Worksheets("목록").Delete
+    On Error GoTo Fail
+    Application.DisplayAlerts = True
+    Set wl = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    wl.Name = "목록"
+    wl.Range("A1").Value2 = "사과": wl.Range("A2").Value2 = "배"
+    Set ws = ThisWorkbook.Worksheets.Add(After:=wl)
+    ws.Name = "손측정"
+    ws.Range("A1:C1").Value2 = Array("번호", "품목", "수량")
+    v = Array("사과", "배", "감", "귤", "포도")
+    For i = 1 To 100
+        ws.Cells(i + 1, 1).Value2 = i
+        ws.Cells(i + 1, 2).Value2 = v((i - 1) Mod 5)
+        ws.Cells(i + 1, 3).Value2 = i * 10
+    Next i
+    ws.Range("E1").Value2 = "여기 아래에 손으로 입력"
+    ws.Range("A1:C101").AutoFilter
+    modCache.ClearCache
+    Application.OnKey "^+Q", Utilities.MacroRef("modShortcuts.UnivFilter_QuickHandler")
+    Application.OnKey "^+U", Utilities.MacroRef("modShortcuts.UnivFilter_UIHandler")
+    Application.OnKey "^+C", Utilities.MacroRef("modCompactCopy.CompactCopy")
+    Application.OnKey "^+V", Utilities.MacroRef("modVisiblePaste.VisiblePaste")
+    Application.OnKey "^+H", Utilities.MacroRef("modColAlign.ColAlign")
+    Application.StatusBar = False
+    Application.DisplayStatusBar = True
+    ws.Activate
+    ws.Range("B2").Select
+    Prepare = "Excel " & Application.Version & " build " & Application.Build
+    Exit Function
+Fail:
+    Prepare = "ERR " & Err.Number & " " & Err.Description
+    Application.DisplayAlerts = True
+End Function
+
+' @desc 입력 없이 받아 상태 표시줄 글자와 실행 취소 목록의 지금 상태 반환, 읽지 못하면 그 이유 반환
+Public Function ReadState() As String
+    Dim s As String, c As Object, i As Long, ws As Worksheet
+    s = "StatusBar=" & CStr(Application.StatusBar)
+    On Error Resume Next
+    Set c = Application.CommandBars.FindControl(ID:=128)
+    If c Is Nothing Then
+        s = s & " | 실행 취소 단추를 찾지 못함"
+    Else
+        s = s & " | 실행 취소 쓸 수 있음=" & c.Enabled & " | 기록 " & c.ListCount & "개:"
+        For i = 1 To c.ListCount
+            If i <= 5 Then s = s & " [" & c.List(i) & "]"
+        Next i
+    End If
+    Set ws = ThisWorkbook.Worksheets("손측정")
+    s = s & " | E2:E6=" & ws.Range("E2").Value2 & "," & ws.Range("E3").Value2 & "," & ws.Range("E4").Value2 & "," & _
+        ws.Range("E5").Value2 & "," & ws.Range("E6").Value2 & " | 필터 걸림=" & ws.FilterMode
+    Dim r As Long, nVis As Long, sHid As String
+    For r = 2 To 101
+        If ws.Rows(r).Hidden Then
+            If ws.Cells(r, 2).Value2 = "사과" Or ws.Cells(r, 2).Value2 = "배" Then sHid = sHid & r & " "
+        Else
+            nVis = nVis + 1
+        End If
+    Next r
+    s = s & " | 보이는 행=" & nVis & " | 숨은 사과/배 행=" & sHid & " | B2:B4=" & ws.Range("B2").Value2 & "," & ws.Range("B3").Value2 & "," & ws.Range("B4").Value2 & " | G1,H1=" & ws.Range("G1").Value2 & "," & ws.Range("H1").Value2
+    ReadState = s
+End Function
+
+' @desc 입력 없이 받아 처음 차린 값과 달라진 행의 목록 반환, 없으면 빈 문자열 반환
+Public Function Changed() As String
+    Dim ws As Worksheet, r As Long, v As Variant, s As String
+    Set ws = ThisWorkbook.Worksheets("손측정")
+    v = Array("사과", "배", "감", "귤", "포도")
+    For r = 2 To 101
+        If CStr(ws.Cells(r, 2).Value2) <> v((r - 2) Mod 5) Or CStr(ws.Cells(r, 1).Value2) <> CStr(r - 1) Or CStr(ws.Cells(r, 3).Value2) <> CStr((r - 1) * 10) Then
+            s = s & "행" & r & ": [" & ws.Cells(r, 1).Value2 & "|" & ws.Cells(r, 2).Value2 & "|" & ws.Cells(r, 3).Value2 & "] 숨음=" & ws.Rows(r).Hidden & " / "
+        End If
+    Next r
+    Changed = s & "쓰인 범위=" & ws.UsedRange.Address(False, False) & " 필터 범위=" & ws.AutoFilter.Range.Address(False, False)
+End Function

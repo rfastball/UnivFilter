@@ -1,0 +1,11 @@
+D1 거르기	Ok=True | MatchedCount=3 | 상태=UnivFilter: 매칭 3건 | 알림= | 경고= | 자가검증= | 보이는 행(키:원번호:값)= A:1: B:2: B:4: D:5:
+D1 붙여넣기	ok=True | 보이는 행 붙여넣기: 3행 x 1열 | 보이는 행(키:원번호:값)= A:1:10 B:2:20 B:4:40 D:5:
+D2 거르기	Ok=True | MatchedCount=3 | 상태=UnivFilter: 매칭 3건 | 알림= | 경고= | 자가검증= | 보이는 행(키:원번호:값)= A:1: B:2: D:3:
+D2 붙여넣기	ok=False | 붙여넣을 4행이 남은 보이는 행보다 많아 붙여넣지 않았습니다. | 보이는 행(키:원번호:값)= A:1: B:2: D:3:
+D3 붙여넣기	ok=False | 붙여넣을 3행이 남은 보이는 행보다 많아 붙여넣지 않았습니다. | 보이는 행(키:원번호:값)= A:1: D:3:
+D4 붙여넣기	ok=True | 보이는 행 붙여넣기: 3행 x 1열 | 보이는 행(키:원번호:값)= A:1:10 D:3:99 E:4:40
+S1 목록 b,a,b,c	Ok=True | MatchedCount=3 | 상태=UnivFilter: 매칭 3건 | 알림= | 경고= | 자가검증= | 보이는 행(키:원번호:값)= b:3: b:6: a:2: a:4: c:1:
+S2 목록 c,b,c,a	Ok=True | MatchedCount=3 | 상태=UnivFilter: 매칭 3건 | 알림= | 경고= | 자가검증= | 보이는 행(키:원번호:값)= c:1: b:3: b:6: a:2: a:4:
+S3 목록 a,A,b	Ok=True | MatchedCount=2 | 상태=UnivFilter: 매칭 2건 | 알림= | 경고= | 자가검증= | 보이는 행(키:원번호:값)= a:2: a:4: b:3: b:6:
+S4 목록 a,b (중복 없음)	Ok=True | MatchedCount=2 | 상태=UnivFilter: 매칭 2건 | 알림= | 경고= | 자가검증= | 보이는 행(키:원번호:값)= a:2: a:4: b:3: b:6:
+M1 목록 x,a,x,X,y	MatchedCount=1 | Missing=x,y

@@ -1,0 +1,372 @@
+Attribute VB_Name = "modRestoreProbe"
+' @desc 값 목록이 아닌 조건을 읽어 두었다 되돌릴 수 있는지 재는 임시 프로브 담당
+' @depends modMatch, modApply, modCache, modInputParse
+Option Explicit
+
+' R1: 조건 종류마다 [걸기 -> 읽기 -> 같은 열에 값 목록 걸기 -> 읽은 것으로 되돌리기]를 하고 보이는 행을 견준다.
+' R2: 결과내의 흐름 그대로 [읽기 -> 보이는 행 중 맞은 표기 걸기 -> 새 행이 나타나면 되돌리기].
+
+Private Const SH As String = "UF_RestoreProbe"
+Private mOut As String
+Private mTable As Boolean
+
+' 읽어 둔 조건
+Private mOn As Boolean
+Private mOp As Long
+Private mKind As String      ' none, obj, val
+Private mObjType As String
+Private mObj As Object
+Private mColor As Variant
+Private mC1 As Variant
+Private mC2 As Variant
+Private mHas2 As Boolean
+
+Private Sub W(ByVal s As String)
+    mOut = mOut & s & vbLf
+End Sub
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function Build() As Worksheet
+    Dim ws As Worksheet, v As Variant, i As Long, lo As ListObject, d0 As Date
+    Drop
+    modCache.ClearCache
+    Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    ws.Range("A1:H1").Value = Array("id", "품목", "수량", "지역", "반올림", "날짜", "아이콘", "조건부색")
+    v = Array( _
+        Array(1, "사과", 150, "부산", 100.4), Array(2, "사과", 200, "서울", 99.6), _
+        Array(3, "배", 50, "서울", 100.4), Array(4, "배", 150, "서울", 99.6), _
+        Array(5, "감", 300, "부산", 120), Array(6, "감", 120, "서울", 80), _
+        Array(7, "귤", 200, "서울", 100.4), Array(8, "귤", 90, "부산", 99.6), _
+        Array(9, "포도", 150, "서울", 130), Array(10, "포도", 70, "서울", 70), _
+        Array(11, "사과", 80, "서울", 100.4), Array(12, "망고", 500, "부산", 99.6))
+    d0 = DateSerial(Year(Date), Month(Date), 1)
+    For i = 0 To 11
+        ws.Range("A" & i + 2 & ":E" & i + 2).Value = v(i)
+        If i < 6 Then
+            ws.Cells(i + 2, 6).Value = d0 + i
+        Else
+            ws.Cells(i + 2, 6).Value = DateSerial(Year(Date) - 1, 3, i)
+        End If
+        ws.Cells(i + 2, 7).Value = v(i)(2)
+        ws.Cells(i + 2, 8).Value = v(i)(2)
+    Next i
+    ws.Range("E2:E13").NumberFormat = "0"
+    ws.Range("F2:F13").NumberFormat = "yyyy-mm-dd"
+    ws.Range("B2,B4,B6,B8,B12").Interior.Color = vbYellow   ' id 1, 3, 5, 7, 11
+    ws.Range("D3,D5,D7").Font.Color = vbRed                 ' id 2, 4, 6
+    With ws.Range("G2:G13").FormatConditions.AddIconSetCondition
+        .IconSet = ThisWorkbook.IconSets(xl3Arrows)
+    End With
+    With ws.Range("H2:H13").FormatConditions.Add(xlCellValue, xlGreater, "150")
+        .Interior.Color = RGB(0, 255, 0)
+    End With
+    If mTable Then
+        Set lo = ws.ListObjects.Add(xlSrcRange, ws.Range("A1:H13"), , xlYes)
+        lo.TableStyle = ""
+    Else
+        ws.Range("A1:H13").AutoFilter
+    End If
+    Set Build = ws
+End Function
+
+Private Function Area(ByVal ws As Worksheet) As Range
+    Set Area = ws.Range("A1:H13")
+End Function
+
+Private Function Body(ByVal ws As Worksheet, ByVal f As Long) As Range
+    Set Body = ws.Range(ws.Cells(2, f), ws.Cells(13, f))
+End Function
+
+Private Function Ids(ByVal ws As Worksheet) As String
+    Dim r As Long, s As String
+    For r = 2 To 13
+        If Not ws.Rows(r).Hidden Then s = s & ws.Cells(r, 1).Value & " "
+    Next r
+    Ids = Trim$(s)
+End Function
+
+Private Function Flt(ByVal ws As Worksheet, ByVal f As Long) As Filter
+    If mTable Then
+        Set Flt = ws.ListObjects(1).AutoFilter.Filters(f)
+    Else
+        Set Flt = ws.AutoFilter.Filters(f)
+    End If
+End Function
+
+Private Sub SetCond(ByVal ws As Worksheet, ByVal sHow As String, ByRef f As Long)
+    Dim a As Range
+    Set a = Area(ws)
+    Select Case sHow
+    Case "cmp": f = 3: a.AutoFilter Field:=3, Criteria1:=">100"
+    Case "and": f = 3: a.AutoFilter Field:=3, Criteria1:=">=100", Operator:=xlAnd, Criteria2:="<=200"
+    Case "or": f = 3: a.AutoFilter Field:=3, Criteria1:="<100", Operator:=xlOr, Criteria2:=">200"
+    Case "round": f = 5: a.AutoFilter Field:=5, Criteria1:=">100"
+    Case "pat": f = 2: a.AutoFilter Field:=2, Criteria1:="=*과"
+    Case "ne": f = 2: a.AutoFilter Field:=2, Criteria1:="<>사과"
+    Case "nonblank": f = 2: a.AutoFilter Field:=2, Criteria1:="<>"
+    Case "top": f = 3: a.AutoFilter Field:=3, Criteria1:="3", Operator:=xlTop10Items
+    Case "bottom": f = 3: a.AutoFilter Field:=3, Criteria1:="3", Operator:=xlBottom10Items
+    Case "toppct": f = 3: a.AutoFilter Field:=3, Criteria1:="30", Operator:=xlTop10Percent
+    Case "botpct": f = 3: a.AutoFilter Field:=3, Criteria1:="30", Operator:=xlBottom10Percent
+    Case "avg": f = 3: a.AutoFilter Field:=3, Criteria1:=xlFilterAboveAverage, Operator:=xlFilterDynamic
+    Case "below": f = 3: a.AutoFilter Field:=3, Criteria1:=xlFilterBelowAverage, Operator:=xlFilterDynamic
+    Case "month": f = 6: a.AutoFilter Field:=6, Criteria1:=xlFilterThisMonth, Operator:=xlFilterDynamic
+    Case "lastyear": f = 6: a.AutoFilter Field:=6, Criteria1:=xlFilterLastYear, Operator:=xlFilterDynamic
+    Case "color": f = 2: a.AutoFilter Field:=2, Criteria1:=vbYellow, Operator:=xlFilterCellColor
+    Case "nofill": f = 2: a.AutoFilter Field:=2, Operator:=xlFilterNoFill
+    Case "font": f = 4: a.AutoFilter Field:=4, Criteria1:=vbRed, Operator:=xlFilterFontColor
+    Case "autofont": f = 4: a.AutoFilter Field:=4, Operator:=xlFilterAutomaticFontColor
+    Case "icon": f = 7: a.AutoFilter Field:=7, Criteria1:=ThisWorkbook.IconSets(xl3Arrows).Item(3), Operator:=xlFilterIcon
+    Case "cfcolor": f = 8: a.AutoFilter Field:=8, Criteria1:=RGB(0, 255, 0), Operator:=xlFilterCellColor
+    Case "list3": f = 2: a.AutoFilter Field:=2, Criteria1:=Array("사과", "배", "감"), Operator:=xlFilterValues
+    Case "other": a.AutoFilter Field:=4, Criteria1:="서울"
+    End Select
+End Sub
+
+Private Function ListFor(ByVal f As Long) As Variant
+    Select Case f
+    Case 2: ListFor = Array("사과", "배", "감")
+    Case 4: ListFor = Array("서울", "부산", "x")
+    Case 5: ListFor = Array("100", "120", "x")
+    Case 6: ListFor = Array(Format$(DateSerial(Year(Date), Month(Date), 1), "yyyy-mm-dd"), Format$(DateSerial(Year(Date) - 1, 3, 6), "yyyy-mm-dd"), "x")
+    Case Else: ListFor = Array("150", "200", "80")
+    End Select
+End Function
+
+Private Function VText(ByVal v As Variant) As String
+    Dim i As Long, s As String
+    If IsArray(v) Then
+        For i = LBound(v) To UBound(v)
+            s = s & CStr(v(i)) & IIf(i < UBound(v), ",", "")
+        Next i
+        VText = "{" & s & "}"
+    Else
+        VText = TypeName(v) & " " & CStr(v)
+    End If
+End Function
+
+Private Function C1Kind(ByVal ft As Filter) As String
+    On Error GoTo No
+    If IsObject(ft.Criteria1) Then C1Kind = "obj" Else C1Kind = "val"
+    Exit Function
+No:
+    C1Kind = "none"
+End Function
+
+Private Function TryColor(ByVal o As Object) As Variant
+    On Error GoTo No
+    TryColor = o.Color
+    Exit Function
+No:
+    TryColor = "ERR" & Err.Number
+End Function
+
+Private Function C2Text(ByVal ft As Filter, ByRef has2 As Boolean, ByRef c2 As Variant) As String
+    On Error GoTo No
+    c2 = ft.Criteria2
+    has2 = True
+    C2Text = VText(c2)
+    Exit Function
+No:
+    has2 = False
+    C2Text = "-"
+End Function
+
+' bStore면 되돌리기에 쓸 값을 모듈 변수에 둔다
+Private Function ReadCrit(ByVal ws As Worksheet, ByVal f As Long, ByVal bStore As Boolean) As String
+    Dim ft As Filter, kind As String, op As Long, s As String, has2 As Boolean, c2 As Variant, o As Object
+    Set ft = Flt(ws, f)
+    If Not ft.On Then
+        If bStore Then mOn = False
+        ReadCrit = "On=False"
+        Exit Function
+    End If
+    op = ft.Operator
+    kind = C1Kind(ft)
+    s = "Op=" & op & " C1="
+    Select Case kind
+    Case "obj"
+        Set o = ft.Criteria1
+        s = s & TypeName(o) & " Color=" & CStr(TryColor(o))
+    Case "val"
+        s = s & VText(ft.Criteria1)
+    Case Else
+        s = s & "(1004)"
+    End Select
+    s = s & " C2=" & C2Text(ft, has2, c2)
+    If bStore Then
+        mOn = True: mOp = op: mKind = kind: mHas2 = has2
+        If has2 Then mC2 = c2
+        If kind = "obj" Then
+            Set mObj = o: mObjType = TypeName(o): mColor = TryColor(o)
+        ElseIf kind = "val" Then
+            mC1 = ft.Criteria1
+        End If
+    End If
+    ReadCrit = s
+End Function
+
+' 읽어 둔 조건을 다시 건다. 반환: 빈 문자열(그대로), 메모, 또는 ERR
+Private Function Restore(ByVal ws As Worksheet, ByVal f As Long) As String
+    Dim a As Range
+    Set a = Area(ws)
+    On Error GoTo Fail
+    If Not mOn Then
+        a.AutoFilter Field:=f
+        Exit Function
+    End If
+    Select Case mOp
+    Case xlFilterCellColor
+        a.AutoFilter Field:=f, Criteria1:=mColor, Operator:=xlFilterCellColor
+        Restore = "Interior.Color로"
+    Case xlFilterNoFill
+        a.AutoFilter Field:=f, Operator:=xlFilterNoFill
+    Case xlFilterFontColor
+        If mKind = "obj" Then
+            a.AutoFilter Field:=f, Criteria1:=mColor, Operator:=xlFilterFontColor
+        Else
+            a.AutoFilter Field:=f, Criteria1:=mC1, Operator:=xlFilterFontColor
+        End If
+    Case xlFilterAutomaticFontColor
+        a.AutoFilter Field:=f, Operator:=xlFilterAutomaticFontColor
+    Case xlFilterIcon
+        a.AutoFilter Field:=f, Criteria1:=mObj, Operator:=xlFilterIcon
+    Case xlFilterDynamic
+        a.AutoFilter Field:=f, Criteria1:=mC1, Operator:=xlFilterDynamic
+    Case xlTop10Items, xlBottom10Items, xlTop10Percent, xlBottom10Percent
+        a.AutoFilter Field:=f, Criteria1:=mC1
+        Restore = "경계값 비교로(종류가 바뀜)"
+    Case xlFilterValues
+        a.AutoFilter Field:=f, Criteria1:=mC1, Operator:=xlFilterValues
+    Case xlAnd, xlOr
+        a.AutoFilter Field:=f, Criteria1:=mC1, Operator:=mOp, Criteria2:=mC2
+    Case Else
+        a.AutoFilter Field:=f, Criteria1:=mC1
+    End Select
+    Exit Function
+Fail:
+    Restore = "ERR" & Err.Number & " " & Err.Description
+End Function
+
+Private Sub R1(ByVal sName As String, ByVal sHow As String)
+    Dim ws As Worksheet, f As Long, sBefore As String, sRead As String, sMid As String
+    Dim sNote As String, sAfter As String, sRead2 As String
+    On Error GoTo Fail
+    Set ws = Build()
+    SetCond ws, sHow, f
+    sBefore = Ids(ws)
+    sRead = ReadCrit(ws, f, True)
+    Area(ws).AutoFilter Field:=f, Criteria1:=ListFor(f), Operator:=xlFilterValues
+    sMid = Ids(ws)
+    sNote = Restore(ws, f)
+    sAfter = Ids(ws)
+    sRead2 = ReadCrit(ws, f, False)
+    W "R1 " & sName & " | 읽음 " & sRead & " | 전 [" & sBefore & "] | 목록 뒤 [" & sMid & "] | 되돌림 [" & sAfter & "] " & _
+      IIf(sAfter = sBefore, "행 같음", "행 다름") & IIf(sRead2 = sRead, " 조건 같음", " 조건 다름: " & sRead2) & _
+      IIf(Len(sNote) > 0, " (" & sNote & ")", "")
+    Exit Sub
+Fail:
+    W "R1 " & sName & " ERR" & Err.Number & " " & Err.Description
+End Sub
+
+' 결과내의 흐름: 읽기 -> 보이는 행 중 맞은 표기 걸기 -> 새 행이 나타나면 되돌리기
+Private Sub R2(ByVal sName As String, ByVal sHow As String, ByVal bOther As Boolean, ByVal sText As String, ByVal bEx As Boolean)
+    Dim ws As Worksheet, f As Long, b As Range, asset As clsColAsset, matched As Object, keep As Object
+    Dim was() As Boolean, i As Long, k As String, blanks As Boolean, extras As Long, f4 As Long
+    Dim sBefore As String, sMid As String, sAfter As String, sNote As String, sOther As String
+    On Error GoTo Fail
+    Set ws = Build()
+    SetCond ws, sHow, f
+    If bOther Then SetCond ws, "other", f4
+    sBefore = Ids(ws)
+    ReadCrit ws, f, True
+    Set b = Body(ws, f)
+    Set asset = modCache.GetColumnAsset(b)
+    Set matched = modMatch.Execute(modInputParse.Tokenize(sText), asset, False, False)("Matched")
+    Set keep = CreateObject("Scripting.Dictionary")
+    ReDim was(1 To 12)
+    For i = 1 To 12
+        was(i) = Not b.Rows(i).EntireRow.Hidden
+        If was(i) Then
+            k = asset.RowKey(i)
+            If matched.Exists(k) <> bEx Then
+                If Len(k) = 0 Then blanks = True Else keep(k) = Empty
+            End If
+        End If
+    Next i
+    modApply.ApplyDisplays Area(ws), f, keep, blanks, True
+    sMid = Ids(ws)
+    For i = 1 To 12
+        If Not was(i) Then
+            If Not b.Rows(i).EntireRow.Hidden Then extras = extras + 1
+        End If
+    Next i
+    If extras > 0 Then sNote = Restore(ws, f)
+    sAfter = Ids(ws)
+    If bOther Then sOther = " 지역 조건 " & ReadCrit(ws, 4, False)
+    W "R2 " & sName & IIf(bEx, " 제외", " 포함") & " [" & Replace(sText, vbLf, ",") & "] | 전 [" & sBefore & "] | 건 뒤 [" & sMid & "] 새 행 " & extras & _
+      " | 끝 [" & sAfter & "] " & IIf(extras > 0, IIf(sAfter = sBefore, "되돌림 같음", "되돌림 다름"), "되돌릴 것 없음") & _
+      IIf(Len(sNote) > 0, " (" & sNote & ")", "") & sOther
+    Exit Sub
+Fail:
+    W "R2 " & sName & " ERR" & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub All()
+    Dim L As String
+    L = vbLf
+    R1 "비교 >100", "cmp"
+    R1 "비교 둘(그리고)", "and"
+    R1 "비교 둘(또는)", "or"
+    R1 "반올림 서식의 비교", "round"
+    R1 "패턴 =*과", "pat"
+    R1 "같지 않음 <>사과", "ne"
+    R1 "빈칸 아님 <>", "nonblank"
+    R1 "상위 3개", "top"
+    R1 "하위 3개", "bottom"
+    R1 "상위 30%", "toppct"
+    R1 "하위 30%", "botpct"
+    R1 "평균 초과", "avg"
+    R1 "평균 미만", "below"
+    R1 "이번 달", "month"
+    R1 "작년", "lastyear"
+    R1 "셀 색", "color"
+    R1 "채우기 없음", "nofill"
+    R1 "글꼴 색", "font"
+    R1 "글꼴 색 자동", "autofont"
+    R1 "아이콘", "icon"
+    R1 "조건부 서식의 셀 색", "cfcolor"
+    R1 "값 목록 3개", "list3"
+    R2 "색", "color", False, "사과" & L & "배", False
+    R2 "색", "color", False, "사과", True
+    R2 "색 + 지역", "color", True, "사과" & L & "배", False
+    R2 "반올림 비교", "round", False, "100", False
+    R2 "반올림 비교 + 지역", "round", True, "100", False
+    R2 "비교 + 지역(새 행 없음)", "cmp", True, "150" & L & "200", False
+    R2 "아이콘", "icon", False, "150" & L & "200", False
+    R2 "조건부 서식의 셀 색", "cfcolor", False, "200", True
+End Sub
+
+' @desc 조건 되돌리기 결과를 받아 줄 목록으로 반환함
+Public Function RunProbe() As String
+    mOut = ""
+    mTable = False
+    W "== 범위(자동 필터) =="
+    All
+    mTable = True
+    W "== 표 =="
+    All
+    Drop
+    modCache.ClearCache
+    RunProbe = mOut
+End Function

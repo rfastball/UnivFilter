@@ -1,0 +1,14 @@
+## 11. engine order-only on a table: copy state afterwards
+11-1 unfiltered, right column empty | note=[] order=K05 K02 K09 K01 K03 K04 K06 K07 K08 K10 K11 K12 | mode=0 textLen=0 linkLen=0 textSame=False tableCols=2 rightCell=[]
+11-2 filtered, right column empty | note=[] order=K05 K02 K09 K01 | mode=0 textLen=0 linkLen=0 textSame=False tableCols=2 rightCell=[]
+11-3 unfiltered, right column filled | note=[] order=K05 K02 K09 K01 K03 K04 K06 K07 K08 K10 K11 K12 | mode=0 textLen=0 linkLen=0 textSame=False tableCols=2 rightCell=[x]
+11-4 filtered, right column filled | note=[] order=K05 K02 K09 K01 | mode=0 textLen=0 linkLen=0 textSame=False tableCols=2 rightCell=[x]
+## 12. order-only on a plain range with the auto filter off
+12-1 right column empty | note=[] order=K05 K02 K09 K01 K03 K04 K06 K07 K08 K10 K11 K12 | autoFilterOn=False | mode=0 textLen=0 linkLen=0 | helperLeft=[]
+12-2 right column filled | note=[필터 범위 바로 오른쪽 열이 비어 있지 않아 붙여넣은 순서로 정렬하지 못했습니다.] order=K01 K02 K03 K04 K05 K06 K07 K08 K09 K10 K11 K12 | autoFilterOn=False | mode=1 textLen=25 linkLen=120 | helperLeft=[]
+## 13. restoring the copy after a filter, by kind of source (RestoreCopy with OutsideSource)
+13-1 other sheet, one column | link source=UnivFilter.xlsm!UF_KeyProbeSrc!A1:A5 | text0=[K05|K02|K09|ZZ1|K01|] | restored mode=1 textLen=25 linkLen=120 same=True
+13-2 other sheet, two columns | link source=UnivFilter.xlsm!UF_KeyProbeSrc!C1:D5 | text0=[K05~1,000|K02~2,000|K09~3,000|ZZ1~4,000|K01~5,000|] | restored mode=1 textLen=55 linkLen=120 same=True
+13-3 other sheet, two areas in one column | link source=UnivFilter.xlsm!UF_KeyProbeSrc!A1:A5 | text0=[K05|K02|K09|ZZ1|K01|] | restored mode=1 textLen=25 linkLen=120 same=True
+13-4 other sheet, a row hidden by hand inside the source | link source=UnivFilter.xlsm!UF_KeyProbeSrc!A1:A5 | text0=[K05|K02|ZZ1|K01|] | restored mode=1 textLen=20 linkLen=120 same=True
+13-5 another workbook (unsaved) | link source=Nothing | text0=[] | restored mode=0 textLen=0 linkLen=0 same=True

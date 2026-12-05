@@ -1,0 +1,46 @@
+Attribute VB_Name = "modB4Probe"
+' @desc 머리글 쌍마다 열 맞춤, 매칭 키, 엑셀 MATCH의 같음 판정을 견주어 표로 반환 담당
+' @depends modColAlign, modTextKey
+Option Explicit
+
+' @desc 입력 없이 받아 머리글 쌍별 판정 표 문자열 반환, 실패 시 오류 문구 반환
+Public Function Run() As String
+    Dim ws As Worksheet, out As String, i As Long, a As Variant, b As Variant, nm As Variant
+    Dim names As Collection, plan As Object, hNow As String, hKey As String, hXl As String
+    a = Array("금액(원)", "ABC코드", "단가" & vbLf & "(원)", "단가" & vbLf & "(원)", " 고객명 ", "고객명" & ChrW(160), _
+              ChrW(&H3000) & "고객명", "Code", ChrW(&H338F), "수량(EA)", "고객 명", ChrW(&HFF76) & ChrW(&HFF85), _
+              ChrW(&H2460) & "번", "단가" & ChrW(8361), "고객명" & ChrW(&H200B), "비고" & vbCrLf & "(선택)")
+    b = Array("금액" & ChrW(&HFF08) & "원" & ChrW(&HFF09), ChrW(&HFF21) & ChrW(&HFF22) & ChrW(&HFF23) & "코드", "단가 (원)", "단가(원)", "고객명", "고객명", _
+              "고객명", "code", "kg", "수량" & ChrW(&HFF08) & ChrW(&HFF25) & ChrW(&HFF21) & ChrW(&HFF09), "고객명", ChrW(&H30AB) & ChrW(&H30CA), _
+              "1번", "단가\", "고객명", "비고 (선택)")
+    nm = Array("전각 괄호", "전각 영문", "줄바꿈 대 공백", "줄바꿈 대 붙임", "앞뒤 공백", "끝 NBSP", _
+               "앞 전각 공백", "대소문자", "단위 글자 kg", "전각 괄호와 영문", "사이 공백", "반각 가타카나", _
+               "원문자 1", "원화와 역슬래시", "끝 폭 없는 공백", "CRLF 대 공백")
+    Application.DisplayAlerts = False
+    Set ws = ThisWorkbook.Worksheets.Add
+    On Error GoTo Fail
+    For i = LBound(a) To UBound(a)
+        ws.Cells.Clear
+        ws.Range("A1:C1").NumberFormat = "@"
+        ws.Range("A1").Value2 = "기타1": ws.Range("B1").Value2 = a(i): ws.Range("C1").Value2 = "기타2"
+        ws.Range("A2:C2").Value2 = 1
+        Set names = New Collection: names.Add CStr(b(i))
+        Set plan = modColAlign.PlanAlign(ws.Range("A1:C2"), names)
+        hNow = IIf(plan("Count") > 0, "같음", "다름")
+        hKey = IIf(modTextKey.MatchKey(Flat(CStr(a(i)))) = modTextKey.MatchKey(Flat(CStr(b(i)))), "같음", "다름")
+        hXl = IIf(IsError(Application.Match(CStr(b(i)), ws.Range("A1:C1"), 0)), "다름", "같음")
+        out = out & (i + 1) & vbTab & nm(i) & vbTab & hNow & vbTab & hKey & vbTab & hXl & vbLf
+    Next i
+    ws.Delete
+    Application.DisplayAlerts = True
+    Run = out
+    Exit Function
+Fail:
+    Run = out & "ERR " & Err.Number & " " & Err.Description & " at " & i
+    ws.Delete
+    Application.DisplayAlerts = True
+End Function
+
+Private Function Flat(ByVal s As String) As String
+    Flat = Replace(Replace(s, vbCr, " "), vbLf, " ")
+End Function

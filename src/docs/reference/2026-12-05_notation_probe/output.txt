@@ -1,0 +1,314 @@
+## P1 token | current class | new class | current values | new kind:value | excel input
+P1	[1000]	same	same	{1000}	num:1000	N:1000 [G/표준]
+P1	[1,234]	same	same	{1234}	num:1234	N:1234 [#,##0]
+P1	[3.14]	same	same	{3.14}	num:3.14	N:3.14 [G/표준]
+P1	[-500]	same	same	{-500}	num:-500	N:-500 [G/표준]
+P1	[+5]	same	GAP	{5}	-:	N:5 [G/표준]
+P1	[.5]	same	GAP	{0.5}	-:	N:0.5 [G/표준]
+P1	[5.]	same	GAP	{5}	-:	N:5 [G/표준]
+P1	[007]	same	GAP	{7}	-:	N:7 [G/표준]
+P1	[1.50]	same	same	{1.5}	num:1.5	N:1.5 [G/표준]
+P1	[0]	same	same	{0}	num:0	N:0 [G/표준]
+P1	[-0]	same	same	{-0}	num:-0	N:0 [G/표준]
+P1	[00]	same	GAP	{0}	-:	N:0 [G/표준]
+P1	[1,234,567]	same	same	{1234567}	num:1234567	N:1234567 [#,##0]
+P1	[-1,234]	same	same	{-1234}	num:-1234	N:-1234 [#,##0]
+P1	[+1,234.50]	same	GAP	{1234.5}	-:	N:1234.5 [#,##0.00]
+P1	[1,234,567.89]	same	same	{1234567.89}	num:1234567.89	N:1234567.89 [#,##0.00]
+P1	[12,345]	same	same	{12345}	num:12345	N:12345 [#,##0]
+P1	[123,456]	same	same	{123456}	num:123456	N:123456 [#,##0]
+P1	[1,000,000%]	same	same	{10000}	num:10000	N:10000 [0%]
+P1	[(1,234)]	same	same	{-1234}	num:-1234	N:-1234 [#,##0]
+P1	[- 1,234]	same	GAP	{-1234}	-:	N:-1234 [#,##0]
+P1	[-.5]	same	GAP	{-0.5}	-:	N:-0.5 [G/표준]
+P1	[+.5]	same	GAP	{0.5}	-:	N:0.5 [G/표준]
+P1	[1,234.]	same	GAP	{1234}	-:	N:1234 [#,##0.00]
+P1	[0.5]	same	same	{0.5}	num:0.5	N:0.5 [G/표준]
+P1	[-1.5E+3]	same	GAP	{-1500}	-:	N:-1500 [0.00E+00]
+P1	[1,234E+3]	same	GAP	{1234000}	-:	N:1234000 [0.00E+00]
+P1	[$ 5]	same	same	{5}	num:5	N:5 [$#,##0_);[빨강]($#,##0)]
+P1	[-$5]	same	same	{-5}	num:-5	N:-5 [$#,##0_);[빨강]($#,##0)]
+P1	[($5)]	same	same	{-5}	num:-5	N:-5 [$#,##0_);[빨강]($#,##0)]
+P1	[5 %]	same	GAP	{0.05}	-:	N:0.05 [0%]
+P1	[₩ 1,234,567]	same	same	{1234567}	num:1234567	N:1234567 [₩#,##0;[빨강]-₩#,##0]
+P1	[5-]	LENIENT	none	{-5}	-:	T
+P1	[5+]	LENIENT	none	{5}	-:	T
+P1	[1+]	LENIENT	none	{1}	-:	T
+P1	[1++]	none	none	{}	-:	T
+P1	[2-]	LENIENT	none	{-2}	-:	T
+P1	[-5-]	none	none	{}	-:	T
+P1	[+-5]	none	none	{}	-:	T
+P1	[--5]	none	none	{}	-:	T
+P1	[-]	none	none	{}	-:	T
+P1	[+]	none	none	{}	-:	T
+P1	[1-]	LENIENT	none	{-1}	-:	T
+P1	[5 -]	LENIENT	none	{-5}	-:	T
+P1	[1,2,3]	LENIENT	none	{123}	-:	T
+P1	[1,2]	LENIENT	none	{12}	-:	T
+P1	[1,23]	LENIENT	none	{123}	-:	T
+P1	[12,34]	LENIENT	none	{1234}	-:	T
+P1	[1,2345]	same	GAP	{12345}	-:	N:12345 [#,##0]
+P1	[1,,2]	LENIENT	none	{12}	-:	T
+P1	[,5]	none	none	{}	-:	T
+P1	[5,]	LENIENT	none	{5}	-:	T
+P1	[1,234,]	LENIENT	none	{1234}	-:	T
+P1	[1,234.5]	same	same	{1234.5}	num:1234.5	N:1234.5 [#,##0.00]
+P1	[1.234,5]	LENIENT	none	{1.2345}	-:	T
+P1	[1,234.56,7]	LENIENT	none	{1234.567}	-:	T
+P1	[0,5]	LENIENT	none	{5}	-:	T
+P1	[1234,567]	same	GAP	{1234567}	-:	N:1234567 [#,##0]
+P1	[1,234,56]	LENIENT	none	{123456}	-:	T
+P1	[,]	none	none	{}	-:	T
+P1	[1.2.3]	none	none	{}	-:	T
+P1	[10 20]	LENIENT	none	{1020}	-:	T
+P1	[1 000]	LENIENT	none	{1000}	-:	T
+P1	[010 1234 5678]	LENIENT	none	{1012345678}	-:	T
+P1	[- 500]	same	GAP	{-500}	-:	N:-500 [G/표준]
+P1	[( 500 )]	same	GAP	{-500}	-:	N:-500 [G/표준]
+P1	[1 2 3]	LENIENT	none	{123}	-:	T
+P1	[1 .5]	LENIENT	none	{1.5}	-:	T
+P1	[1. 5]	LENIENT	none	{1.5}	-:	T
+P1	[1 000]	LENIENT	none	{1000}	-:	T
+P1	[₩1,234]	same	same	{1234}	num:1234	N:1234 [₩#,##0;[빨강]-₩#,##0]
+P1	[\1,234]	GAP	GAP	{}	-:	N:1234 [₩#,##0;[빨강]-₩#,##0]
+P1	[￦100]	same	same	{100}	num:100	N:100 [₩#,##0;[빨강]-₩#,##0]
+P1	[(₩1,234)]	same	same	{-1234}	num:-1234	N:-1234 [₩#,##0;[빨강]-₩#,##0]
+P1	[₩-5]	same	same	{-5}	num:-5	N:-5 [₩#,##0;[빨강]-₩#,##0]
+P1	[-₩5]	same	same	{-5}	num:-5	N:-5 [₩#,##0;[빨강]-₩#,##0]
+P1	[₩ 1,000]	same	same	{1000}	num:1000	N:1000 [₩#,##0;[빨강]-₩#,##0]
+P1	[$5,678]	same	same	{5678}	num:5678	N:5678 [$#,##0_);[빨강]($#,##0)]
+P1	[5$]	LENIENT	none	{5}	-:	T
+P1	[1$2]	LENIENT	none	{12}	-:	T
+P1	[$]	none	none	{}	-:	T
+P1	[US$5]	GAP	GAP	{}	-:	N:5 ["US$"#,##0_);("US$"#,##0)]
+P1	[1000원]	none	none	{}	-:	T
+P1	[1,000원]	none	none	{}	-:	T
+P1	[5천]	none	none	{}	-:	T
+P1	[1만]	none	none	{}	-:	T
+P1	[(500)]	same	same	{-500}	num:-500	N:-500 [G/표준]
+P1	[(1)]	same	same	{-1}	num:-1	N:-1 [G/표준]
+P1	[(-5)]	LENIENT	none	{-5}	-:	T
+P1	[((5))]	none	none	{}	-:	T
+P1	[()]	none	none	{}	-:	T
+P1	[(5]	none	none	{}	-:	T
+P1	[5)]	none	none	{}	-:	T
+P1	[(5)%]	same	GAP	{-0.05}	-:	N:-0.05 [0%]
+P1	[(1,234.5)]	same	same	{-1234.5}	num:-1234.5	N:-1234.5 [#,##0.00]
+P1	[50%]	same	same	{0.5}	num:0.5	N:0.5 [0%]
+P1	[12.5%]	same	same	{0.125}	num:0.125	N:0.125 [0.00%]
+P1	[%]	none	none	{}	-:	T
+P1	[5 0%]	LENIENT	none	{0.5}	-:	T
+P1	[-5%]	same	same	{-0.05}	num:-0.05	N:-0.05 [0%]
+P1	[50 %]	same	GAP	{0.5}	-:	N:0.5 [0%]
+P1	[%50]	GAP	GAP	{}	-:	N:0.5 [0%]
+P1	[50%%]	none	none	{}	-:	T
+P1	[1,000%]	same	same	{10}	num:10	N:10 [0%]
+P1	[5-%]	LENIENT	none	{-0.05}	-:	T
+P1	[.5%]	same	GAP	{0.005}	-:	N:0.005 [0.00%]
+P1	[1.5E+3]	same	GAP	{1500}	-:	N:1500 [0.00E+00]
+P1	[1E+3]	same	GAP	{1000}	-:	N:1000 [0.00E+00]
+P1	[1e+3]	GAP	GAP	{}	-:	N:1000 [0.00E+00]
+P1	[1E3]	GAP	GAP	{}	-:	N:1000 [0.00E+00]
+P1	[1D2]	none	none	{}	-:	T
+P1	[&H1F]	none	none	{}	-:	T
+P1	[1E+400]	none	none	{}	-:	T
+P1	[1.2E+11]	same	GAP	{120000000000}	-:	N:120000000000 [0.00E+00]
+P1	[E+5]	none	none	{}	-:	T
+P1	[1E-2]	same	GAP	{0.01}	-:	N:0.01 [0.00E+00]
+P1	[1E+]	none	none	{}	-:	T
+P1	[0x1F]	none	none	{}	-:	T
+P1	[1.5E+3-]	LENIENT	none	{-1500}	-:	T
+P1	[-1.5E+3]	same	GAP	{-1500}	-:	N:-1500 [0.00E+00]
+P1	[1,5E+3]	LENIENT	none	{15000}	-:	T
+P1	[1E+3E+3]	none	none	{}	-:	T
+P1	[1E+1.5]	none	none	{}	-:	T
+P1	[１２３]	GAP	GAP	{}	-:	N:123 [G/표준]
+P1	[1２3]	GAP	GAP	{}	-:	N:123 [G/표준]
+P1	[12345678901234567890]	same	GAP	{1.23456789012346E+19}	-:	N:1.23456789012345E+19 [G/표준]
+P1	[1234567890123456]	same	GAP	{1.23456789012346E+15}	-:	N:1.23456789012345E+15 [G/표준]
+P1	[0.1234567890123456789]	same	same	{0.123456789012346}	num:0.123456789012346	N:0.123456789012345 [G/표준]
+P1	[2024-01-03]	same	same	{45294}	date:45294	N:45294 [yyyy-mm-dd]
+P1	[2024/01/03]	same	same	{45294}	date:45294	N:45294 [yyyy-mm-dd]
+P1	[2024.01.03]	none	LENIENT	{}	date:45294	T
+P1	[2024. 1. 3]	none	LENIENT	{}	date:45294	T
+P1	[2024. 1. 3.]	none	LENIENT	{}	date:45294	T
+P1	[20240103]	same	same	{20240103}	num:20240103	N:20240103 [G/표준]
+P1	[24-01-03]	same	GAP	{45294}	-:	N:45294 [yyyy-mm-dd]
+P1	[1-2]	same	GAP	{46024}	-:	N:46024 [mm"월" dd"일"]
+P1	[1/2]	same	GAP	{46024}	-:	N:46024 [mm"월" dd"일"]
+P1	[3-4]	same	GAP	{46085}	-:	N:46085 [mm"월" dd"일"]
+P1	[10-20]	same	GAP	{46315}	-:	N:46315 [mm"월" dd"일"]
+P1	[13-24]	none	none	{}	-:	T
+P1	[2-0]	LENIENT	none	{36557}	-:	T
+P1	[0-1]	LENIENT	none	{36526}	-:	T
+P1	[2024-1]	same	GAP	{45292}	-:	N:45292 [mmm-yy]
+P1	[2026-1]	same	GAP	{46023}	-:	N:46023 [mmm-yy]
+P1	[2026-13]	none	none	{}	-:	T
+P1	[2026-15]	none	none	{}	-:	T
+P1	[1-2-3]	same	GAP	{36925}	-:	N:36925 [yyyy-mm-dd]
+P1	[101-1203]	none	none	{}	-:	T
+P1	[3-201]	LENIENT	none	{-620486}	-:	T
+P1	[1 1/2]	DIFF	GAP	{36893|46328}	-:	N:1.5 [# ?/?]
+P1	[1/2/3]	same	GAP	{36925}	-:	N:36925 [yyyy-mm-dd]
+P1	[99-1]	same	GAP	{36161}	-:	N:36161 [mmm-yy]
+P1	[12-25-2024]	LENIENT	none	{45651}	-:	T
+P1	[25-12-2024]	LENIENT	none	{45651}	-:	T
+P1	[2024-02-30]	none	none	{}	-:	T
+P1	[1900-02-29]	GAP	GAP	{}	-:	N:60 [yyyy-mm-dd]
+P1	[1899-12-30]	LENIENT	none	{0}	-:	T
+P1	[0100-01-01]	LENIENT	none	{-657434}	-:	T
+P1	[Jan 3]	GAP	GAP	{}	-:	N:46025 [dd-mmm]
+P1	[3 Jan 2024]	GAP	GAP	{}	-:	N:45294 [dd-mmm-yy]
+P1	[Jan-24]	same	GAP	{46046}	-:	N:46046 [dd-mmm]
+P1	[A-1]	none	none	{}	-:	T
+P1	[1-A]	none	none	{}	-:	T
+P1	[1/]	none	none	{}	-:	T
+P1	[/1]	none	none	{}	-:	T
+P1	[1-2-]	none	none	{}	-:	T
+P1	[2024-1-3-4]	none	none	{}	-:	T
+P1	[1.2-3]	none	none	{}	-:	T
+P1	[1,2-3]	LENIENT	none	{36925}	-:	T
+P1	[31-12]	same	GAP	{46387}	-:	N:46387 [mm"월" dd"일"]
+P1	[12/31]	same	GAP	{46387}	-:	N:46387 [mm"월" dd"일"]
+P1	[2/29]	LENIENT	none	{47150}	-:	T
+P1	[1 - 2]	same	GAP	{46024}	-:	N:46024 [mm"월" dd"일"]
+P1	[10 / 20]	same	GAP	{46315}	-:	N:46315 [mm"월" dd"일"]
+P1	[2024년 1월 3일]	same	same	{45294}	date:45294	N:45294 [yyyy"년" mm"월" dd"일"]
+P1	[2024년1월3일]	LENIENT	LENIENT	{45294}	date:45294	T
+P1	[2024년 1월]	LENIENT	none	{45292}	-:	T
+P1	[2024년]	none	none	{}	-:	T
+P1	[1월 3일]	none	none	{}	-:	T
+P1	[3월]	none	none	{}	-:	T
+P1	[3일]	none	none	{}	-:	T
+P1	[2024년 1월 3일 오후 3:04]	LENIENT	LENIENT	{45294.6277777778}	date:45294.6277777778	T
+P1	[24년 1월 3일]	DIFF	GAP	{45294}	-:	N:885351 [yyyy"년" mm"월" dd"일"]
+P1	[2024년 13월 1일]	none	none	{}	-:	T
+P1	[1년]	none	none	{}	-:	T
+P1	[3년 2월]	LENIENT	none	{37653}	-:	T
+P1	[08:09]	same	same	{0.339583333333333}	time:0.339583333333333	N:0.339583333333333 [h:mm]
+P1	[8:9]	same	GAP	{0.339583333333333}	-:	N:0.339583333333333 [h:mm]
+P1	[1:2]	same	GAP	{4.30555555555556E-02}	-:	N:4.30555555555556E-02 [h:mm]
+P1	[25:00]	GAP	GAP	{}	-:	N:1.04166666666667 [[h]:mm:ss]
+P1	[1:2:3]	same	GAP	{4.30902777777778E-02}	-:	N:4.30902777777778E-02 [h:mm:ss]
+P1	[12:]	GAP	GAP	{}	-:	N:0.5 [h:mm]
+P1	[:30]	none	none	{}	-:	T
+P1	[오전 8:09]	LENIENT	LENIENT	{0.339583333333333}	time:0.339583333333333	T
+P1	[8:09 PM]	same	same	{0.839583333333333}	time:0.839583333333333	N:0.839583333333333 [h:mm AM/PM]
+P1	[2024-01-03 08:09]	same	same	{45294.3395833333}	date:45294.3395833333	N:45294.3395833333 [yyyy-mm-dd h:mm]
+P1	[1:60]	GAP	GAP	{}	-:	N:8.33333333333333E-02 [G/표준]
+P1	[24:00]	GAP	GAP	{}	-:	N:1 [[h]:mm:ss]
+P1	[1:1:1:1]	none	none	{}	-:	T
+P1	[8:09:10.5]	GAP	GAP	{}	-:	N:0.339704861111111 [mm:ss.0]
+P1	[-1:00]	none	none	{}	-:	T
+P1	[1:2 3]	LENIENT	none	{5.76388888888889E-02}	-:	T
+P1	[0123]	same	GAP	{123}	-:	N:123 [G/표준]
+P1	[001]	same	GAP	{1}	-:	N:1 [G/표준]
+P1	[12-01]	same	GAP	{46357}	-:	N:46357 [mm"월" dd"일"]
+P1	[24-01-05]	same	GAP	{45296}	-:	N:45296 [yyyy-mm-dd]
+P1	[PM 1:09]	LENIENT	LENIENT	{0.547916666666667}	time:0.547916666666667	T
+P1	[2024-03-05 08:09:07]	same	same	{45356.3396643518}	date:45356.3396643518	N:45356.3396643518 [yyyy-mm-dd h:mm]
+P1	[1.23E+04]	same	GAP	{12300}	-:	N:12300 [0.00E+00]
+P1	[2024.03.05]	none	LENIENT	{}	date:45356	T
+P1	[2024. 3. 5]	none	LENIENT	{}	date:45356	T
+P1	[1234567890123456]	same	GAP	{1.23456789012346E+15}	-:	N:1.23456789012345E+15 [G/표준]
+P1	[123456789012345]	same	same	{123456789012345}	num:123456789012345	N:123456789012345 [G/표준]
+P1	[0.50]	same	same	{0.5}	num:0.5	N:0.5 [G/표준]
+P1	[-0.5]	same	same	{-0.5}	num:-0.5	N:-0.5 [G/표준]
+P1	[1,000.50]	same	same	{1000.5}	num:1000.5	N:1000.5 [#,##0.00]
+P1	[01.5]	same	GAP	{1.5}	-:	N:1.5 [G/표준]
+P1	[2024/1/5]	same	same	{45296}	date:45296	N:45296 [yyyy-mm-dd]
+P1	[2024-13-01]	none	none	{}	-:	T
+P1	[2024-02-30]	none	none	{}	-:	T
+P1	[2024-1-5 8:09]	same	same	{45296.3395833333}	date:45296.3395833333	N:45296.3395833333 [yyyy-mm-dd h:mm]
+P1	[2024년 03월 05일]	same	same	{45356}	date:45356	N:45356 [yyyy"년" mm"월" dd"일"]
+P1	[오후 3:04]	LENIENT	LENIENT	{0.627777777777778}	time:0.627777777777778	T
+P1	[2024-03-05 화]	none	none	{}	-:	T
+P1	[1,000원]	none	none	{}	-:	T
+P1	[₩ 1,234]	same	same	{1234}	num:1234	N:1234 [₩#,##0;[빨강]-₩#,##0]
+P1	[-₩1,234]	same	same	{-1234}	num:-1234	N:-1234 [₩#,##0;[빨강]-₩#,##0]
+P1	[(₩1,234)]	same	same	{-1234}	num:-1234	N:-1234 [₩#,##0;[빨강]-₩#,##0]
+## P2 column format | display of 1234.5, -1234.5, 0, 0.5 (dates: 2024-03-05 08:09:07) = kind read back
+P2	G/표준	[1234.5]=num	[-1234.5]=num	[0]=num	[0.5]=num
+P2	@	[1234.5]=num	[-1234.5]=num	[0]=num	[0.5]=num
+P2	0	[1235]=num	[-1235]=num	[0]=num	[1]=num
+P2	#,##0	[1,235]=num	[-1,235]=num	[0]=num	[1]=num
+P2	0.000	[1234.500]=num	[-1234.500]=num	[0.000]=num	[0.500]=num
+P2	0.0	[1234.5]=num	[-1234.5]=num	[0.0]=num	[0.5]=num
+P2	#,##0.00	[1,234.50]=num	[-1,234.50]=num	[0.00]=num	[0.50]=num
+P2	0.00%	[123450.00%]=num	[-123450.00%]=num	[0.00%]=num	[50.00%]=num
+P2	0%	[123450%]=num	[-123450%]=num	[0%]=num	[50%]=num
+P2	₩#,##0.00	[₩1,234.50]=num	[-₩1,234.50]=num	[₩0.00]=num	[₩0.50]=num
+P2	₩#,##0;[빨강]-₩#,##0	[₩1,235]=num	[-₩1,235]=num	[₩0]=num	[₩1]=num
+P2	₩#,##0;(₩#,##0)	[₩1,235]=num	[(₩1,235)]=num	[₩0]=num	[₩1]=num
+P2	_-₩* #,##0_-;-₩* #,##0_-;_-₩* "-"_-;_-@_-	[₩1,235]=num	[-₩1,235]=num	[₩-]=-	[₩1]=num
+P2	_-* #,##0_-;-* #,##0_-;_-* "-"_-;_-@_-	[1,235]=num	[-1,235]=num	[-]=-	[1]=num
+P2	#,##0_);(#,##0)	[1,235]=num	[(1,235)]=num	[0]=num	[1]=num
+P2	#,##0_ ;[빨강]-#,##0 	[1,235]=num	[-1,235]=num	[0]=num	[1]=num
+P2	0" kg"	[1235 kg]=-	[-1235 kg]=-	[0 kg]=-	[1 kg]=-
+P2	"ID-"0000	[ID-1235]=-	[-ID-1235]=-	[ID-0000]=-	[ID-0001]=-
+P2	00000	[01235]=-	[-01235]=-	[00000]=-	[00001]=-
+P2	#,##0"원"	[1,235원]=-	[-1,235원]=-	[0원]=-	[1원]=-
+P2	#,##0,	[1]=num	[-1]=num	[0]=num	[0]=num
+P2	0.00E+00	[1.23E+03]=-	[-1.23E+03]=-	[0.00E+00]=-	[5.00E-01]=-
+P2	[>1000]0.0,"K";0	[1.2K]=-	[-1235]=num	[0]=num	[1]=num
+P2	# ?/?	[1234 1/2]=-	[-1234 1/2]=-	[0]=num	[1/2]=-
+P2	yyyy-mm-dd	[2024-03-05]=date
+P2	yyyy/m/d	[2024/3/5]=date
+P2	yyyy. m. d	[2024. 3. 5]=date
+P2	yyyy"년" m"월" d"일"	[2024년 3월 5일]=date
+P2	yyyy"년" mm"월" dd"일"	[2024년 03월 05일]=date
+P2	yyyy-mm-dd aaa	[2024-03-05 화]=-
+P2	yyyy-mm-dd ddd	[2024-03-05 Tue]=-
+P2	yy-mm-dd	[24-03-05]=-
+P2	mm-dd-yyyy	[03-05-2024]=-
+P2	m"월" d"일"	[3월 5일]=-
+P2	m/d	[3/5]=-
+P2	yyyy-mm	[2024-03]=-
+P2	yyyy-mm-dd hh:mm	[2024-03-05 08:09]=date
+P2	yyyy-mm-dd hh:mm:ss	[2024-03-05 08:09:07]=date
+P2	hh:mm	[08:09]=time
+P2	h:mm:ss	[8:09:07]=time
+P2	AM/PM h:mm	[AM 8:09]=time
+P2	[$-412]AM/PM h:mm:ss	[오전 8:09:07]=time
+P2	[h]:mm	[1088552:09]=-
+## P3 end to end: corrections under the current rule and the new rule
+tokens=001|0123|00123|1E3|1,2|1.44|1000|1,000|12-01|1/2|3%|(5)|2024-1-5|2024/01/05|1.4|1.41|K1|45296|50%|0.5|-1234|(1,234)|8:9|8:09|123|0|₩1,000|2024년 1월 5일|2024.1.5
+P3 col General | displays=1|12|123|1000|-5|0.03|1.41|45296
+   current corrections=001->1|0123->123|00123->123|1,2->12|1,000->1000|3%->0.03|(5)->-5|2024-1-5->45296|2024/01/05->45296|₩1,000->1000|2024년 1월 5일->45296
+   new     corrections=1,000->1000|3%->0.03|(5)->-5|₩1,000->1000
+P3 col Text | displays=1|001|123|1000|1E3
+   current corrections=0123->123|00123->123|1,000->1000|₩1,000->1000
+   new     corrections=1,000->1000|₩1,000->1000
+P3 col 0 | displays=1.4|2.6|1000.0
+   current corrections=1.44->1.4|1000->1000.0|1,000->1000.0|1.41->1.4|₩1,000->1000.0
+   new     corrections=1.44->1.4|1000->1000.0|1,000->1000.0|1.41->1.4|₩1,000->1000.0
+P3 col yyyy-mm-dd | displays=2024-01-05|2026-12-01|2026-01-02
+   current corrections=12-01->2026-12-01|1/2->2026-01-02|2024-1-5->2024-01-05|2024/01/05->2024-01-05|45296->2024-01-05|2024년 1월 5일->2024-01-05
+   new     corrections=2024-1-5->2024-01-05|2024/01/05->2024-01-05|2024년 1월 5일->2024-01-05|2024.1.5->2024-01-05
+P3 col #,##0 | displays=1,000|12|123|45,296|-1,234
+   current corrections=0123->123|00123->123|1,2->12|1000->1,000|2024-1-5->45,296|2024/01/05->45,296|45296->45,296|-1234->-1,234|(1,234)->-1,234|₩1,000->1,000|2024년 1월 5일->45,296
+   new     corrections=1000->1,000|45296->45,296|-1234->-1,234|(1,234)->-1,234|₩1,000->1,000
+P3 col mm-dd | displays=12-01
+   current corrections=
+   new     corrections=
+P3 col accounting | displays=₩1,000|-₩1,234|₩-|₩123
+   current corrections=0123->₩123|00123->₩123|1000->₩1,000|1,000->₩1,000|-1234->-₩1,234|(1,234)->-₩1,234|123->₩123|0->₩-
+   new     corrections=1000->₩1,000|1,000->₩1,000|-1234->-₩1,234|(1,234)->-₩1,234|123->₩123
+P3 col 0 | displays=50%|3%|100%
+   current corrections=001->100%|0.5->50%
+   new     corrections=0.5->50%
+P3 col won suffix | displays=1,000원|123원
+   current corrections=0123->123원|00123->123원|1000->1,000원|1,000->1,000원|123->123원|₩1,000->1,000원
+   new     corrections=
+P3 col 0 | displays=00123|00001
+   current corrections=001->00001|0123->00123|1.44->00001|1.4->00001|1.41->00001|50%->00001|0.5->00001|123->00123
+   new     corrections=
+P3 col hangul date | displays=2024년 1월 5일
+   current corrections=2024-1-5->2024년 1월 5일|2024/01/05->2024년 1월 5일|45296->2024년 1월 5일
+   new     corrections=2024-1-5->2024년 1월 5일|2024/01/05->2024년 1월 5일|2024.1.5->2024년 1월 5일
+P3 col hh:mm | displays=08:09
+   current corrections=8:9->08:09|8:09->08:09
+   new     corrections=8:09->08:09
+## P4 cost of reading 20,000 list values (text, plain number, grouped number, date)
+P4 current TryParseValues 59ms read=15000
+P4 new ReadNotation 16ms read=15000

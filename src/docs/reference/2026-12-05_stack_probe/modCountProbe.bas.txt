@@ -1,0 +1,129 @@
+Attribute VB_Name = "modCountProbe"
+' 임시 프로브(docs/tasks/2026-12-05_join_surface_design.md의 결과내): 필터를 건 뒤 보이는 행을 세는 방법별 비용.
+' 결과내는 건 뒤에 "전에 안 보이던 행이 나타났는가"를 알아야 한다. 10만 행, 보이는 조각 수를 바꿔 가며 잰다.
+Option Explicit
+
+Private mOut As String
+
+Private Sub W(ByVal s As String)
+    mOut = mOut & s & vbLf
+End Sub
+
+Private Function Ms(ByVal t0 As Double) As String
+    Ms = Format$((Timer - t0) * 1000, "0")
+End Function
+
+Private Sub FillBig(ByVal ws As Worksheet, ByVal n As Long, ByVal bTable As Boolean)
+    Dim v() As Variant, i As Long
+    ReDim v(1 To n, 1 To 5)
+    For i = 1 To n
+        v(i, 1) = i
+        v(i, 2) = "K" & Format$(i Mod 20000, "00000")
+        v(i, 3) = i Mod 997
+        v(i, 4) = Choose((i Mod 5) + 1, "서울", "부산", "대구", "광주", "대전")
+        v(i, 5) = 99.6 + (i Mod 2) * 0.8
+    Next i
+    ws.Range("A1:E1").Value = Array("id", "키", "수량", "지역", "반올림")
+    ws.Range("A2").Resize(n, 5).Value = v
+    ws.Range("E2").Resize(n, 1).NumberFormat = "0"
+    If bTable Then
+        ws.ListObjects.Add(xlSrcRange, ws.Range("A1").Resize(n + 1, 5), , xlYes).TableStyle = ""
+    Else
+        ws.Range("A1").Resize(n + 1, 5).AutoFilter
+    End If
+End Sub
+
+Private Sub OneCase(ByVal sName As String, ByVal ws As Worksheet, ByVal n As Long, ByVal f As Long, ByVal crit As Variant, ByVal bList As Boolean)
+    Dim a As Range, body As Range, vis As Range, ar As Range, was() As Boolean
+    Dim t0 As Double, cA As Long, cB As Long, cC As Long, cD As Long, cE As Long, i As Long, r0 As Long
+    Dim tV As String, tA As String, tB As String, tC As String, tD As String, tE As String, tF As String, nAreas As Long, bNew As Boolean
+    On Error GoTo Fail
+    Set a = ws.Range("A1").Resize(n + 1, 5)
+    Set body = ws.Range("A2").Resize(n, 1)
+    If ws.ListObjects.Count > 0 Then
+        If ws.ListObjects(1).AutoFilter.FilterMode Then ws.ListObjects(1).AutoFilter.ShowAllData
+    Else
+        If ws.FilterMode Then ws.ShowAllData
+    End If
+    If bList Then
+        a.AutoFilter Field:=f, Criteria1:=crit, Operator:=xlFilterValues
+    Else
+        a.AutoFilter Field:=f, Criteria1:=crit
+    End If
+    t0 = Timer: Set vis = body.SpecialCells(xlCellTypeVisible): tV = Ms(t0)
+    nAreas = vis.Areas.Count
+    ' A. 지금의 CountVisibleRows와 같은 식
+    t0 = Timer: cA = Application.Intersect(body, body.SpecialCells(xlCellTypeVisible)).Count: tA = Ms(t0)
+    ' B. 교차 없이 보이는 셀의 개수
+    t0 = Timer: cB = body.SpecialCells(xlCellTypeVisible).Count: tB = Ms(t0)
+    ' C. 조각마다 돌며 행 수 더하기
+    t0 = Timer
+    For Each ar In body.SpecialCells(xlCellTypeVisible).Areas
+        cC = cC + ar.Rows.Count
+    Next ar
+    tC = Ms(t0)
+    ' D. SUBTOTAL(103)(빈칸이 없는 열에서만 맞다)
+    t0 = Timer: cD = Application.WorksheetFunction.Subtotal(103, body): tD = Ms(t0)
+    ' E. 조각마다 돌며 행별 보임 배열 채우기(결과내가 걸기 전에 하는 읽기)
+    ReDim was(1 To n)
+    t0 = Timer
+    For Each ar In body.SpecialCells(xlCellTypeVisible).Areas
+        r0 = ar.Row - body.Row + 1
+        For i = r0 To r0 + ar.Rows.Count - 1
+            was(i) = True
+            cE = cE + 1
+        Next i
+    Next ar
+    tE = Ms(t0)
+    ' F. 조각마다 돌며 "전에 안 보이던 행이 있는가"만 보기(전 배열과 견줌, 여기서는 같은 배열이라 끝까지 돈다)
+    t0 = Timer
+    For Each ar In body.SpecialCells(xlCellTypeVisible).Areas
+        r0 = ar.Row - body.Row + 1
+        For i = r0 To r0 + ar.Rows.Count - 1
+            If Not was(i) Then
+                bNew = True
+                Exit For
+            End If
+        Next i
+        If bNew Then Exit For
+    Next ar
+    tF = Ms(t0)
+    W sName & " | 조각 " & nAreas & ", 보이는 행 " & cC & " | 보이는 셀 잡기 " & tV & " | A 지금 식 " & tA & " | B 교차 없이 " & tB & _
+      " | C 조각 돌며 더하기 " & tC & " | D SUBTOTAL " & tD & " | E 조각 돌며 배열 채우기 " & tE & " | F 조각 돌며 새 행 찾기 " & tF & _
+      " | 개수 " & IIf(cA = cC And cB = cC And cD = cC And cE = cC, "모두 같음", "다름 A" & cA & " B" & cB & " C" & cC & " D" & cD & " E" & cE)
+    Exit Sub
+Fail:
+    W sName & " ERR" & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Suite(ByVal bTable As Boolean)
+    Dim wb As Workbook, ws As Worksheet, n As Long, keys() As Variant, i As Long
+    On Error GoTo Fail
+    n = 100000
+    Set wb = Workbooks.Add(xlWBATWorksheet)
+    Set ws = wb.Worksheets(1)
+    FillBig ws, n, bTable
+    ReDim keys(0 To 1999)
+    For i = 0 To 1999
+        keys(i) = "K" & Format$(i, "00000")
+    Next i
+    OneCase "1 수량 >500", ws, n, 3, ">500", False
+    OneCase "2 키 2,000개 값 목록", ws, n, 2, keys, True
+    OneCase "3 지역=서울", ws, n, 4, "서울", False
+    OneCase "4 반올림 >100", ws, n, 5, ">100", False
+    wb.Close False
+    Exit Sub
+Fail:
+    W "ERR" & Err.Number & " " & Err.Description
+    On Error Resume Next
+    wb.Close False
+End Sub
+
+Public Function RunProbe() As String
+    mOut = ""
+    W "== 범위(자동 필터), 10만 행, ms =="
+    Suite False
+    W "== 표, 10만 행, ms =="
+    Suite True
+    RunProbe = mOut
+End Function

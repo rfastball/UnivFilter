@@ -1,0 +1,300 @@
+Attribute VB_Name = "modHand5"
+' 손 측정 5번(docs/tasks/2026-12-05_join_surface_design.md의 결과내): 머리글 단추로 건 날짜 묶음 조건 위에서
+' 걸기 전 판정이 어떻게 도는지, 날짜 묶음이 어떤 모양으로 읽히는지, 사용자 지정 보기로 되돌려지는지를 잰다.
+' 빈 vbaloop 프로젝트에 push한 뒤 보이는 세션에서 Hand5Prepare를 실행한다. 결과는 Hand5Dump로 읽는다.
+Option Explicit
+
+Private Const SH As String = "Hand5"
+Private Const LOG_SH As String = "Log"
+Private Const VIEW_NM As String = "uf_hand5_tmp"
+Private Const N_CASE As Long = 6
+Private Const F_DATE As Long = 2
+Private Const F_YEAR As Long = 5
+
+Private Function Sheet(ByVal sName As String) As Worksheet
+    On Error Resume Next
+    Set Sheet = ThisWorkbook.Worksheets(sName)
+    On Error GoTo 0
+    If Sheet Is Nothing Then
+        Set Sheet = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+        Sheet.Name = sName
+    End If
+End Function
+
+Private Sub Lg(ByVal s As String)
+    Dim ws As Worksheet
+    Set ws = Sheet(LOG_SH)
+    ws.Cells(ws.Cells(ws.Rows.Count, 1).End(xlUp).Row + 1, 1).Value = "'" & s
+End Sub
+
+Private Function CaseField(ByVal n As Long) As Long
+    CaseField = Choose(n, F_DATE, F_DATE, F_DATE, F_DATE, F_YEAR, F_YEAR)
+End Function
+
+' 결과내로 붙이는 값(| 구분)
+Private Function CaseText(ByVal n As Long) As String
+    CaseText = Choose(n, "2024-01-15", "2025-07-07", "2026-02-11|2024-03-05", "2024-01-15", "2025", "2024")
+End Function
+
+Public Sub Hand5Prepare()
+    Dim ws As Worksheet, v As Variant, i As Long, b As Object
+    Set ws = Sheet(SH)
+    Sheet(LOG_SH).Cells.ClearContents
+    Sheet(LOG_SH).Range("A1").Value = "log"
+    ws.Range("A1:E1").Value = Array("id", "날짜", "품목", "지역", "연도만")
+    v = Array( _
+        Array(1, #1/15/2024#, "사과", "서울"), Array(2, #1/15/2024#, "사과", "부산"), _
+        Array(3, #3/5/2024#, "배", "서울"), Array(4, #3/18/2024#, "배", "서울"), _
+        Array(5, #3/2/2025#, "감", "부산"), Array(6, #7/7/2025#, "감", "서울"), _
+        Array(7, #7/21/2025#, "귤", "서울"), Array(8, #12/1/2025#, "귤", "부산"), _
+        Array(9, #2/11/2026#, "포도", "서울"), Array(10, #2/25/2026#, "포도", "서울"), _
+        Array(11, #11/3/2026#, "사과", "서울"), Array(12, #12/1/2026#, "망고", "부산"))
+    For i = 0 To 11
+        ws.Range("A" & i + 2 & ":D" & i + 2).Value = v(i)
+        ws.Cells(i + 2, 5).Value = v(i)(1)
+    Next i
+    ws.Range("B2:B13").NumberFormat = "yyyy-mm-dd"
+    ws.Range("E2:E13").NumberFormat = "yyyy"
+    If Not ws.AutoFilterMode Then ws.Range("A1:E13").AutoFilter
+    ws.Range("G1").Value = "H10의 번호에 해당하는 조건을 머리글 단추로 걸고 [재기]를 누른다. [재기]는 기록한 뒤 조건을 모두 풀고 번호를 올린다."
+    ws.Range("G2").Value = "1. B열(날짜): 2024년만 체크"
+    ws.Range("G3").Value = "2. B열(날짜): 2025년 안의 7월만 체크"
+    ws.Range("G4").Value = "3. B열(날짜): 2024년 전체와 2026년 2월 11일 하루만 체크"
+    ws.Range("G5").Value = "4. D열(지역): 서울만 체크, 그다음 B열(날짜): 2024년만 체크"
+    ws.Range("G6").Value = "5. E열(연도만): 2025년 안의 3월만 체크"
+    ws.Range("G7").Value = "6. E열(연도만): 2024년만 체크"
+    ws.Range("G10").Value = "지금 할 번호"
+    ws.Range("H10").Value = 1
+    If ws.Buttons.Count = 0 Then
+        Set b = ws.Buttons.Add(ws.Range("G12").Left, ws.Range("G12").Top, 80, 26)
+        b.Caption = "재기"
+        b.OnAction = "modHand5.Hand5Measure"
+    End If
+    ws.Columns("A:E").AutoFit
+    ws.Activate
+    On Error Resume Next
+    AppActivate Application.Caption
+End Sub
+
+Private Function Ids(ByVal ws As Worksheet) As String
+    Dim r As Long, s As String
+    For r = 2 To 13
+        If Not ws.Rows(r).Hidden Then s = s & ws.Cells(r, 1).Value & " "
+    Next r
+    Ids = Trim$(s)
+End Function
+
+' 숨은 행의 .Text를 믿지 않으려고 표시를 값과 서식으로 만든다
+Private Function Disp(ByVal ws As Worksheet, ByVal r As Long, ByVal f As Long) As String
+    If f = F_DATE Then
+        Disp = Format$(ws.Cells(r, f).Value, "yyyy-mm-dd")
+    ElseIf f = F_YEAR Then
+        Disp = Format$(ws.Cells(r, f).Value, "yyyy")
+    Else
+        Disp = CStr(ws.Cells(r, f).Value)
+    End If
+End Function
+
+Private Function VText(ByVal v As Variant) As String
+    Dim x As Variant, s As String
+    On Error GoTo No
+    If IsArray(v) Then
+        For Each x In v
+            s = s & TypeName(x) & ":" & CStr(x) & ", "
+        Next x
+        VText = "{" & s & "}"
+    Else
+        VText = TypeName(v) & ":" & CStr(v)
+    End If
+    Exit Function
+No:
+    VText = VText & "(읽다가 ERR" & Err.Number & ")"
+End Function
+
+Private Function Read1(ByVal ft As Filter) As String
+    On Error GoTo No
+    If IsObject(ft.Criteria1) Then Read1 = "개체 " & TypeName(ft.Criteria1) Else Read1 = VText(ft.Criteria1)
+    Exit Function
+No:
+    Read1 = "ERR" & Err.Number
+End Function
+
+Private Function Read2(ByVal ft As Filter) As String
+    On Error GoTo No
+    Read2 = VText(ft.Criteria2)
+    Exit Function
+No:
+    Read2 = "ERR" & Err.Number
+End Function
+
+Private Function CountText(ByVal ft As Filter) As String
+    On Error GoTo No
+    CountText = CStr(ft.Count)
+    Exit Function
+No:
+    CountText = "ERR" & Err.Number
+End Function
+
+Private Function CondText(ByVal ft As Filter) As String
+    If Not ft.On Then
+        CondText = "조건 없음"
+    Else
+        CondText = "Op=" & ft.Operator & " Count=" & CountText(ft) & " C1=" & Read1(ft) & " C2=" & Read2(ft)
+    End If
+End Function
+
+' 결과내가 쓸 판별: 값 목록 종류인데 항목 수가 0이고 내용이 읽히지 않는다
+Private Function Unreadable(ByVal ft As Filter) As Boolean
+    If Not ft.On Then Exit Function
+    If ft.Operator <> xlFilterValues Then Exit Function
+    If CountText(ft) <> "0" Then Exit Function
+    Unreadable = (Left$(Read1(ft), 3) = "ERR")
+End Function
+
+Private Sub PutList(ByVal a As Range, ByVal f As Long, ByVal keep As Object)
+    a.AutoFilter Field:=f, Criteria1:=keep.Keys, Operator:=xlFilterValues
+End Sub
+
+Private Sub DelView()
+    On Error Resume Next
+    ThisWorkbook.CustomViews(VIEW_NM).Delete
+End Sub
+
+Private Function AddView(ByVal n As Long) As Boolean
+    On Error GoTo No
+    DelView
+    ThisWorkbook.CustomViews.Add ViewName:=VIEW_NM, PrintSettings:=False, RowColSettings:=True
+    AddView = True
+    Exit Function
+No:
+    Lg "#" & n & " 사용자 지정 보기 저장 실패: ERR" & Err.Number & " " & Err.Description
+End Function
+
+Private Function ShowView() As String
+    On Error GoTo No
+    ThisWorkbook.CustomViews(VIEW_NM).Show
+    ShowView = "오류 없음"
+    Exit Function
+No:
+    ShowView = "ERR" & Err.Number & " " & Err.Description
+End Function
+
+Private Function Same(ByVal a As String, ByVal b As String) As String
+    Same = IIf(a = b, "같음", "다름")
+End Function
+
+Private Sub Core(ByVal n As Long, ByVal bForce As Boolean)
+    Dim ws As Worksheet, a As Range, f As Long, c As Long, r As Long, ft As Filter
+    Dim toks As Variant, t As Variant, keep As Object, d As String
+    Dim sBefore As String, sExp As String, sOn As String, sNote As String
+    Dim bUnread As Boolean, bCheck As Boolean, bHit As Boolean, hitId As Variant, bView As Boolean
+    Set ws = Sheet(SH)
+    Set a = ws.Range("A1:E13")
+    If n < 1 Or n > N_CASE Then
+        Lg "번호가 1~" & N_CASE & "이 아님: " & n
+        Exit Sub
+    End If
+    If Not ws.AutoFilterMode Then
+        Lg "#" & n & " 자동 필터가 꺼져 있음"
+        Exit Sub
+    End If
+    f = CaseField(n)
+    For c = 1 To 5
+        sOn = sOn & c & "=" & IIf(ws.AutoFilter.Filters(c).On, "On", "-") & " "
+        If ws.AutoFilter.Filters(c).On Then
+            Lg "#" & n & " 걸린 조건: 열 " & c & "(" & ws.Cells(1, c).Value & ") " & CondText(ws.AutoFilter.Filters(c))
+        End If
+    Next c
+    Lg "#" & n & " 열별 조건 유무: " & sOn
+    Set ft = ws.AutoFilter.Filters(f)
+    If Not ft.On Then
+        Lg "#" & n & " 대상 열 " & f & "(" & ws.Cells(1, f).Value & ")에 조건이 없어 재지 않음. 번호는 그대로."
+        Exit Sub
+    End If
+    bUnread = Unreadable(ft)
+    bCheck = bUnread Or bForce
+    Lg "#" & n & " 대상 열 " & f & "(" & ws.Cells(1, f).Value & "): 읽을 수 없는 조건으로 판별 = " & bUnread & _
+       IIf(bForce, " (자체 점검이라 읽을 수 없는 것으로 침)", "")
+    sBefore = Ids(ws)
+    toks = Split(CaseText(n), "|")
+    Set keep = CreateObject("Scripting.Dictionary")
+    For r = 2 To 13
+        If Not ws.Rows(r).Hidden Then
+            d = Disp(ws, r, f)
+            For Each t In toks
+                If d = t Then
+                    keep(d) = Empty
+                    sExp = sExp & ws.Cells(r, 1).Value & " "
+                End If
+            Next t
+        End If
+    Next r
+    sExp = Trim$(sExp)
+    Lg "#" & n & " 붙인 값 [" & Replace(CaseText(n), "|", ", ") & "] | 누르기 전 보이는 행 [" & sBefore & "] | 그 안에서 맞는 행(기대) [" & sExp & "]"
+    If keep.Count = 0 Then
+        Lg "#" & n & " 보이는 행에 맞는 값이 없음(조건이 안내와 다르게 걸린 듯). 번호는 그대로."
+        Exit Sub
+    End If
+    For r = 2 To 13
+        If ws.Rows(r).Hidden Then
+            If keep.Exists(Disp(ws, r, f)) Then
+                bHit = True
+                hitId = ws.Cells(r, 1).Value
+                Exit For
+            End If
+        End If
+    Next r
+    bView = AddView(n)
+    If Not bCheck Then
+        Lg "#" & n & " 읽을 수 있는 조건이라 걸기 전 판정의 대상이 아님"
+    ElseIf bHit Then
+        Lg "#" & n & " 판정: 거절(숨은 행 id " & hitId & "의 표시가 걸 값과 같음) | 보이는 행 [" & Ids(ws) & "] 전과 " & Same(Ids(ws), sBefore)
+    Else
+        PutList a, f, keep
+        Lg "#" & n & " 판정: 통과, 걸었음 | 보이는 행 [" & Ids(ws) & "] 기대와 " & Same(Ids(ws), sExp) & " | 건 뒤 조건 " & CondText(ws.AutoFilter.Filters(f))
+    End If
+    If bHit Or Not bCheck Then
+        PutList a, f, keep
+        Lg "#" & n & " 참고(판정을 무시하고 걸면): 보이는 행 [" & Ids(ws) & "] 기대와 " & Same(Ids(ws), sExp)
+    End If
+    If bView Then
+        sNote = ShowView()
+        Lg "#" & n & " 사용자 지정 보기로 되돌림(" & sNote & "): 보이는 행 [" & Ids(ws) & "] 누르기 전과 " & Same(Ids(ws), sBefore) & _
+           " | 대상 열 조건 " & CondText(ws.AutoFilter.Filters(f))
+        DelView
+    End If
+    On Error Resume Next
+    ws.ShowAllData
+    ws.Rows("2:13").Hidden = False
+    On Error GoTo 0
+    If Not bForce Then ws.Range("H10").Value = n + 1
+End Sub
+
+Public Sub Hand5Measure()
+    Core Val(Sheet(SH).Range("H10").Value), False
+End Sub
+
+' 흐름이 도는지 보는 자체 점검(VBA로 건 값 목록을 읽을 수 없는 것으로 친다). 기록을 돌려주고 지운다.
+Public Function Hand5SelfTest() As String
+    Dim ws As Worksheet
+    Set ws = Sheet(SH)
+    ws.Activate
+    ws.Range("A1:E13").AutoFilter Field:=4, Criteria1:="서울"
+    ws.Range("A1:E13").AutoFilter Field:=F_DATE, Criteria1:=Array("2024-01-15", "2024-03-05"), Operator:=xlFilterValues
+    Core 4, True
+    ws.Range("A1:E13").AutoFilter Field:=F_YEAR, Criteria1:=Array("2024"), Operator:=xlFilterValues
+    Core 6, True
+    Hand5SelfTest = Hand5Dump()
+    Sheet(LOG_SH).Cells.ClearContents
+    Sheet(LOG_SH).Range("A1").Value = "log"
+    ws.Range("H10").Value = 1
+End Function
+
+Public Function Hand5Dump() As String
+    Dim ws As Worksheet, r As Long, s As String
+    Set ws = Sheet(LOG_SH)
+    For r = 1 To ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
+        s = s & ws.Cells(r, 1).Text & vbLf
+    Next r
+    Hand5Dump = s
+End Function

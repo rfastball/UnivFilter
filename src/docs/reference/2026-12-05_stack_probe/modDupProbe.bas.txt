@@ -1,0 +1,126 @@
+Attribute VB_Name = "modDupProbe"
+' @desc 중복 키가 있을 때 거르기, 붙여넣기, 순서 정렬의 결과를 글자로 모아 반환 담당
+' @depends modFilterRun, modVisiblePaste, modReport, modCache, modInputParse, modMatch
+Option Explicit
+
+Private mOut As String
+
+' @desc 입력 없이 받아 중복 사례별 결과 문자열 반환, 실패 시 오류 문구 덧붙여 반환
+Public Function Run() As String
+    Dim ws As Worksheet, r As Object, ok As Boolean, sMsg As String
+    mOut = ""
+    Application.DisplayAlerts = False
+    Set ws = ThisWorkbook.Worksheets.Add
+    On Error GoTo Fail
+
+    ' D1: 받는 표 A,B,C,B,D / 목록 A,B,D / 값 3개 붙여넣기
+    Prep ws, Array("A", "B", "C", "B", "D")
+    Set r = modFilterRun.RunQuickFilter(ws.Range("A2:A6"), ws.Range("A1:C6"), 1, "A" & vbLf & "B" & vbLf & "D")
+    Note "D1 거르기", r, ws, 6
+    sMsg = ""
+    ok = modVisiblePaste.PasteVisible(ws.Range("C2"), "10" & vbLf & "20" & vbLf & "40", sMsg)
+    Emit "D1 붙여넣기", "ok=" & ok & " | " & sMsg & " | " & VisRows(ws, 6)
+
+    ' D2: 받는 표 A,B,D / 목록 A,B,B,D / 값 4개 붙여넣기
+    Prep ws, Array("A", "B", "D")
+    Set r = modFilterRun.RunQuickFilter(ws.Range("A2:A4"), ws.Range("A1:C4"), 1, "A" & vbLf & "B" & vbLf & "B" & vbLf & "D")
+    Note "D2 거르기", r, ws, 4
+    sMsg = ""
+    ok = modVisiblePaste.PasteVisible(ws.Range("C2"), "10" & vbLf & "20" & vbLf & "21" & vbLf & "40", sMsg)
+    Emit "D2 붙여넣기", "ok=" & ok & " | " & sMsg & " | " & VisRows(ws, 4)
+
+    ' D3: 없는 값이 있는 목록(A,X,D)으로 거른 것과 같은 상태(A,D만 보임)에 값 3개 붙여넣기. 클립보드를 건드리지 않게 엑셀 필터로 건다
+    Prep ws, Array("A", "B", "D", "E")
+    ws.Range("A1:C5").AutoFilter 1, Array("A", "D"), xlFilterValues
+    sMsg = ""
+    ok = modVisiblePaste.PasteVisible(ws.Range("C2"), "10" & vbLf & "99" & vbLf & "40", sMsg)
+    Emit "D3 붙여넣기", "ok=" & ok & " | " & sMsg & " | " & VisRows(ws, 5)
+
+    ' D4: D3과 같되 보이는 행 아래에 보이는 행이 더 있다(A,D,E가 보임)
+    Prep ws, Array("A", "B", "D", "E")
+    ws.Range("A1:C5").AutoFilter 1, Array("A", "D", "E"), xlFilterValues
+    sMsg = ""
+    ok = modVisiblePaste.PasteVisible(ws.Range("C2"), "10" & vbLf & "99" & vbLf & "40", sMsg)
+    Emit "D4 붙여넣기", "ok=" & ok & " | " & sMsg & " | " & VisRows(ws, 5)
+
+    ' S1~S3: 순서 정렬, 목록 안에 같은 값이 둘
+    Sorted ws, "S1 목록 b,a,b,c", "b" & vbLf & "a" & vbLf & "b" & vbLf & "c"
+    Sorted ws, "S2 목록 c,b,c,a", "c" & vbLf & "b" & vbLf & "c" & vbLf & "a"
+    Sorted ws, "S3 목록 a,A,b", "a" & vbLf & "A" & vbLf & "b"
+    Sorted ws, "S4 목록 a,b (중복 없음)", "a" & vbLf & "b"
+
+    ' M1: 없는 값이 목록에 두 번 (매칭만, 적용과 클립보드 없음)
+    Dim o As Object, miss As String
+    Prep ws, Array("c", "a", "b", "a", "d", "b")
+    Set o = modMatch.Execute(modInputParse.Tokenize("x" & vbLf & "a" & vbLf & "x" & vbLf & "X" & vbLf & "y"), _
+                             modCache.GetColumnAsset(ws.Range("A2:A7")), False)
+    On Error Resume Next
+    miss = Join(o("Missing"), ",")
+    On Error GoTo Fail
+    Emit "M1 목록 x,a,x,X,y", "MatchedCount=" & o("MatchedCount") & " | Missing=" & miss
+
+    ws.AutoFilterMode = False
+    ws.Delete
+    modCache.ClearCache
+    modReport.ClearStatusBar
+    Application.DisplayAlerts = True
+    Run = mOut
+    Exit Function
+Fail:
+    Run = mOut & "ERR " & Err.Number & " " & Err.Description
+    On Error Resume Next
+    ws.AutoFilterMode = False
+    ws.Delete
+    modReport.ClearStatusBar
+    Application.DisplayAlerts = True
+End Function
+
+Private Sub Sorted(ByVal ws As Worksheet, ByVal sName As String, ByVal sList As String)
+    Dim r As Object
+    Prep ws, Array("c", "a", "b", "a", "d", "b")
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A7"), ws.Range("A1:C7"), 1, sList, False, False, False, bPasteOrder:=True)
+    Note sName, r, ws, 7
+End Sub
+
+Private Sub Prep(ByVal ws As Worksheet, ByVal keys As Variant)
+    Dim i As Long
+    ws.AutoFilterMode = False
+    ws.Cells.Clear
+    modCache.ClearCache
+    ws.Range("A1:C1").Value2 = Array("K", "N", "V")
+    For i = LBound(keys) To UBound(keys)
+        ws.Cells(i - LBound(keys) + 2, 1).Value2 = keys(i)
+        ws.Cells(i - LBound(keys) + 2, 2).Value2 = i - LBound(keys) + 1
+    Next i
+End Sub
+
+Private Sub Note(ByVal sName As String, ByVal r As Object, ByVal ws As Worksheet, ByVal lastRow As Long)
+    Dim s As String
+    s = "Ok=" & r("Ok") & " | MatchedCount=" & r("MatchedCount")
+    If r("Ok") Then
+        s = s & " | 상태=" & modReport.StatusLine(r) & " | 알림=" & Flat(CStr(r("MissingMessage"))) & _
+            " | 경고=" & Flat(CStr(r("WarningMessage"))) & " | 자가검증=" & Flat(CStr(r("SelfCheckNote")))
+    Else
+        s = s & " | 오류=" & r("ErrMsg")
+    End If
+    Emit sName, s & " | " & VisRows(ws, lastRow)
+End Sub
+
+' 보이는 행을 위에서부터 키:원번호:값으로 적는다
+Private Function VisRows(ByVal ws As Worksheet, ByVal lastRow As Long) As String
+    Dim i As Long, s As String
+    For i = 2 To lastRow
+        If Not ws.Rows(i).Hidden Then
+            s = s & " " & ws.Cells(i, 1).Value2 & ":" & ws.Cells(i, 2).Value2 & ":" & ws.Cells(i, 3).Value2
+        End If
+    Next i
+    VisRows = "보이는 행(키:원번호:값)=" & s
+End Function
+
+Private Function Flat(ByVal s As String) As String
+    Flat = Replace(Replace(s, vbCr, ""), vbLf, " / ")
+End Function
+
+Private Sub Emit(ByVal sName As String, ByVal s As String)
+    mOut = mOut & sName & vbTab & s & vbLf
+End Sub

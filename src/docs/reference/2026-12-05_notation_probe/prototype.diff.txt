@@ -1,0 +1,193 @@
+diff --git a/src/modMatch.bas b/C:/Users/rfast/AppData/Local/Temp/claude/s/898671315582/scratchpad/ntprobe/src/modMatch.bas
+index b1d93f4..8915573 100644
+--- a/src/modMatch.bas
++++ b/C:/Users/rfast/AppData/Local/Temp/claude/s/898671315582/scratchpad/ntprobe/src/modMatch.bas
+@@ -5,6 +5,9 @@ Attribute VB_Name = "modMatch"
+ ' @depends modInputParse, modColumnScan, modTextKey, clsColAsset, clsColSig
+ Option Explicit
+ 
++' 시험용: True면 지금의 느슨한 값 해석을 쓴다
++Public G_Loose As Boolean
++
+ ' 지연 우주(Stage C): 완전일치는 매칭 행수를 부산물(MatchedRows)로 반환해 자가검증이 공짜로 얹힌다.
+ ' 판정은 둘 중 하나다(ExecuteScan):
+ '  - 열과 검색어가 전부 평범한 글자(ASCII, 한글 음절): 인덱스 없이 자산 내부 렌더키 1패스
+@@ -128,16 +131,28 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
+ 
+     Dim cands As Variant, fmts As Collection
+     Dim j As Long, f As Long, ck As String, jc As String, lst As String
++    Dim kind As Long, dv As Double, dk As Double
+     If bValueCorrection Then
+         Set fmts = BlockFormats(asset)
+         For i = LBound(vTokens) To UBound(vTokens)
+             t = CStr(vTokens(i))
+             If Len(tokDict(jks(i))) = 0 And Not candsByTok.exists(t) Then
+-                cands = modInputParse.TryParseValues(t)
++                If G_Loose Then
++                    cands = modInputParse.TryParseValues(t)
++                Else
++                    kind = modInputParse.ReadNotation(t, dv)
++                    If kind = 0 Then cands = Array() Else cands = Array(dv)
++                End If
+                 lst = ""
+                 For j = LBound(cands) To UBound(cands)
+                     For f = 1 To fmts.Count
+                         ck = modColumnScan.RenderValueKey(CDbl(cands(j)), CStr(fmts(f)))
++                        ' 표시도 같은 종류의 표기일 때만 보정한다
++                        If Not G_Loose Then
++                            If Len(ck) > 0 Then
++                                If modInputParse.ReadNotation(ck, dk) <> kind Then ck = vbNullString
++                            End If
++                        End If
+                         If Len(ck) > 0 Then
+                             jc = JudgeKey(ck, useKeys)
+                             If Not tokDict.exists(jc) Then
+diff --git a/src/modInputParse.bas b/C:/Users/rfast/AppData/Local/Temp/claude/s/898671315582/scratchpad/ntprobe/src/modInputParse.bas
+index ac2a0d6..fb19af3 100644
+--- a/src/modInputParse.bas
++++ b/C:/Users/rfast/AppData/Local/Temp/claude/s/898671315582/scratchpad/ntprobe/src/modInputParse.bas
+@@ -236,3 +236,144 @@ Private Function NormalizeHangulDate(ByVal s As String) As String
+     t = Replace(t, " ", "")
+     NormalizeHangulDate = t
+ End Function
++
++' @desc 글자 받아 표기 종류(0 없음, 1 숫자, 2 날짜, 3 시간)와 값 반환, 목록 밖 표기 시 0 반환
++Public Function ReadNotation(ByVal sToken As String, ByRef d As Double) As Long
++    Dim t As String, p As Long, dd As Double, tt As Double
++    t = Trim$(sToken)
++    If Len(t) = 0 Then Exit Function
++    If ReadNumber(t, d) Then ReadNotation = 1: Exit Function
++    If ReadDate(t, d) Then ReadNotation = 2: Exit Function
++    If ReadTime(t, d) Then ReadNotation = 3: Exit Function
++    ' 날짜 + 공백 + 시간
++    p = InStr(t, " ")
++    Do While p > 0
++        If ReadDate(Left$(t, p - 1), dd) Then
++            If ReadTime(Mid$(t, p + 1), tt) Then
++                d = dd + tt
++                ReadNotation = 2
++                Exit Function
++            End If
++        End If
++        p = InStr(p + 1, t, " ")
++    Loop
++End Function
++
++' 숫자 표기: 맨숫자, 천 단위 쉼표, 소수, 음수(- 또는 괄호), 통화 기호, 백분율
++Private Function ReadNumber(ByVal t As String, ByRef d As Double) As Boolean
++    Dim s As String, neg As Boolean, pct As Boolean, i As Long
++    Dim ip As String, fp As String, dot As Long, g() As String
++    s = t
++    If Len(s) > 2 Then
++        If Left$(s, 1) = "(" And Right$(s, 1) = ")" Then
++            neg = True
++            s = Mid$(s, 2, Len(s) - 2)
++        End If
++    End If
++    If Right$(s, 1) = "%" Then
++        pct = True
++        s = Left$(s, Len(s) - 1)
++    End If
++    ' 음수 표시: -, 세모(재무 문서의 음수)
++    If InStr("-" & ChrW(&H25B3) & ChrW(&H25B2), Left$(s & " ", 1)) > 0 Then
++        If neg Then Exit Function
++        neg = True
++        s = Mid$(s, 2)
++    End If
++    If Len(s) > 0 Then
++        If InStr(ChrW(8361) & ChrW(65510) & "$", Left$(s, 1)) > 0 Then
++            s = LTrim$(Mid$(s, 2))     ' 회계 서식은 기호와 숫자 사이를 띄운다
++            If Left$(s, 1) = "-" Then
++                If neg Then Exit Function
++                neg = True
++                s = Mid$(s, 2)
++            End If
++        End If
++    End If
++    If Len(s) = 0 Then Exit Function
++    If s Like "*[!0-9.,]*" Then Exit Function
++    dot = InStr(s, ".")
++    If dot > 0 Then
++        ip = Left$(s, dot - 1)
++        fp = Mid$(s, dot + 1)
++        If Len(fp) = 0 Then Exit Function
++        If fp Like "*[!0-9]*" Then Exit Function
++    Else
++        ip = s
++    End If
++    If Len(ip) = 0 Then Exit Function
++    If InStr(ip, ",") > 0 Then
++        g = Split(ip, ",")
++        If Len(g(0)) < 1 Or Len(g(0)) > 3 Then Exit Function
++        If Left$(g(0), 1) = "0" Then Exit Function
++        For i = 1 To UBound(g)
++            If Len(g(i)) <> 3 Then Exit Function
++        Next i
++        ip = Replace(ip, ",", "")
++    ElseIf Len(ip) > 1 Then
++        If Left$(ip, 1) = "0" Then Exit Function      ' 앞에 0이 붙은 것은 코드다
++    End If
++    If Len(ip) > 15 Then Exit Function                ' 15자리를 넘으면 값이 뭉개진다
++    If dot > 0 Then d = Val(ip & "." & fp) Else d = Val(ip)
++    If pct Then d = d / 100#
++    If neg Then d = -d
++    ReadNumber = True
++End Function
++
++' 날짜 표기: 연도 네 자리가 있는 연-월-일. 구분은 -, /, 마침표, 년월일
++Private Function ReadDate(ByVal t As String, ByRef d As Double) As Boolean
++    Dim s As String, p() As String, y As Long, m As Long, dy As Long, dt As Date
++    s = t
++    If InStr(s, ChrW(&HB144)) > 0 Then
++        s = Replace(s, " ", "")
++        If Right$(s, 1) <> ChrW(&HC77C) Then Exit Function
++        s = Left$(s, Len(s) - 1)
++        s = Replace(Replace(s, ChrW(&HB144), "-", 1, 1), ChrW(&HC6D4), "-", 1, 1)
++    ElseIf InStr(s, ".") > 0 Then
++        s = Replace(s, " ", "")
++        If Right$(s, 1) = "." Then s = Left$(s, Len(s) - 1)
++        If s Like "*[!0-9.]*" Then Exit Function
++        s = Replace(s, ".", "-")
++    ElseIf InStr(s, "/") > 0 Then
++        If InStr(s, "-") > 0 Then Exit Function
++        s = Replace(s, "/", "-")
++    End If
++    If Not (s Like "####-#-#" Or s Like "####-##-#" Or s Like "####-#-##" Or s Like "####-##-##") Then Exit Function
++    p = Split(s, "-")
++    y = CLng(p(0)): m = CLng(p(1)): dy = CLng(p(2))
++    If y < 1900 Or m < 1 Or m > 12 Or dy < 1 Or dy > 31 Then Exit Function
++    dt = DateSerial(y, m, dy)
++    If Month(dt) <> m Then Exit Function
++    ' shortcut: 1900년 1~2월은 엑셀의 일련번호와 하루 어긋난다, 그 날짜가 필요해지면 고친다
++    d = CDbl(dt)
++    ReadDate = True
++End Function
++
++' 시간 표기: 시:분, 시:분:초. 오전/오후, AM/PM은 앞이나 뒤에 붙는다
++Private Function ReadTime(ByVal t As String, ByRef d As Double) As Boolean
++    Dim s As String, ap As Long, p() As String, h As Long, mi As Long, sec As Long
++    s = t
++    If Left$(s, 3) = ChrW(&HC624) & ChrW(&HC804) & " " Or UCase$(Left$(s, 3)) = "AM " Then
++        ap = 1: s = Mid$(s, 4)
++    ElseIf Left$(s, 3) = ChrW(&HC624) & ChrW(&HD6C4) & " " Or UCase$(Left$(s, 3)) = "PM " Then
++        ap = 2: s = Mid$(s, 4)
++    ElseIf UCase$(Right$(s, 3)) = " AM" Then
++        ap = 1: s = Left$(s, Len(s) - 3)
++    ElseIf UCase$(Right$(s, 3)) = " PM" Then
++        ap = 2: s = Left$(s, Len(s) - 3)
++    End If
++    If Not (s Like "#:##" Or s Like "##:##" Or s Like "#:##:##" Or s Like "##:##:##") Then Exit Function
++    p = Split(s, ":")
++    h = CLng(p(0)): mi = CLng(p(1))
++    If UBound(p) = 2 Then sec = CLng(p(2))
++    If mi > 59 Or sec > 59 Then Exit Function
++    If ap = 0 Then
++        If h > 23 Then Exit Function
++    Else
++        If h < 1 Or h > 12 Then Exit Function
++        If h = 12 Then h = 0
++        If ap = 2 Then h = h + 12
++    End If
++    d = (h * 3600# + mi * 60# + sec) / 86400#
++    ReadTime = True
++End Function

@@ -1,0 +1,456 @@
+Attribute VB_Name = "modAuditProbe"
+' @desc 감사 지적 사항을 Excel에서 실측하는 임시 프로브 담당
+' @depends modFilterRun, modInputParse, modColumnScan, modCache, modUnivFilter
+Option Explicit
+
+Private Const SH As String = "UF_AuditProbe"
+
+Private Function Prep() As Worksheet
+    Dim ws As Worksheet
+    Drop
+    Set ws = ThisWorkbook.Worksheets.Add( _
+        After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    modCache.ClearCache
+    Set Prep = ws
+End Function
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function VisVals(ByVal ws As Worksheet, ByVal r1 As Long, ByVal r2 As Long) As String
+    Dim i As Long, s As String, n As Long
+    For i = r1 To r2
+        If Not ws.Rows(i).Hidden Then
+            n = n + 1
+            s = s & "<" & ws.Cells(i, 1).Text & ">"
+        End If
+    Next i
+    VisVals = n & ":" & s
+End Function
+
+Private Function JoinV(ByVal v As Variant) As String
+    Dim i As Long, s As String
+    If Not IsArray(v) Then JoinV = CStr(v): Exit Function
+    On Error Resume Next
+    For i = LBound(v) To UBound(v)
+        If i > LBound(v) Then s = s & "|"
+        s = s & CStr(v(i))
+    Next i
+    JoinV = s
+End Function
+
+Private Function G(ByVal r As Object, ByVal k As String) As String
+    If Not r.Exists(k) Then G = "(none)": Exit Function
+    If IsObject(r(k)) Then
+        G = "(obj)"
+    ElseIf IsArray(r(k)) Then
+        G = JoinV(r(k))
+    Else
+        G = Replace(Replace(CStr(r(k)), vbCr, ""), vbLf, " / ")
+    End If
+End Function
+
+Private Function Summ(ByVal r As Object, ByVal ws As Worksheet, ByVal r1 As Long, ByVal r2 As Long) As String
+    Summ = "Ok=" & G(r, "Ok") & " Quick0=" & G(r, "QuickNoMatch") & " Matched=" & G(r, "MatchedCount") & _
+           " Missing=[" & G(r, "Missing") & "] Vis=" & VisVals(ws, r1, r2) & " FilterMode=" & ws.FilterMode & _
+           " Corr=[" & G(r, "CorrectionInline") & "] Self=[" & G(r, "SelfCheckNote") & _
+           "] Warn=[" & G(r, "WarningMessage") & "] Err=[" & G(r, "ErrMsg") & "]"
+End Function
+
+Private Function Addr(ByVal rng As Range) As String
+    If rng Is Nothing Then Addr = "Nothing" Else Addr = rng.Address(False, False)
+End Function
+
+' ---------------------------------------------------------------- 1. 값 레인
+Private Function Fill1() As Worksheet
+    Dim ws As Worksheet
+    Set ws = Prep()
+    ws.Range("A1").Value2 = "K"
+    ws.Range("A2:A6").NumberFormat = "#,##0"
+    ws.Range("A2").Value2 = 100
+    ws.Range("A3").Value2 = 31
+    ws.Range("A4").Value2 = 123
+    ws.Range("A5").Value2 = 1000
+    ws.Range("A6").Value2 = -5
+    ws.Range("A7").Value2 = "ABC"
+    ws.Range("A8").Value2 = "X"
+    Set Fill1 = ws
+End Function
+
+Public Function Probe1_ValueLane() As String
+    Dim toks As Variant, t As Variant, ws As Worksheet, r As Object, out As String
+    toks = Array("1D2", "&H1F", "1,2,3", "1E3", "5-", "(5)", "1000")
+    For Each t In toks
+        out = out & "[" & t & "] parse={" & JoinV(modInputParse.TryParseValues(CStr(t))) & "}" & vbLf
+        Set ws = Fill1()
+        Set r = modFilterRun.RunFilter(ws.Range("A2:A8"), ws.Range("A1:A8"), 1, CStr(t), _
+                                       False, False, False, bValueCorrection:=True)
+        out = out & "  ON : " & Summ(r, ws, 2, 8) & vbLf
+        Set ws = Fill1()
+        Set r = modFilterRun.RunFilter(ws.Range("A2:A8"), ws.Range("A1:A8"), 1, CStr(t), _
+                                       False, False, False, bValueCorrection:=False)
+        out = out & "  OFF: " & Summ(r, ws, 2, 8) & vbLf
+    Next t
+    Drop
+    Probe1_ValueLane = out
+End Function
+
+' ---------------------------------------------------------------- 2/3. 문자 동치
+Private Function FillText(ByRef vals() As String) As Worksheet
+    Dim ws As Worksheet, i As Long
+    Set ws = Prep()
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "K"
+    For i = LBound(vals) To UBound(vals)
+        ws.Cells(i + 1, 1).Value2 = vals(i)
+    Next i
+    Set FillText = ws
+End Function
+
+Private Function EquivProbe(ByRef vals() As String, ByRef crit() As String, ByRef lbl() As String, _
+                            ByVal nPairs As Long) As String
+    Dim i As Long, ws As Worksheet, r As Object, out As String
+    Dim d As Object, lastRow As Long, area As Range, body As Range
+    Dim v1 As String, v2 As String, v3 As String
+    lastRow = UBound(vals) + 1
+    Set d = CreateObject("Scripting.Dictionary")
+    d.CompareMode = vbTextCompare
+    For i = 1 To nPairs
+        d.RemoveAll
+        d.Add vals(i), 1
+        Set ws = FillText(vals)
+        Set area = ws.Range("A1").Resize(lastRow, 1)
+        area.AutoFilter Field:=1, Criteria1:=Array(crit(i)), Operator:=xlFilterValues
+        v1 = VisVals(ws, 2, lastRow)
+        ws.AutoFilterMode = False
+        area.AutoFilter Field:=1, Criteria1:=Array(crit(i), "zzz"), Operator:=xlFilterValues
+        v2 = VisVals(ws, 2, lastRow)
+        ws.AutoFilterMode = False
+        area.AutoFilter Field:=1, Criteria1:="=" & crit(i)
+        v3 = VisVals(ws, 2, lastRow)
+        ws.AutoFilterMode = False
+        out = out & lbl(i) & ": cell=<" & vals(i) & "> crit=<" & crit(i) & "> StrComp=" & _
+              StrComp(vals(i), crit(i), vbTextCompare) & " DictExists=" & d.Exists(crit(i)) & _
+              " AF_values1=" & v1 & " AF_values2=" & v2 & " AF_equals=" & v3 & vbLf
+
+        Set ws = FillText(vals)
+        Set area = ws.Range("A1").Resize(lastRow, 1)
+        Set body = ws.Range("A2").Resize(lastRow - 1, 1)
+        Set r = modFilterRun.RunFilter(body, area, 1, crit(i), False, False, False)
+        out = out & "  e2e 1tok form : " & Summ(r, ws, 2, lastRow) & vbLf
+
+        Set ws = FillText(vals)
+        Set area = ws.Range("A1").Resize(lastRow, 1)
+        Set body = ws.Range("A2").Resize(lastRow - 1, 1)
+        Set r = modFilterRun.RunFilter(body, area, 1, crit(i), False, False, False, bQuickZeroNoop:=True)
+        out = out & "  e2e 1tok quick: " & Summ(r, ws, 2, lastRow) & vbLf
+
+        Set ws = FillText(vals)
+        Set area = ws.Range("A1").Resize(lastRow, 1)
+        Set body = ws.Range("A2").Resize(lastRow - 1, 1)
+        Set r = modFilterRun.RunFilter(body, area, 1, crit(i) & vbLf & "other", False, False, False, _
+                                       bQuickZeroNoop:=True)
+        out = out & "  e2e 2tok quick: " & Summ(r, ws, 2, lastRow) & vbLf
+    Next i
+    Drop
+    EquivProbe = out
+End Function
+
+Public Function Probe2_Width() As String
+    Dim vals(1 To 7) As String, crit(1 To 6) As String, lbl(1 To 6) As String
+    vals(1) = ChrW(&HFF08) & "주" & ChrW(&HFF09) & "가람상사": crit(1) = "(주)가람상사": lbl(1) = "fullwidth-paren"
+    vals(2) = ChrW(&HFF21) & "BC": crit(2) = "ABC": lbl(2) = "fullwidth-A"
+    vals(3) = ChrW(&HFF11) & "23": crit(3) = "123": lbl(3) = "fullwidth-digit"
+    vals(4) = ChrW(&HFF76) & ChrW(&HFF85): crit(4) = ChrW(&H30AB) & ChrW(&H30CA): lbl(4) = "halfwidth-kana"
+    vals(5) = "xyz": crit(5) = "XYZ": lbl(5) = "case(control)"
+    vals(6) = ChrW(&H3042): crit(6) = ChrW(&H30A2): lbl(6) = "hiragana-katakana"
+    vals(7) = "other"
+    Probe2_Width = EquivProbe(vals, crit, lbl, 6)
+End Function
+
+Public Function Probe3_Invisible() As String
+    Dim vals(1 To 5) As String, crit(1 To 3) As String, lbl(1 To 3) As String
+    vals(1) = "C" & ChrW(&HAD) & "001": crit(1) = "C001": lbl(1) = "soft-hyphen"
+    vals(2) = ChrW(&HFEFF) & "B002": crit(2) = "B002": lbl(2) = "BOM"
+    vals(3) = "D" & ChrW(&H200B) & "003": crit(3) = "D003": lbl(3) = "zero-width-space"
+    vals(4) = "other"
+    vals(5) = "Y"
+    Probe3_Invisible = EquivProbe(vals, crit, lbl, 3)
+End Function
+
+' ---------------------------------------------------------------- 4. 머리글 없는 표
+Private Function TryForm(ByVal cell As Range) As String
+    Dim frm As Object, n As Long, d As String
+    On Error Resume Next
+    Set frm = modUnivFilter.GetFilterForm(cell)
+    n = Err.Number: d = Err.Description
+    Err.Clear
+    If n <> 0 Then
+        TryForm = "GetFilterForm ERR " & n & " " & d
+    ElseIf frm Is Nothing Then
+        TryForm = "GetFilterForm=Nothing"
+    Else
+        TryForm = "GetFilterForm ok key=" & frm.MyFormKey
+    End If
+    Set frm = Nothing
+    Do While VBA.UserForms.Count > 0
+        Unload VBA.UserForms(0)
+    Loop
+    Set modUnivFilter.G_OpenForms = Nothing
+End Function
+
+Private Function TableState(ByVal lo As ListObject) As String
+    On Error Resume Next
+    TableState = "lo.Range=" & lo.Range.Address(False, False)
+    TableState = TableState & " body=" & lo.DataBodyRange.Address(False, False)
+    TableState = TableState & " ShowHeaders=" & lo.ShowHeaders
+    TableState = TableState & " ShowAutoFilter=" & lo.ShowAutoFilter
+End Function
+
+Private Function HeaderlessCase(ByVal tag As String, ByVal ws As Worksheet, ByVal lo As ListObject, _
+                                ByVal cell As Range) As String
+    Dim body As Range, area As Range, f As Long, h As String, ok As Boolean
+    Dim b2 As Range, a2 As Range, f2 As Long, h2 As String
+    Dim hdr As Range, r As Object, out As String, n As Long, d As String
+    out = tag & " " & TableState(lo) & vbLf
+    ok = modUnivFilter.ResolveFilterTarget(cell, body, area, f, h)
+    out = out & "  Resolve(" & Addr(cell) & ")=" & ok & " body=" & Addr(body) & " area=" & Addr(area) & _
+          " field=" & f & " header=<" & h & ">" & vbLf
+    out = out & "  " & TryForm(cell) & vbLf
+    If Not ok Then HeaderlessCase = out: Exit Function
+
+    ' 폼 적용 시점: frmFilter01 L55의 머리글 칸 식 + L206의 재해석
+    On Error Resume Next
+    Set hdr = body.Cells(1, 1).Offset(-1, 0)
+    n = Err.Number: d = Err.Description
+    Err.Clear
+    On Error GoTo 0
+    If n <> 0 Then
+        out = out & "  header-cell expr ERR " & n & " " & d & vbLf
+    Else
+        out = out & "  header-cell=" & Addr(hdr) & " re-Resolve=" & _
+              modUnivFilter.ResolveFilterTarget(hdr, b2, a2, f2, h2) & vbLf
+    End If
+
+    ' 퀵 경로: 핸들러가 넘기는 인수 그대로
+    Set r = modFilterRun.RunQuickFilter(body, area, f, "b")
+    out = out & "  quick(b): " & Summ(r, ws, 1, 7) & vbLf
+    out = out & "  after quick: " & TableState(lo) & vbLf
+    HeaderlessCase = out
+End Function
+
+Private Function FillTable() As Worksheet
+    Dim ws As Worksheet, i As Long
+    Set ws = Prep()
+    ws.Range("A1:B1").Value2 = Array("K", "N")
+    For i = 2 To 6
+        ws.Cells(i, 1).Value2 = Choose(i - 1, "a", "b", "c", "b", "d")
+        ws.Cells(i, 2).Value2 = i
+    Next i
+    Set FillTable = ws
+End Function
+
+Public Function Probe4_Headerless() As String
+    Dim ws As Worksheet, lo As ListObject, out As String
+    Set ws = FillTable()
+    Set lo = ws.ListObjects.Add(xlSrcRange, ws.Range("A1:B6"), , xlYes)
+    lo.ShowHeaders = False
+    out = HeaderlessCase("caseA(headers off, row1 blank)", ws, lo, ws.Range("A3"))
+
+    Set ws = FillTable()
+    Set lo = ws.ListObjects.Add(xlSrcRange, ws.Range("A1:B6"), , xlYes)
+    lo.ShowHeaders = False
+    ws.Rows(1).Delete
+    out = out & HeaderlessCase("caseB(headers off, table at row1)", ws, lo, ws.Range("A2"))
+    Drop
+    Probe4_Headerless = out
+End Function
+
+' ---------------------------------------------------------------- 5. 0 숨김 서식 스캔 시간
+Public Function Probe5_ZeroFmt() As String
+    Const N As Long = 100000
+    Dim ws As Worksheet, v() As Variant, i As Long, rng As Range
+    Dim fmts As Variant, f As Variant, rep As Long, t As Single, a As clsColAsset, out As String
+    Set ws = Prep()
+    ReDim v(1 To N, 1 To 1)
+    For i = 1 To N
+        If i Mod 2 = 0 Then v(i, 1) = 0 Else v(i, 1) = (i Mod 1000) + 1
+    Next i
+    ws.Range("A1").Value2 = "K"
+    Set rng = ws.Range("A2").Resize(N, 1)
+    rng.Value2 = v
+    fmts = Array("#,##0", "#,###", "#,##0;-#,##0;")
+    out = "half zeros, " & N & " rows" & vbLf
+    For rep = 1 To 3
+        For Each f In fmts
+            rng.NumberFormat = CStr(f)
+            modCache.ClearCache
+            t = Timer
+            Set a = modColumnScan.BuildAsset(rng, "probe")
+            out = out & "  " & f & " : " & Format$((Timer - t) * 1000, "0") & " ms  key(zero)=<" & _
+                  a.RowKey(2) & "> key(nonzero)=<" & a.RowKey(1) & ">" & vbLf
+            Set a = Nothing
+        Next f
+    Next rep
+
+    For i = 1 To N
+        If v(i, 1) = 0 Then v(i, 1) = 7
+    Next i
+    rng.Value2 = v
+    out = out & "no zeros (control), " & N & " rows" & vbLf
+    For rep = 1 To 2
+        For Each f In fmts
+            rng.NumberFormat = CStr(f)
+            modCache.ClearCache
+            t = Timer
+            Set a = modColumnScan.BuildAsset(rng, "probe")
+            out = out & "  " & f & " : " & Format$((Timer - t) * 1000, "0") & " ms" & vbLf
+            Set a = Nothing
+        Next f
+    Next rep
+    Drop
+    Probe5_ZeroFmt = out
+End Function
+
+' ---------------------------------------------------------------- 6. 차트 시트
+Public Function Probe6_ChartSheet() As String
+    Dim ch As Object, out As String, b As Boolean, s As String
+    Dim body As Range, area As Range, f As Long, h As String
+    Dim prev As Boolean
+    Set ch = ThisWorkbook.Charts.Add
+    ch.Activate
+    out = "ActiveSheet=" & TypeName(ActiveSheet)
+    On Error Resume Next
+    out = out & " ActiveCell=" & TypeName(ActiveCell)
+    out = out & " err=" & Err.Number: Err.Clear
+    b = modUnivFilter.EnsureAutoFilter(ActiveCell)
+    out = out & " | EnsureAutoFilter=" & b & " err=" & Err.Number & " " & Err.Description: Err.Clear
+    b = modUnivFilter.ResolveFilterTarget(ActiveCell, body, area, f, h)
+    out = out & " | Resolve=" & b & " err=" & Err.Number & " " & Err.Description: Err.Clear
+    s = modUnivFilter.NoTargetMessage(ActiveCell)
+    out = out & " | NoTargetMessage=<" & s & "> err=" & Err.Number & " " & Err.Description: Err.Clear
+    On Error GoTo 0
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    ch.Delete
+    Application.DisplayAlerts = prev
+    Probe6_ChartSheet = out
+End Function
+
+' ---------------------------------------------------------------- 7. scan perf
+Public Function Probe7_ScanPerf() As String
+    Const N As Long = 100000
+    Dim ws As Worksheet, v() As Variant, i As Long, rng As Range, a As clsColAsset
+    Dim toks1 As Variant, toksN(0 To 49) As Variant, toksAll(0 To 1999) As Variant
+    Dim rep As Long, t As Single, out As String, r As Object
+    Set ws = Prep()
+    ws.Columns(1).NumberFormat = "@"
+    ReDim v(1 To N, 1 To 1)
+    For i = 1 To N
+        v(i, 1) = "K" & Format$(i Mod 2000, "0000")
+    Next i
+    ws.Range("A1").Value2 = "H"
+    Set rng = ws.Range("A2").Resize(N, 1)
+    rng.Value2 = v
+    Set a = modColumnScan.BuildAsset(rng, "perf")
+    For i = 0 To 49
+        toksN(i) = "k" & Format$(i * 7, "0000")
+    Next i
+    For i = 0 To 1999
+        toksAll(i) = "K" & Format$(i, "0000")
+    Next i
+    toks1 = Array("k0007")
+    For rep = 1 To 3
+        t = Timer
+        For i = 1 To 20
+            Set r = modMatch.Execute(toks1, a, False)
+        Next i
+        out = out & "1tok x20: " & Format$((Timer - t) * 1000, "0") & " ms rows=" & r("MatchedRows")
+        t = Timer
+        For i = 1 To 20
+            Set r = modMatch.Execute(toksN, a, False)
+        Next i
+        out = out & " | 50tok x20: " & Format$((Timer - t) * 1000, "0") & " ms rows=" & r("MatchedRows")
+        t = Timer
+        For i = 1 To 5
+            Set r = modMatch.Execute(toksAll, a, False)
+        Next i
+        out = out & " | 2000tok(all rows hit) x5: " & Format$((Timer - t) * 1000, "0") & " ms rows=" & r("MatchedRows") & vbLf
+    Next rep
+    Drop
+    Probe7_ScanPerf = out
+End Function
+
+' ---------------------------------------------------------------- 8. 인덱스 경로(제외/부분일치)와 표기 혼재
+Private Function Fill8(ByRef lastRow As Long) As Worksheet
+    Dim vals(1 To 6) As String
+    vals(1) = ChrW(&HFF08) & "주" & ChrW(&HFF09) & "가람"
+    vals(2) = "(주)가람"
+    vals(3) = "other"
+    vals(4) = "xyz"
+    vals(5) = ChrW(&H2460) & "번"
+    vals(6) = "1번"
+    lastRow = 7
+    Set Fill8 = FillText(vals)
+End Function
+
+Private Function Case8(ByVal tag As String, ByVal sTok As String, ByVal bExclude As Boolean, _
+                       ByVal bPartial As Boolean) As String
+    Dim ws As Worksheet, lastRow As Long, r As Object
+    Set ws = Fill8(lastRow)
+    Set r = modFilterRun.RunFilter(ws.Range("A2").Resize(lastRow - 1, 1), ws.Range("A1").Resize(lastRow, 1), _
+                                   1, sTok, bExclude, False, bPartial)
+    Case8 = tag & ": " & Summ(r, ws, 2, lastRow) & vbLf
+End Function
+
+Public Function Probe8_IndexPaths() As String
+    Dim out As String
+    out = "StrComp(circled1,1)=" & StrComp(ChrW(&H2460) & "번", "1번", vbTextCompare) & vbLf
+    out = out & Case8("exclude other (want 5)", "other", True, False)
+    out = out & Case8("exclude (ju)garam (want 4)", "(주)가람", True, False)
+    out = out & Case8("partial include garam (want 2)", "가람", False, True)
+    out = out & Case8("partial exclude xyz (want 5)", "xyz", True, True)
+    out = out & Case8("exact include 1beon", "1번", False, False)
+    out = out & Case8("exact include 2tok 1beon+xyz", "1번" & vbLf & "xyz", False, False)
+    Drop
+    Probe8_IndexPaths = out
+End Function
+
+' ---------------------------------------------------------------- 9. 전각 공백과 Trim$
+Private Function Case9(ByVal tag As String, ByVal sTok As String, ByVal bExclude As Boolean) As String
+    Dim ws As Worksheet, r As Object, vals(1 To 4) As String
+    vals(1) = ChrW(&H3000) & "abc"
+    vals(2) = "abc"
+    vals(3) = "abc" & ChrW(&H3000)
+    vals(4) = "other"
+    Set ws = FillText(vals)
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, sTok, bExclude, False, False)
+    Case9 = tag & ": " & Replace(Summ(r, ws, 2, 5), ChrW(&H3000), "[U+3000]") & vbLf
+End Function
+
+Public Function Probe9_IdeoSpace() As String
+    Dim out As String, ws As Worksheet, vals(1 To 4) As String, v As String
+    out = "Len(Trim$(U+3000 abc U+3000))=" & Len(Trim$(ChrW(&H3000) & "abc" & ChrW(&H3000))) & _
+          " Len(Trim$(NBSP abc))=" & Len(Trim$(ChrW(160) & "abc")) & vbLf
+    vals(1) = ChrW(&H3000) & "abc": vals(2) = "abc": vals(3) = "abc" & ChrW(&H3000): vals(4) = "other"
+    Set ws = FillText(vals)
+    ws.Range("A1:A5").AutoFilter Field:=1, Criteria1:=Array("abc", "zzq1", "zzq2"), Operator:=xlFilterValues
+    out = out & "AF crit abc: " & Replace(VisVals(ws, 2, 5), ChrW(&H3000), "[U+3000]") & vbLf
+    ws.AutoFilterMode = False
+    ws.Range("A1:A5").AutoFilter Field:=1, Criteria1:=Array(ChrW(&H3000) & "abc", "zzq1", "zzq2"), Operator:=xlFilterValues
+    out = out & "AF crit U+3000abc: " & Replace(VisVals(ws, 2, 5), ChrW(&H3000), "[U+3000]") & vbLf
+    ws.AutoFilterMode = False
+    out = out & Case9("include abc (AF-consistent want 1)", "abc", False)
+    out = out & Case9("include abc+other", "abc" & vbLf & "other", False)
+    out = out & Case9("exclude other (want 3)", "other", True)
+    Drop
+    Probe9_IdeoSpace = out
+End Function

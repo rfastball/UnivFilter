@@ -1,0 +1,241 @@
+Attribute VB_Name = "modUndoProbe"
+' @desc 순서 맞춤을 원래 순서로 다시 정렬해 되돌릴 수 있는지 재는 임시 프로브 담당
+' @depends modApply, modMatch, modCache, modInputParse
+Option Explicit
+
+' 순서 맞춤은 엔진의 SortVisibleByRank로 한다. 되돌리기는 원래 순번이 든 열(id)을 키로 보이는 행을 다시 정렬한다.
+' 구현에서는 그 순번을 보조열에 썼다 지우게 되며, 보조열에 쓰고 정렬하는 길은 순서 맞춤이 이미 쓰는 길이다.
+
+Private Const SH As String = "UF_UndoProbe"
+Private mOut As String
+Private mTable As Boolean
+
+Private Sub W(ByVal s As String)
+    mOut = mOut & s & vbLf
+End Sub
+
+Private Function Ms(ByVal t0 As Double) As String
+    Ms = Format$((Timer - t0) * 1000, "0")
+End Function
+
+Private Sub DropOne()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function NewSheet() As Worksheet
+    DropOne
+    modCache.ClearCache
+    Set NewSheet = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    NewSheet.Name = SH
+End Function
+
+Private Function Build() As Worksheet
+    Dim ws As Worksheet, v As Variant, i As Long
+    Set ws = NewSheet()
+    ws.Range("A1:E1").Value = Array("id", "품목", "수량", "지역", "두배")
+    v = Array( _
+        Array(1, "사과", 150, "부산"), Array(2, "사과", 200, "서울"), Array(3, "배", 50, "서울"), Array(4, "배", 150, "서울"), _
+        Array(5, "감", 300, "부산"), Array(6, "감", 120, "서울"), Array(7, "귤", 200, "서울"), Array(8, "귤", 90, "부산"), _
+        Array(9, "포도", 150, "서울"), Array(10, "포도", 70, "서울"), Array(11, "사과", 80, "서울"), Array(12, "망고", 500, "부산"))
+    For i = 0 To 11
+        ws.Range("A" & i + 2 & ":D" & i + 2).Value = v(i)
+    Next i
+    ws.Range("E2:E13").Formula = "=C2*2"
+    ws.Range("B2,B4,B6,B8,B12").Interior.Color = vbYellow
+    If mTable Then
+        ws.ListObjects.Add(xlSrcRange, ws.Range("A1:E13"), , xlYes).TableStyle = ""
+    Else
+        ws.Range("A1:E13").AutoFilter
+    End If
+    Set Build = ws
+End Function
+
+Private Sub Pre(ByVal ws As Worksheet, ByVal how As String)
+    Dim a As Range, p As Variant
+    Set a = ws.Range("A1:E13")
+    For Each p In Split(how, "+")
+        Select Case p
+        Case "other": a.AutoFilter Field:=4, Criteria1:="서울"
+        Case "self": a.AutoFilter Field:=2, Criteria1:=Array("감", "사과", "배"), Operator:=xlFilterValues
+        Case "off": ws.AutoFilterMode = False
+        Case "hide": ws.Rows(5).Hidden = True
+        End Select
+    Next p
+End Sub
+
+Private Function Ids(ByVal ws As Worksheet) As String
+    Dim r As Long, s As String
+    For r = 2 To 13
+        If Not ws.Rows(r).Hidden Then s = s & ws.Cells(r, 1).Value & " "
+    Next r
+    Ids = Trim$(s)
+End Function
+
+' 모든 행(숨은 행 포함)의 값, 수식, 색, 숨김
+Private Function Snap(ByVal ws As Worksheet) As String
+    Dim r As Long, c As Long, s As String
+    For r = 2 To 13
+        For c = 1 To 5
+            s = s & ws.Cells(r, c).Formula & "~" & ws.Cells(r, c).Value2 & "|"
+        Next c
+        s = s & ws.Cells(r, 2).Interior.Color & "|" & ws.Rows(r).Hidden & vbLf
+    Next r
+    Snap = s
+End Function
+
+Private Function SortBack(ByVal ws As Worksheet, ByVal a As Range) As String
+    On Error GoTo Fail
+    If ws.ListObjects.Count > 0 Then
+        With ws.ListObjects(1).Sort
+            .SortFields.Clear
+            .SortFields.Add Key:=ws.ListObjects(1).ListColumns(1).DataBodyRange, SortOn:=xlSortOnValues, Order:=xlAscending
+            .Header = xlYes
+            .Apply
+            .SortFields.Clear
+        End With
+    Else
+        a.Sort Key1:=ws.Cells(a.Row, a.Column), Order1:=xlAscending, Header:=xlYes, _
+               OrderCustom:=1, MatchCase:=False, Orientation:=xlTopToBottom
+    End If
+    SortBack = "됨"
+    Exit Function
+Fail:
+    SortBack = "ERR" & Err.Number & " " & Err.Description
+End Function
+
+Private Sub Sc(ByVal sName As String, ByVal how As String, ByVal sText As String)
+    Dim ws As Worksheet, a As Range, b As Range, asset As clsColAsset, outcome As Object
+    Dim s0 As String, i0 As String, i1 As String, sNote As String, sBack As String, s2 As String
+    On Error GoTo Fail
+    Set ws = Build(): Pre ws, how
+    Set a = ws.Range("A1:E13"): Set b = ws.Range("B2:B13")
+    s0 = Snap(ws): i0 = Ids(ws)
+    Set asset = modCache.GetColumnAsset(b)
+    Set outcome = modMatch.Execute(modInputParse.Tokenize(sText), asset, False, False)
+    sNote = modApply.SortVisibleByRank(a, b, asset, outcome("KeyRank"))
+    i1 = Ids(ws)
+    sBack = SortBack(ws, a)
+    s2 = Snap(ws)
+    W sName & " | 전 [" & i0 & "] | 순서 맞춤" & IIf(Len(sNote) > 0, "(" & sNote & ")", "") & " [" & i1 & "]" & IIf(i1 = i0, " 안 바뀜", "") & _
+      " | 되돌림 " & sBack & " [" & Ids(ws) & "] | 모든 행의 값, 수식, 색, 숨김 " & IIf(s2 = s0, "전과 같음", "전과 다름")
+    Exit Sub
+Fail:
+    W sName & " ERR" & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Small()
+    Dim L As String, t As String
+    L = vbLf
+    t = "감" & L & "사과" & L & "배"
+    Sc "U1 조건 없음", "", t
+    Sc "U2 다른 열 조건(지역=서울)", "other", t
+    Sc "U3 목록으로 거른 뒤", "self", t
+    Sc "U4 다른 열 조건 + 목록으로 거른 뒤", "other+self", t
+    Sc "U5 조건 없음 + 손으로 숨긴 행(id 4)", "hide", t
+    Sc "U6 다른 열 조건 + 손으로 숨긴 행(id 4)", "other+hide", t
+    If Not mTable Then Sc "U7 자동 필터 꺼짐", "off", t
+    Sc "U8 목록 순서가 표와 반대", "", "망고" & L & "포도" & L & "귤" & L & "감" & L & "배" & L & "사과"
+End Sub
+
+' ---- 큰 표 ----
+
+Private Function BuildBig(ByVal n As Long) As Worksheet
+    Dim ws As Worksheet, v() As Variant, i As Long
+    Set ws = NewSheet()
+    ReDim v(1 To n, 1 To 5)
+    For i = 1 To n
+        v(i, 1) = i
+        v(i, 2) = "K" & Format$(i Mod 20000, "00000")
+        v(i, 3) = i Mod 997
+        v(i, 4) = Choose((i Mod 5) + 1, "서울", "부산", "대구", "광주", "대전")
+        v(i, 5) = i Mod 7
+    Next i
+    ws.Range("A1:E1").Value = Array("id", "키", "수량", "지역", "나머지")
+    ws.Range("A2").Resize(n, 5).Value = v
+    If mTable Then
+        ws.ListObjects.Add(xlSrcRange, ws.Range("A1").Resize(n + 1, 5), , xlYes).TableStyle = ""
+    Else
+        ws.Range("A1").Resize(n + 1, 5).AutoFilter
+    End If
+    Set BuildBig = ws
+End Function
+
+Private Function IdsInOrder(ByVal ws As Worksheet, ByVal n As Long) As Boolean
+    Dim v As Variant, i As Long
+    v = ws.Range("A2").Resize(n, 1).Value2
+    For i = 1 To n
+        If v(i, 1) <> i Then Exit Function
+    Next i
+    IdsInOrder = True
+End Function
+
+Private Sub BigCase(ByVal sName As String, ByVal n As Long, ByVal preField As Long, ByVal preCrit As Variant, ByVal bList As Boolean, ByVal sText As String)
+    Dim ws As Worksheet, a As Range, b As Range, asset As clsColAsset, outcome As Object
+    Dim t0 As Double, tF As String, tB As String, tR As String, sNote As String, sBack As String, moved As Boolean, v As Variant
+    On Error GoTo Fail
+    Set ws = BuildBig(n)
+    Set a = ws.Range("A1").Resize(n + 1, 5): Set b = ws.Range("B2").Resize(n, 1)
+    If preField > 0 Then
+        If bList Then
+            a.AutoFilter Field:=preField, Criteria1:=preCrit, Operator:=xlFilterValues
+        Else
+            a.AutoFilter Field:=preField, Criteria1:=preCrit
+        End If
+    End If
+    Set asset = modCache.GetColumnAsset(b)
+    Set outcome = modMatch.Execute(modInputParse.Tokenize(sText), asset, False, False)
+    t0 = Timer
+    sNote = modApply.SortVisibleByRank(a, b, asset, outcome("KeyRank"))
+    tF = Ms(t0)
+    moved = Not IdsInOrder(ws, n)
+    ' 구현이 순서를 기억하려면 보조열 하나를 통째로 읽어야 한다 - 그만큼의 읽기
+    t0 = Timer: v = ws.Range("A2").Resize(n, 1).Value2: tR = Ms(t0)
+    t0 = Timer
+    sBack = SortBack(ws, a)
+    tB = Ms(t0)
+    W sName & " | 순서 맞춤 " & tF & "ms" & IIf(Len(sNote) > 0, "(" & sNote & ")", "") & IIf(moved, "", " 안 바뀜") & _
+      " | 한 열 통째로 읽기 " & tR & "ms | 되돌리는 정렬 " & sBack & " " & tB & "ms | 모든 행의 id가 원래 순서 " & IdsInOrder(ws, n)
+    Exit Sub
+Fail:
+    W sName & " ERR" & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Big()
+    Dim n As Long, i As Long, s As String, keys() As Variant
+    n = 100000
+    ReDim keys(0 To 1999)
+    For i = 0 To 1999
+        s = s & "K" & Format$(1999 - i, "00000") & vbLf
+        keys(i) = "K" & Format$(i, "00000")
+    Next i
+    BigCase "B1 조건 없음, 키 2,000개", n, 0, Empty, False, s
+    BigCase "B2 지역=서울(보이는 조각 20,000), 키 2,000개", n, 4, "서울", False, s
+    BigCase "B3 그 키 2,000개로 거른 뒤(보이는 1만 행)", n, 2, keys, True, s
+End Sub
+
+' @desc 되돌리기 실측 결과를 받아 줄 목록으로 반환함
+Public Function RunProbe() As String
+    mOut = ""
+    mTable = False
+    W "== 범위(자동 필터) =="
+    Small
+    mTable = True
+    W "== 표 =="
+    Small
+    mTable = False
+    W "== 10만 행, 범위 =="
+    Big
+    mTable = True
+    W "== 10만 행, 표 =="
+    Big
+    mTable = False
+    DropOne
+    modCache.ClearCache
+    RunProbe = mOut
+End Function

@@ -1,0 +1,329 @@
+Attribute VB_Name = "modStackProbe4"
+' @desc 결과내의 확정된 흐름(걸고 새 행이 나타나면 그대로 두고 경고)을 재는 임시 프로브 담당
+' @depends modFilterRun, modMatch, modApply, modCache, modInputParse
+Option Explicit
+
+' 흐름: 보이는 행 가운데 맞은 표기 걸기 -> 건 뒤 보이는 행이 기대보다 많으면 그대로 두고 경고(되돌리지 않는다).
+
+Private Const SH As String = "UF_StackProbe4"
+Private Const SH2 As String = "UF_StackOracle4"
+Private mOut As String
+Private mTable As Boolean
+Private mBlank As Boolean
+
+' 읽어 둔 조건
+Private mOn As Boolean
+Private mOp As Long
+Private mKind As String
+Private mObj As Object
+Private mColor As Variant
+Private mC1 As Variant
+Private mC2 As Variant
+Private mHas2 As Boolean
+Private mIconSet As Long
+Private mIconIdx As Long
+
+Private Sub W(ByVal s As String)
+    mOut = mOut & s & vbLf
+End Sub
+
+Private Sub DropOne(ByVal sName As String)
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(sName).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function Build() As Worksheet
+    Dim ws As Worksheet, v As Variant, i As Long, lo As ListObject
+    DropOne SH
+    modCache.ClearCache
+    Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    ws.Range("A1:F1").Value = Array("id", "품목", "수량", "지역", "반올림", "아이콘")
+    v = Array( _
+        Array(1, "사과", 150, "부산", 100.4), Array(2, "사과", 200, "서울", 99.6), _
+        Array(3, "배", 50, "서울", 100.4), Array(4, "배", 150, "서울", 99.6), _
+        Array(5, "감", 300, "부산", 120), Array(6, "감", 120, "서울", 80), _
+        Array(7, "귤", 200, "서울", 100.4), Array(8, "귤", 90, "부산", 99.6), _
+        Array(9, "포도", 150, "서울", 130), Array(10, "포도", 70, "서울", 70), _
+        Array(11, "사과", 80, "서울", 100.4), Array(12, "망고", 500, "부산", 99.6))
+    For i = 0 To 11
+        ws.Range("A" & i + 2 & ":E" & i + 2).Value = v(i)
+        ws.Cells(i + 2, 6).Value = v(i)(2)
+    Next i
+    If mBlank Then ws.Range("B10:B11").ClearContents          ' id 9, 10의 품목을 비운다
+    ws.Range("E2:E13").NumberFormat = "0"
+    ws.Range("B2,B4,B6,B8,B12").Interior.Color = vbYellow     ' id 1, 3, 5, 7, 11
+    If mBlank Then ws.Range("B10").Interior.Color = vbYellow  ' 빈칸 하나는 노랑(id 9), 하나는 색 없음(id 10)
+    With ws.Range("F2:F13").FormatConditions.AddIconSetCondition
+        .IconSet = ThisWorkbook.IconSets(xl3Arrows)
+    End With
+    If mTable Then
+        Set lo = ws.ListObjects.Add(xlSrcRange, ws.Range("A1:F13"), , xlYes)
+        lo.TableStyle = ""
+    Else
+        ws.Range("A1:F13").AutoFilter
+    End If
+    Set Build = ws
+End Function
+
+Private Function Area(ByVal ws As Worksheet) As Range
+    Set Area = ws.Range("A1:F13")
+End Function
+
+Private Function Body(ByVal ws As Worksheet, ByVal f As Long) As Range
+    Set Body = ws.Range(ws.Cells(2, f), ws.Cells(13, f))
+End Function
+
+Private Function Af(ByVal ws As Worksheet) As AutoFilter
+    If ws.ListObjects.Count > 0 Then Set Af = ws.ListObjects(1).AutoFilter Else Set Af = ws.AutoFilter
+End Function
+
+Private Sub Pre(ByVal ws As Worksheet, ByVal sPre As String)
+    Dim a As Range, p As Variant
+    Set a = Area(ws)
+    For Each p In Split(sPre, "+")
+        Select Case p
+        Case "list": a.AutoFilter Field:=2, Criteria1:=Array("사과", "배", "감"), Operator:=xlFilterValues
+        Case "listblank": a.AutoFilter Field:=2, Criteria1:=Array("사과", "배", "="), Operator:=xlFilterValues
+        Case "other": a.AutoFilter Field:=4, Criteria1:="서울"
+        Case "cmp": a.AutoFilter Field:=3, Criteria1:=">100"
+        Case "color": a.AutoFilter Field:=2, Criteria1:=vbYellow, Operator:=xlFilterCellColor
+        Case "round": a.AutoFilter Field:=5, Criteria1:=">100"
+        Case "icon": a.AutoFilter Field:=6, Criteria1:=ThisWorkbook.IconSets(xl3Arrows).Item(3), Operator:=xlFilterIcon
+        Case "icon1": a.AutoFilter Field:=6, Criteria1:=ThisWorkbook.IconSets(xl3Arrows).Item(1), Operator:=xlFilterIcon
+        Case "hide4": ws.Rows(5).Hidden = True    ' id 4
+        Case "hide3": ws.Rows(4).Hidden = True    ' id 3
+        Case "top3": a.AutoFilter Field:=3, Criteria1:="3", Operator:=xlTop10Items
+        End Select
+    Next p
+End Sub
+
+Private Function Ids(ByVal ws As Worksheet, Optional ByVal lastRow As Long = 13) As String
+    Dim r As Long, s As String
+    For r = 2 To lastRow
+        If Not ws.Rows(r).Hidden Then s = s & ws.Cells(r, 1).Value & " "
+    Next r
+    Ids = Trim$(s)
+End Function
+
+Private Function C1Kind(ByVal ft As Filter) As String
+    On Error GoTo No
+    If IsObject(ft.Criteria1) Then C1Kind = "obj" Else C1Kind = "val"
+    Exit Function
+No:
+    C1Kind = "none"
+End Function
+
+Private Sub ReadC2(ByVal ft As Filter)
+    On Error GoTo No
+    mC2 = ft.Criteria2
+    mHas2 = True
+    Exit Sub
+No:
+    mHas2 = False
+End Sub
+
+Private Sub ReadIcon(ByVal o As Object)
+    mIconSet = 0: mIconIdx = 0
+    On Error Resume Next
+    mIconSet = o.Parent.ID
+    mIconIdx = o.Index
+End Sub
+
+Private Sub ReadColor(ByVal o As Object)
+    mColor = Empty
+    On Error Resume Next
+    mColor = o.Color
+End Sub
+
+Private Sub ReadCrit(ByVal ws As Worksheet, ByVal f As Long)
+    Dim ft As Filter
+    Set ft = Af(ws).Filters(f)
+    mOn = ft.On
+    If Not mOn Then Exit Sub
+    mOp = ft.Operator
+    mKind = C1Kind(ft)
+    If mKind = "obj" Then
+        Set mObj = ft.Criteria1
+        ReadColor mObj
+        If mOp = xlFilterIcon Then ReadIcon mObj
+    ElseIf mKind = "val" Then
+        mC1 = ft.Criteria1
+    End If
+    ReadC2 ft
+End Sub
+
+
+' 한 번의 시도. 반환: 0 무적용, 1 적용, 2 되돌림, 3 거절(걸기 전 판정)
+Private Function RunOracle(ByVal ws As Worksheet, ByVal f As Long, ByVal sText As String, ByVal bEx As Boolean) As String
+    Dim ws2 As Worksheet, a2 As Range, n As Long
+    DropOne SH2
+    Set ws2 = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws2.Name = SH2
+    Area(ws).SpecialCells(xlCellTypeVisible).Copy ws2.Range("A1")
+    Application.CutCopyMode = False
+    If ws2.ListObjects.Count > 0 Then ws2.ListObjects(1).Unlist
+    n = ws2.Cells(ws2.Rows.Count, 1).End(xlUp).Row
+    Set a2 = ws2.Range("A1:F" & n)
+    If n >= 2 Then
+        If Not ws2.AutoFilterMode Then a2.AutoFilter
+        modFilterRun.RunFilter ws2.Range(ws2.Cells(2, f), ws2.Cells(n, f)), a2, f, sText, bEx, False, False, True
+        RunOracle = Ids(ws2, n)
+    End If
+    DropOne SH2
+End Function
+
+Private Function KindName() As String
+    If Not mOn Then KindName = "조건 없음": Exit Function
+    Select Case mOp
+    Case xlFilterCellColor, xlFilterFontColor, xlFilterNoFill: KindName = "색 필터"
+    Case xlFilterIcon: KindName = "아이콘 필터"
+    Case xlFilterValues: KindName = "값 필터"
+    Case xlTop10Items, xlBottom10Items, xlTop10Percent, xlBottom10Percent: KindName = "상위/하위 필터"
+    Case Else: KindName = "숫자 조건 필터(Operator " & mOp & ")"
+    End Select
+End Function
+
+' 반환: 0 무적용, 1 적용(기대와 같음), 2 적용하고 경고(기대보다 많음), 3 기대보다 적음
+Private Function Attempt(ByVal ws As Worksheet, ByVal f As Long, ByVal sText As String, ByVal bEx As Boolean, _
+                         ByRef sStatus As String, ByRef nExtra As Long) As Long
+    Dim b As Range, asset As clsColAsset, matched As Object, keep As Object
+    Dim n As Long, i As Long, k As String, expected As Long, hits As Long, blanks As Boolean, vis As Long
+    ReadCrit ws, f
+    Set b = Body(ws, f)
+    n = b.Rows.Count
+    Set asset = modCache.GetColumnAsset(b)
+    Set matched = modMatch.Execute(modInputParse.Tokenize(sText), asset, False, False)("Matched")
+    Set keep = CreateObject("Scripting.Dictionary")
+    For i = 1 To n
+        If Not b.Rows(i).EntireRow.Hidden Then
+            k = asset.RowKey(i)
+            If matched.Exists(k) Then hits = hits + 1
+            If matched.Exists(k) <> bEx Then
+                expected = expected + 1
+                If Len(k) = 0 Then blanks = True Else keep(k) = Empty
+            End If
+        End If
+    Next i
+    nExtra = 0
+    If hits = 0 And Not bEx Then
+        sStatus = "무적용(보이는 행에 맞은 것 없음)"
+        Exit Function
+    End If
+    If expected = 0 Then
+        sStatus = "무적용(남는 행 없음)"
+        Exit Function
+    End If
+    modApply.ApplyDisplays Area(ws), f, keep, blanks, True
+    vis = modApply.CountVisibleRows(Area(ws))
+    nExtra = vis - expected
+    If vis > expected Then
+        sStatus = "적용하고 경고(" & KindName() & ", 기대 " & expected & ", 건 뒤 " & vis & ", 경고에 적을 행 수 " & nExtra & ")"
+        Attempt = 2
+    ElseIf vis < expected Then
+        sStatus = "기대보다 적음(기대 " & expected & ", 건 뒤 " & vis & ")"
+        Attempt = 3
+    Else
+        sStatus = "적용(" & KindName() & ", " & vis & "행)"
+        Attempt = 1
+    End If
+End Function
+
+Private Function OtherOn(ByVal ws As Worksheet, ByVal f As Long) As String
+    Dim i As Long, s As String
+    For i = 1 To Af(ws).Filters.Count
+        If i <> f Then
+            If Af(ws).Filters(i).On Then s = s & i & " "
+        End If
+    Next i
+    OtherOn = Trim$(s)
+End Function
+
+' 기준에 없는데 보이는 행의 id
+Private Function Minus(ByVal sA As String, ByVal sB As String) As String
+    Dim v As Variant, s As String
+    For Each v In Split(sA, " ")
+        If Len(v) > 0 Then
+            If InStr(" " & sB & " ", " " & v & " ") = 0 Then s = s & v & " "
+        End If
+    Next v
+    Minus = Trim$(s)
+End Function
+
+Private Sub Sc(ByVal sName As String, ByVal sPre As String, ByVal f As Long, ByVal sText As String, ByVal bEx As Boolean)
+    Dim ws As Worksheet, sBefore As String, sNew As String, sOr As String, sStatus As String
+    Dim r As Long, nExtra As Long, sOtherBefore As String, sOtherAfter As String, sVerdict As String, sMore As String
+    On Error GoTo Fail
+    Set ws = Build(): Pre ws, sPre
+    sBefore = Ids(ws)
+    sOtherBefore = OtherOn(ws, f)
+    r = Attempt(ws, f, sText, bEx, sStatus, nExtra)
+    sNew = Ids(ws)
+    sOtherAfter = OtherOn(ws, f)
+    Set ws = Build(): Pre ws, sPre
+    sOr = RunOracle(ws, f, sText, bEx)
+    sMore = Minus(sNew, sOr)
+    Select Case r
+    Case 0: sVerdict = IIf(sNew = sBefore, "전과 같음", "전과 다름")
+    Case 1: sVerdict = IIf(sNew = sOr, "기준과 같음", "기준과 다름(알림 없음)")
+    Case 2: sVerdict = "기준보다 더 보이는 행 [" & sMore & "]" & _
+                       IIf(UBound(Split(sMore & " x", " ")) = nExtra, ", 행 수 맞음", ", 행 수 틀림") & _
+                       IIf(Len(Minus(sOr, sNew)) > 0, ", 기준에 있는데 안 보이는 행 [" & Minus(sOr, sNew) & "]", "")
+    Case Else: sVerdict = "기대보다 적음"
+    End Select
+    W sName & IIf(bEx, " 제외", " 포함") & " [" & Replace(sText, vbLf, ",") & "] | 전 [" & sBefore & "] | " & sStatus & _
+      " [" & sNew & "] | 기준 [" & sOr & "] | " & sVerdict & _
+      " | 다른 열 조건 " & IIf(sOtherBefore = sOtherAfter, "그대로(" & sOtherBefore & ")", "바뀜(" & sOtherBefore & " -> " & sOtherAfter & ")")
+    Exit Sub
+Fail:
+    W sName & " ERR" & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Small()
+    Dim L As String
+    L = vbLf
+    mBlank = False
+    Sc "N1 색(갈림)", "color", 2, "감" & L & "귤", False
+    Sc "N2 색(갈림)", "color", 2, "사과", False
+    Sc "N3 색(갈림)", "color", 2, "사과", True
+    Sc "N4 반올림 비교(갈림)", "round", 5, "100", False
+    Sc "N5 아이콘", "icon", 6, "150" & L & "200", False
+    Sc "N6 아이콘", "icon1", 6, "70" & L & "80" & L & "90", False
+    Sc "N7 상위 3", "top3", 3, "200", False
+    Sc "N8 상위 3", "top3", 3, "300" & L & "150", False
+    Sc "N9 비교", "cmp", 3, "150", False
+    Sc "N10 값 목록", "list", 2, "사과", False
+    Sc "N11 값 목록 + 다른 열 조건", "list+other", 2, "사과" & L & "배", False
+    Sc "N12 색 + 다른 열 조건", "color+other", 2, "사과" & L & "감", False
+    Sc "N13 값 목록 + 손숨김(id 3)", "list+hide3", 2, "배", False
+    Sc "N14 조건 없음 + 손숨김(id 3)", "hide3", 2, "배", False
+    Sc "N15 다른 열 조건 + 손숨김(id 3)", "other+hide3", 2, "배" & L & "사과", False
+    Sc "N16 색 + 손숨김(id 3)", "color+hide3", 2, "감" & L & "귤", False
+    Sc "N17 비교 + 손숨김(id 4)", "cmp+hide4", 3, "150", True
+    Sc "N18 색, 맞는 값이 숨은 행에만", "color", 2, "망고", False
+    Sc "N19 값 목록, 제외하면 남는 행 없음", "list", 2, "사과" & L & "배" & L & "감", True
+    Sc "N20 값 목록, 제외할 값이 보이는 행에 없음", "list", 2, "망고", True
+    mBlank = True
+    Sc "N21 색(빈칸도 갈림)", "color", 2, "사과", True
+    mBlank = False
+End Sub
+
+Public Function RunProbe() As String
+    mOut = ""
+    mTable = False
+    W "== 범위(자동 필터) =="
+    Small
+    mTable = True
+    W "== 표 =="
+    Small
+    mTable = False
+    DropOne SH
+    DropOne SH2
+    modCache.ClearCache
+    RunProbe = mOut
+End Function

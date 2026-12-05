@@ -1,0 +1,28 @@
+손 측정 1~3번 기록 (2026-12-05, modHandKey, 자동화로 띄운 Excel이라 추가 기능 없음, 텐키리스 키보드)
+
+시각 | 불린 키 | 왼쪽 Alt | 오른쪽 Alt | 한/영 키 | 입력 언어
+18:04:39 | Alt+Shift+Q | TRUE | FALSE | FALSE | 4120412
+18:04:40 | Alt+Shift+Q | TRUE | FALSE | FALSE | 4120412
+18:05:10 | Ctrl+Alt+Shift+Q | TRUE | FALSE | FALSE | 4120412
+18:05:11 | Ctrl+Alt+Shift+Q | TRUE | FALSE | FALSE | 4120412
+18:05:18 | Ctrl+Shift+W | FALSE | FALSE | FALSE | 4120412
+18:05:18 | Ctrl+Shift+A | FALSE | FALSE | FALSE | 4120412
+18:05:18 | Ctrl+Shift+S | FALSE | FALSE | FALSE | 4120412
+
+사용자가 본 것:
+- 처리기를 켜기 전 Ctrl+Shift+S는 경고음만 났다(창이 뜨지 않았다).
+- 처리기를 켜기 전 Ctrl+Shift+W, A와 Alt+Shift+Q를 뗀 뒤의 리본 키 설명을 함께 물은 데 대한 답: "둘 다 아무 일 없음".
+- 오른쪽 Alt는 재지 않았다.
+
+2차 (S를 대신할 후보, 같은 날)
+
+시각 | 불린 키 | 왼쪽 Alt | 오른쪽 Alt | 한/영 키 | 입력 언어
+18:26:20 | Ctrl+Shift+E | FALSE | FALSE | FALSE | 4120412
+18:26:21 | Ctrl+Shift+D | FALSE | FALSE | FALSE | 4120412
+18:26:22 | Ctrl+Shift+R | FALSE | FALSE | FALSE | 4120412
+18:26:23 | Ctrl+Shift+Z | FALSE | FALSE | FALSE | 4120412
+18:26:25 | Ctrl+Shift+X | FALSE | FALSE | FALSE | 4120412
+18:26:28 | Ctrl+Alt+Shift+W | TRUE | FALSE | FALSE | 4120412
+
+사용자가 본 것: "전부 아무 일 없음"(처리기를 켜기 전 E, D, R, Z, X의 기본 동작과 Alt가 든 키를 뗀 뒤의 리본 키 설명).
+Alt+Shift+W는 등록했으나 기록에 줄이 없다.

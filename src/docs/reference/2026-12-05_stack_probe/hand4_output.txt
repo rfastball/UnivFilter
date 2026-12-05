@@ -1,0 +1,19 @@
+log
+#1 열 2(품목) Op=2 Count=2 C1=String:=배 C2=String:=사과
+#1 전 [1 2 3 4 11] 값 목록 뒤 [1 2 5 6 11 12] 되돌림 [1 2 3 4 11] 같음 (오류 없음)
+#1 되돌린 뒤 Op=2 Count=2 C1=String:=배 C2=String:=사과
+#2 열 3(수량) Op=7 Count=4 C1={String:=200, String:=50, String:=500, String:=90, } C2=ERR1004
+#2 전 [2 3 7 8 12] 값 목록 뒤 [1 4 5 9 12] 되돌림 [2 3 7 8 12] 같음 (오류 없음)
+#2 되돌린 뒤 Op=7 Count=4 C1={String:=200, String:=50, String:=500, String:=90, } C2=ERR1004
+#3 열 5(연도만) Op=7 Count=0 C1=ERR1004 C2=ERR1004
+#3 전 [1 2 3 4] 값 목록 뒤 [1 2 3 4 5 6 7 8 9 10 11 12] 되돌림 [] 다름 (오류 없음)
+#3 되돌린 뒤 Op=7 Count=4 C1={String:=200, String:=50, String:=500, String:=90, } C2=ERR1004
+#4 열 5(연도만) Op=7 Count=0 C1=ERR1004 C2=ERR1004
+#4 전 [6 7] 값 목록 뒤 [1 2 3 4 5 6 7 8 9 10 11 12] 되돌림 [] 다름 (오류 없음)
+#4 되돌린 뒤 Op=7 Count=4 C1={String:=200, String:=50, String:=500, String:=90, } C2=ERR1004
+#5 열 5(연도만) Op=7 Count=0 C1=ERR1004 C2=ERR1004
+#5 전 [1 2 3 4 9] 값 목록 뒤 [1 2 3 4 5 6 7 8 9 10 11 12] 되돌림 [] 다름 (오류 없음)
+#5 되돌린 뒤 Op=7 Count=4 C1={String:=200, String:=50, String:=500, String:=90, } C2=ERR1004
+#6 열 5(연도만) Op=7 Count=0 C1=ERR1004 C2=ERR1004
+#6 전 [5] 값 목록 뒤 [1 2 3 4 5 6 7 8 9 10 11 12] 되돌림 [] 다름 (오류 없음)
+#6 되돌린 뒤 Op=7 Count=4 C1={String:=200, String:=50, String:=500, String:=90, } C2=ERR1004

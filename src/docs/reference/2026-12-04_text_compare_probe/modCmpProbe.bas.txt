@@ -1,0 +1,596 @@
+Attribute VB_Name = "modCmpProbe"
+' @desc AutoFilter 비교 규칙과 Windows 정렬키 동치를 대조하는 임시 프로브 담당
+' @depends LogShim
+Option Explicit
+
+Private Declare PtrSafe Function LCMapStringEx Lib "kernel32" (ByVal lpLocaleName As LongPtr, _
+    ByVal dwMapFlags As Long, ByVal lpSrcStr As LongPtr, ByVal cchSrc As Long, _
+    ByVal lpDestStr As LongPtr, ByVal cchDest As Long, ByVal lpVer As LongPtr, _
+    ByVal lpReserved As LongPtr, ByVal sortHandle As LongPtr) As Long
+Private Declare PtrSafe Function CompareStringEx Lib "kernel32" (ByVal lpLocaleName As LongPtr, _
+    ByVal dwCmpFlags As Long, ByVal lpString1 As LongPtr, ByVal cch1 As Long, _
+    ByVal lpString2 As LongPtr, ByVal cch2 As Long, ByVal lpVer As LongPtr, _
+    ByVal lpReserved As LongPtr, ByVal lParam As LongPtr) As Long
+Private Declare PtrSafe Function NormalizeString Lib "normaliz" (ByVal NormForm As Long, _
+    ByVal lpSrc As LongPtr, ByVal cwSrc As Long, ByVal lpDst As LongPtr, ByVal cwDst As Long) As Long
+
+Private Const LCMAP_SORTKEY As Long = &H400
+Private Const NORM_IGNORECASE As Long = &H1
+Private Const NORM_IGNOREWIDTH As Long = &H20000
+Private Const SH As String = "UF_CmpProbe"
+
+Private mBuf(0 To 2047) As Byte
+Private mN As Long
+Private mLbl(1 To 80) As String
+Private mX(1 To 80) As String
+Private mY(1 To 80) As String
+
+Private Function SortKey(ByVal s As String, ByVal flags As Long) As String
+    Dim n As Long, t As String
+    Erase mBuf
+    n = LCMapStringEx(0, LCMAP_SORTKEY Or flags, StrPtr(s), Len(s), VarPtr(mBuf(0)), 2048, 0, 0, 0)
+    If n = 0 Then SortKey = "ERR": Exit Function
+    t = mBuf
+    SortKey = LeftB$(t, n + (n And 1))
+End Function
+
+Private Function HalfWidth(ByVal s As String) As String
+    Dim n As Long, dst As String
+    If Len(s) = 0 Then Exit Function
+    dst = String$(Len(s) * 3 + 4, vbNullChar)
+    n = LCMapStringEx(0, &H400000, StrPtr(s), Len(s), StrPtr(dst), Len(dst), 0, 0, 0)
+    HalfWidth = Left$(dst, n)
+End Function
+
+Private Function Prep() As Worksheet
+    Dim ws As Worksheet
+    Drop
+    Set ws = ThisWorkbook.Worksheets.Add( _
+        After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "H"
+    Set Prep = ws
+End Function
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function Hx(ByVal cp As Long) As String
+    Hx = "U+" & Right$("000" & Hex$(cp), 4)
+End Function
+
+Private Function RepHx(ByVal idx As Long, ByRef cp() As Long) As String
+    If idx <= 0 Then RepHx = "none" Else RepHx = Hx(cp(idx))
+End Function
+
+Private Sub AddRange(ByRef out() As Long, ByRef n As Long, ByVal seen As Object, _
+                     ByVal a As Long, ByVal b As Long, Optional ByVal stepBy As Long = 1)
+    Dim c As Long
+    For c = a To b Step stepBy
+        If Not seen.Exists(c) Then
+            seen(c) = True
+            n = n + 1
+            out(n) = c
+        End If
+    Next c
+End Sub
+
+Private Function CodePointsSmall() As Long()
+    Dim r As Variant, i As Long, n As Long, out() As Long, seen As Object
+    Set seen = CreateObject("Scripting.Dictionary")
+    r = Array(&H20, &H7E, &HA0, &H24F, &H300, &H36F, &H370, &H3FF, &H400, &H45F, _
+              &H1100, &H1112, &H1161, &H1175, &H2000, &H206F, &H20A0, &H20BF, _
+              &H2100, &H218F, &H2460, &H24FF, &H3000, &H30FF, &H3130, &H318F, _
+              &H3200, &H33FF, &HAC00&, &HAC1F&, &HFE00&, &HFE0F&, &HFEFF&, &HFEFF&, _
+              &HFF00&, &HFFEF&)
+    ReDim out(1 To 8000)
+    For i = 0 To UBound(r) Step 2
+        AddRange out, n, seen, r(i), r(i + 1)
+    Next i
+    ReDim Preserve out(1 To n)
+    CodePointsSmall = out
+End Function
+
+Private Function NfcChar(ByVal cp As Long) As Long
+    Dim src As String, dst As String, n As Long
+    src = ChrW(cp)
+    dst = String$(8, vbNullChar)
+    n = NormalizeString(1, StrPtr(src), 1, StrPtr(dst), 8)
+    If n = 1 Then NfcChar = AscW(dst) And &HFFFF&
+End Function
+
+Private Function CodePointsBig() As Long()
+    Dim n As Long, out() As Long, seen As Object, c As Long, u As Long
+    Set seen = CreateObject("Scripting.Dictionary")
+    ReDim out(1 To 30000)
+    AddRange out, n, seen, &H20, &H7E
+    AddRange out, n, seen, &HA0, &H33FF
+    AddRange out, n, seen, &H4E00, &H4EFF
+    AddRange out, n, seen, &HAC00&, &HAE57&
+    AddRange out, n, seen, &HAE58&, &HD7A3&, 37
+    AddRange out, n, seen, &HE000&, &HE003&
+    AddRange out, n, seen, &HF900&, &HFA0B&
+    For c = &HF900& To &HFA0B&
+        u = NfcChar(c)
+        If u > 0 Then AddRange out, n, seen, u, u
+    Next c
+    AddRange out, n, seen, &HFB00&, &HFB4F&
+    AddRange out, n, seen, &HFE10&, &HFE6F&
+    AddRange out, n, seen, &HFEFF&, &HFEFF&
+    AddRange out, n, seen, &HFF00&, &HFFEF&
+    ReDim Preserve out(1 To n)
+    CodePointsBig = out
+End Function
+
+' 분할 비교: 키가 같은 것끼리 한 무리. AF의 (대표, 개수)와 다르면 불일치.
+Private Function Compare(ByVal name As String, ByRef keys() As String, ByVal textMode As Boolean, _
+                         ByRef repAF() As Long, ByRef cntAF() As Long, ByRef cp() As Long, _
+                         ByVal maxEx As Long, Optional ByVal lo As Long = 1, _
+                         Optional ByVal hi As Long = 0) As String
+    Dim d As Object, c As Object, i As Long, n As Long, mism As Long, ex As String
+    Dim looser As Long, tighter As Long, rs As Long, cs As Long, moved As Long
+    Set d = CreateObject("Scripting.Dictionary")
+    Set c = CreateObject("Scripting.Dictionary")
+    If textMode Then d.CompareMode = vbTextCompare: c.CompareMode = vbTextCompare
+    n = UBound(keys)
+    For i = 1 To n
+        If Not d.Exists(keys(i)) Then
+            d(keys(i)) = i
+            c(keys(i)) = 1&
+        Else
+            c(keys(i)) = c(keys(i)) + 1&
+        End If
+    Next i
+    If hi = 0 Then hi = n
+    For i = lo To hi
+        rs = d(keys(i)): cs = c(keys(i))
+        If rs <> repAF(i) Or cs <> cntAF(i) Then
+            mism = mism + 1
+            If cs > cntAF(i) Then looser = looser + 1
+            If cs < cntAF(i) Then tighter = tighter + 1
+            ' 무리 대표가 다른 항목만 보여 준다(개수만 다른 같은 무리 구성원은 생략)
+            If rs <> repAF(i) Then
+                moved = moved + 1
+                If moved <= maxEx Then
+                    ex = ex & "    " & Hx(cp(i)) & " AF(rep=" & RepHx(repAF(i), cp) & ",n=" & cntAF(i) & _
+                         ") model(rep=" & Hx(cp(rs)) & ",n=" & cs & ")" & vbLf
+                End If
+            End If
+        End If
+    Next i
+    Compare = "  " & name & ": mismatch=" & mism & " (model looser=" & looser & ", tighter=" & tighter & _
+              ", same-size-different=" & (mism - looser - tighter) & ") rep-differs=" & moved & " classes=" & d.Count & vbLf & ex
+End Function
+
+' pattern 0 "a?b", 1 "?b", 2 "a?", 3 "?", 4 "a??b"
+Private Function RunPartition(ByRef cp() As Long, ByVal pattern As Long, ByVal maxEx As Long, _
+                              ByVal withDict As Boolean, Optional ByVal lo As Long = 1, _
+                              Optional ByVal hi As Long = 0) As String
+    Dim n As Long, i As Long, ws As Worksheet, ch As String
+    Dim s() As String, v() As Variant, back As Variant, altered As Long, blanks As Long
+    Dim area As Range, body As Range, vis As Range, crit As String
+    Dim repAF() As Long, cntAF() As Long, errAF As Long, selfMiss As Long, errEx As String
+    Dim keys() As String, out As String, t As Single, firstErr As String, retried As Long
+
+    n = UBound(cp)
+    If hi = 0 Or hi > n Then hi = n
+    ReDim s(1 To n): ReDim v(1 To n, 1 To 1)
+    For i = 1 To n
+        ch = ChrW(cp(i))
+        Select Case pattern
+            Case 0, 9: v(i, 1) = "a" & ch & "b"
+            Case 1: v(i, 1) = ch & "b"
+            Case 2: v(i, 1) = "a" & ch
+            Case 3: v(i, 1) = ch
+            Case 4: v(i, 1) = "a" & ch & ch & "b"
+        End Select
+    Next i
+    Set ws = Prep()
+    Set body = ws.Range("A2").Resize(n, 1)
+    Set area = ws.Range("A1").Resize(n + 1, 1)
+    body.Value2 = v
+    back = body.Value2
+    For i = 1 To n
+        s(i) = CStr(back(i, 1))
+        If s(i) <> CStr(v(i, 1)) Then altered = altered + 1
+        If Len(Trim$(s(i))) = 0 Then
+            ' 빈칸이 된 셀은 유일한 채움 값으로 바꿔 빈칸 매칭 잡음을 없앤다
+            blanks = blanks + 1
+            s(i) = "zzskip" & i
+            body.Cells(i, 1).Value2 = s(i)
+        End If
+    Next i
+    out = "pattern " & pattern & " slice " & lo & ".." & hi & " (" & Hx(cp(lo)) & ".." & Hx(cp(hi)) & "): codepoints=" & n & " altered on write=" & altered & _
+          " blank-after-trim=" & blanks & vbLf
+
+    ReDim repAF(1 To n): ReDim cntAF(1 To n)
+    Application.ScreenUpdating = False
+    t = Timer
+    For i = lo To hi
+        crit = s(i)
+        Select Case Left$(LTrim$(crit), 1)
+            Case "=", "<", ">": crit = "=" & crit      ' P19
+        End Select
+        Set vis = Nothing
+        On Error Resume Next
+        area.AutoFilter Field:=1, Criteria1:=Array(crit, "zzq1", "zzq2"), Operator:=xlFilterValues
+        If Err.Number <> 0 Then
+            ' 첫 오류 내용을 남기고 필터를 껐다 켜서 한 번 더 시도한다
+            If Len(firstErr) = 0 Then firstErr = " firstErr@" & Hx(cp(i)) & "(#" & i & "):" & Err.Number & " " & Err.Description
+            Err.Clear
+            retried = retried + 1
+            ws.AutoFilterMode = False
+            area.AutoFilter Field:=1, Criteria1:=Array(crit, "zzq1", "zzq2"), Operator:=xlFilterValues
+        End If
+        If Err.Number <> 0 Then
+            errAF = errAF + 1
+            If errAF <= 10 Then errEx = errEx & " " & Hx(cp(i)) & ":" & Err.Number
+            Err.Clear
+        Else
+            Set vis = body.SpecialCells(xlCellTypeVisible)
+            Err.Clear
+        End If
+        On Error GoTo 0
+        If Not vis Is Nothing Then
+            repAF(i) = vis.Areas(1).Row - 1
+            cntAF(i) = vis.Cells.Count
+            If ws.Rows(i + 1).Hidden Then
+                selfMiss = selfMiss + 1
+                If selfMiss <= 10 Then errEx = errEx & " self:" & Hx(cp(i))
+            End If
+        Else
+            selfMiss = selfMiss + 1
+            If selfMiss <= 10 Then errEx = errEx & " none:" & Hx(cp(i))
+        End If
+        If i Mod 100 = 0 Then LogShim.Poll
+    Next i
+    ws.AutoFilterMode = False
+    Application.ScreenUpdating = True
+    out = out & "  AF pass: " & Format$(Timer - t, "0.0") & " s, errors=" & errAF & _
+          ", retried=" & retried & firstErr & ", not matched by own text=" & selfMiss & errEx & vbLf
+
+    ReDim keys(1 To n)
+    For i = 1 To n: keys(i) = SortKey(Trim$(s(i)), NORM_IGNORECASE): Next i
+    out = out & Compare("sortkey IGNORECASE", keys, False, repAF, cntAF, cp, maxEx, lo, hi)
+    For i = 1 To n: keys(i) = SortKey(Trim$(s(i)), NORM_IGNORECASE Or NORM_IGNOREWIDTH): Next i
+    out = out & Compare("sortkey IGNORECASE+IGNOREWIDTH (proposed engine rule)", keys, False, repAF, cntAF, cp, 6, lo, hi)
+    If pattern = 9 Then
+        For i = 1 To n: keys(i) = SortKey(HalfWidth(Trim$(s(i))), NORM_IGNORECASE): Next i
+        out = out & Compare("halfwidth-map then sortkey IGNORECASE", keys, False, repAF, cntAF, cp, 400, lo, hi)
+        For i = 1 To n: keys(i) = SortKey(StrConv(Trim$(s(i)), vbNarrow), NORM_IGNORECASE): Next i
+        out = out & Compare("StrConv vbNarrow then sortkey IGNORECASE", keys, False, repAF, cntAF, cp, 12, lo, hi)
+        For i = 1 To n: keys(i) = Trim$(s(i)): Next i
+        out = out & Compare("Dictionary vbTextCompare (current engine)", keys, True, repAF, cntAF, cp, 400, lo, hi)
+    ElseIf withDict Then
+        For i = 1 To n: keys(i) = Trim$(s(i)): Next i
+        out = out & Compare("Dictionary vbTextCompare (current engine)", keys, True, repAF, cntAF, cp, 0, lo, hi)
+    End If
+    Drop
+    RunPartition = out
+End Function
+
+Public Function ProbeC_Width() As String
+    Dim cp() As Long
+    cp = CodePointsSmall()
+    ProbeC_Width = RunPartition(cp, 9, 0, False)
+End Function
+
+Public Function ProbeB_Positions() As String
+    Dim cp() As Long, p As Long, out As String
+    cp = CodePointsSmall()
+    For p = 1 To 4
+        out = out & RunPartition(cp, p, 14, True)
+    Next p
+    ProbeB_Positions = out
+End Function
+
+Private Function BigSlice(ByVal k As Long) As String
+    Dim cp() As Long
+    cp = CodePointsBig()
+    BigSlice = RunPartition(cp, 0, 25, True, (k - 1) * 2000 + 1, k * 2000)
+End Function
+
+Public Function ProbeB_Big1() As String
+    ProbeB_Big1 = BigSlice(1)
+End Function
+
+Public Function ProbeB_Big2() As String
+    ProbeB_Big2 = BigSlice(2)
+End Function
+
+Public Function ProbeB_Big3() As String
+    ProbeB_Big3 = BigSlice(3)
+End Function
+
+Public Function ProbeB_Big4() As String
+    ProbeB_Big4 = BigSlice(4)
+End Function
+
+Public Function ProbeB_Big5() As String
+    ProbeB_Big5 = BigSlice(5)
+End Function
+
+Public Function ProbeB_Big6() As String
+    ProbeB_Big6 = BigSlice(6)
+End Function
+
+Public Function ProbeB_Big7() As String
+    ProbeB_Big7 = BigSlice(7)
+End Function
+
+Public Function ProbeB_Big8() As String
+    ProbeB_Big8 = BigSlice(8)
+End Function
+
+
+' 여러 글자 짝: AutoFilter 양방향 vs CompareStringEx(NORM_IGNORECASE)
+Public Function ProbeB_Pairs() As String
+    Dim p As Variant, i As Long, ws As Worksheet, area As Range, out As String
+    Dim x As String, y As String, xy As Boolean, yx As Boolean, cs As Long
+    Dim e1 As String, e2 As String, h1 As String, h2 As String
+    e1 = ChrW(&HD83D&) & ChrW(&HDE00&)      ' U+1F600
+    e2 = ChrW(&HD83D&) & ChrW(&HDE01&)      ' U+1F601
+    h1 = ChrW(&HD840&) & ChrW(&HDC00&)      ' U+20000
+    h2 = ChrW(&HD840&) & ChrW(&HDC01&)      ' U+20001
+    p = Array( _
+        ChrW(&HF9E1&), ChrW(&H674E), _
+        ChrW(&HF90A&), ChrW(&H91D1&), _
+        ChrW(&HF914&), ChrW(&H6A02), _
+        ChrW(&H3131), ChrW(&HFFA1&), _
+        ChrW(&H3131), ChrW(&H1100), _
+        ChrW(&HD55C&) & ChrW(&HAE00&), ChrW(&H1112) & ChrW(&H1161) & ChrW(&H11AB) & ChrW(&H1100) & ChrW(&H1173) & ChrW(&H11AF), _
+        "a" & e1 & "b", "ab", _
+        "a" & e1 & "b", "a" & e2 & "b", _
+        e1, e2, _
+        "a" & h1 & "b", "a" & h2 & "b", _
+        "a" & h1 & "b", "ab", _
+        ChrW(&H663) , "3", _
+        "a" & ChrW(&H640) & "b", "ab", _
+        e1 & ChrW(&HFE0F&), e1, _
+        "No." , ChrW(&H2116), _
+        "1/2", ChrW(&HBD), _
+        "(1)", ChrW(&H2474), _
+        "TEL", ChrW(&H2121), _
+        ChrW(&H5C) & "100", ChrW(&H20A9) & "100", _
+        ChrW(&H5C) & "100", ChrW(&HFFE6&) & "100", _
+        "A-1", "A" & ChrW(&H2212) & "1", _
+        "A-1", "A" & ChrW(&HFF0D&) & "1")
+    For i = 0 To UBound(p) Step 2
+        x = "q" & p(i) & "q": y = "q" & p(i + 1) & "q"
+        Set ws = Prep()
+        ws.Range("A2").Value2 = x
+        ws.Range("A3").Value2 = y
+        ws.Range("A4").Value2 = "other"
+        Set area = ws.Range("A1:A4")
+        area.AutoFilter Field:=1, Criteria1:=Array(x, "zzq1", "zzq2"), Operator:=xlFilterValues
+        xy = Not ws.Rows(3).Hidden
+        ws.AutoFilterMode = False
+        area.AutoFilter Field:=1, Criteria1:=Array(y, "zzq1", "zzq2"), Operator:=xlFilterValues
+        yx = Not ws.Rows(2).Hidden
+        ws.AutoFilterMode = False
+        cs = CompareStringEx(0, NORM_IGNORECASE, StrPtr(x), Len(x), StrPtr(y), Len(y), 0, 0, 0)
+        out = out & "#" & (i \ 2 + 1) & " <" & p(i) & "> vs <" & p(i + 1) & ">: AF x->y=" & xy & " y->x=" & yx & _
+              " CompareStringEx=" & (cs = 2) & " sortkeyEq=" & _
+              (SortKey(x, NORM_IGNORECASE) = SortKey(y, NORM_IGNORECASE)) & _
+              " sortkeyWidthEq=" & (SortKey(x, NORM_IGNORECASE Or NORM_IGNOREWIDTH) = _
+                                    SortKey(y, NORM_IGNORECASE Or NORM_IGNOREWIDTH)) & _
+              " StrCompText=" & (StrComp(x, y, vbTextCompare) = 0) & _
+              IIf((xy <> (cs = 2)) Or (yx <> (cs = 2)), "   <== DIFF", "") & vbLf
+    Next i
+    Drop
+    ProbeB_Pairs = out
+End Function
+
+Public Function ProbeB_Speed() As String
+    Const N As Long = 100000
+    Dim s() As String, k() As String, i As Long, t As Single, out As String
+    Dim d As Object, hit As Long, bytes As Double, one As String
+    ReDim s(1 To N): ReDim k(1 To N)
+    For i = 1 To N
+        s(i) = "가람상사 주식회사 " & (i Mod 2000)
+    Next i
+    t = Timer
+    For i = 1 To N
+        k(i) = SortKey(s(i), NORM_IGNORECASE Or NORM_IGNOREWIDTH)
+        bytes = bytes + LenB(k(i))
+    Next i
+    out = "build sortkey vector x" & N & " (avg " & Format$(LenB(s(1)), "0") & " src bytes -> " & _
+          Format$(bytes / N, "0") & " key bytes): " & Format$((Timer - t) * 1000, "0") & " ms" & vbLf
+
+    Set d = CreateObject("Scripting.Dictionary")
+    For i = 0 To 49: d(k(i * 7 + 1)) = 1: Next i
+    t = Timer: hit = 0
+    For i = 1 To N
+        If d.Exists(k(i)) Then hit = hit + 1
+    Next i
+    out = out & "binary dict exists on key vector: " & Format$((Timer - t) * 1000, "0") & " ms hit=" & hit & vbLf
+
+    Set d = CreateObject("Scripting.Dictionary")
+    d.CompareMode = vbTextCompare
+    For i = 0 To 49: d(s(i * 7 + 1)) = 1: Next i
+    t = Timer: hit = 0
+    For i = 1 To N
+        If d.Exists(s(i)) Then hit = hit + 1
+    Next i
+    out = out & "text dict exists on raw strings (current multi-token): " & Format$((Timer - t) * 1000, "0") & " ms hit=" & hit & vbLf
+
+    one = k(8)
+    t = Timer: hit = 0
+    For i = 1 To N
+        If k(i) = one Then hit = hit + 1
+    Next i
+    out = out & "binary = on key vector (one token): " & Format$((Timer - t) * 1000, "0") & " ms hit=" & hit & vbLf
+
+    one = s(8)
+    t = Timer: hit = 0
+    For i = 1 To N
+        If StrComp(s(i), one, vbTextCompare) = 0 Then hit = hit + 1
+    Next i
+    out = out & "StrComp text on raw strings (current one-token): " & Format$((Timer - t) * 1000, "0") & " ms hit=" & hit & vbLf
+    ProbeB_Speed = out
+End Function
+
+' ================================================================ D. 현재 구현 / API / 엑셀 3자 대조
+
+Private Sub AddPair(ByVal lbl As String, ByVal x As String, ByVal y As String)
+    mN = mN + 1: mLbl(mN) = lbl: mX(mN) = x: mY(mN) = y
+End Sub
+
+Private Function TrimAscii(ByVal s As String) As String
+    Dim a As Long, b As Long
+    a = 1: b = Len(s)
+    Do While a <= b
+        If Mid$(s, a, 1) <> " " Then Exit Do
+        a = a + 1
+    Loop
+    Do While b >= a
+        If Mid$(s, b, 1) <> " " Then Exit Do
+        b = b - 1
+    Loop
+    TrimAscii = Mid$(s, a, b - a + 1)
+End Function
+
+Private Function CsEq(ByVal x As String, ByVal y As String, ByVal flags As Long) As Boolean
+    CsEq = (CompareStringEx(0, flags, StrPtr(x), Len(x), StrPtr(y), Len(y), 0, 0, 0) = 2)
+End Function
+
+Private Function TF(ByVal b As Boolean) As String
+    TF = IIf(b, "T", "F")
+End Function
+
+Private Function FillD(ByRef vals() As String) As Worksheet
+    Dim ws As Worksheet, i As Long
+    Set ws = Prep()
+    modCache.ClearCache
+    ws.Columns(1).NumberFormat = "@"
+    ws.Range("A1").Value2 = "K"
+    For i = 1 To UBound(vals)
+        ws.Cells(i + 1, 1).Value2 = vals(i)
+    Next i
+    Set FillD = ws
+End Function
+
+' 결과 꼴: 행마다 V(보임)/-(숨김), 뒤에 !(자가검증 경고), mN(누락 N건). none = 퀵 0건 무적용
+Private Function E2E(ByRef vals() As String, ByVal tok As String, ByVal bExclude As Boolean, _
+                     ByVal bQuick As Boolean) As String
+    Dim ws As Worksheet, i As Long, n As Long, r As Object, vis As String, nm As Long, ms As Variant
+    Set ws = FillD(vals)
+    n = UBound(vals)
+    Set r = modFilterRun.RunFilter(ws.Range("A2").Resize(n, 1), ws.Range("A1").Resize(n + 1, 1), 1, tok, _
+                                   bExclude, False, False, bQuickZeroNoop:=bQuick)
+    If Not r("Ok") Then E2E = "ERR": Exit Function
+    If r("QuickNoMatch") Then E2E = "none": Exit Function
+    For i = 1 To n
+        vis = vis & IIf(ws.Rows(i + 1).Hidden, "-", "V")
+    Next i
+    ms = r("Missing")
+    On Error Resume Next
+    nm = UBound(ms) - LBound(ms) + 1
+    On Error GoTo 0
+    E2E = vis & IIf(Len(r("SelfCheckNote")) > 0, "!", "") & IIf(nm > 0, "m" & nm, "")
+End Function
+
+Private Sub BuildPairs()
+    Dim fwsp As String
+    mN = 0
+    fwsp = ChrW(&H3000)
+    AddPair "01 control same", "가람상사", "가람상사"
+    AddPair "02 control case", "Abc-01", "ABC-01"
+    AddPair "03 width paren", ChrW(&HFF08&) & "주" & ChrW(&HFF09&) & "가람", "(주)가람"
+    AddPair "04 width alnum", ChrW(&HFF21&) & ChrW(&HFF22&) & ChrW(&HFF11&) & ChrW(&HFF12&), "AB12"
+    AddPair "05 width kana", ChrW(&HFF76&) & ChrW(&HFF85&), ChrW(&H30AB) & ChrW(&H30CA)
+    AddPair "06 fullwidth space inside", "가람" & fwsp & "상사", "가람 상사"
+    AddPair "07 trailing ascii space", "가람 ", "가람"
+    AddPair "08 leading fullwidth space", fwsp & "가람", "가람"
+    AddPair "09 trailing fullwidth space", "가람" & fwsp, "가람"
+    AddPair "10 leading nbsp", ChrW(160) & "가람", "가람"
+    AddPair "11 soft hyphen", "가" & ChrW(&HAD) & "람", "가람"
+    AddPair "12 zero width space", "가" & ChrW(&H200B) & "람", "가람"
+    AddPair "13 bom", ChrW(&HFEFF&) & "가람", "가람"
+    AddPair "14 lrm", "가람" & ChrW(&H200E), "가람"
+    AddPair "15 zwj", "가" & ChrW(&H200D) & "람", "가람"
+    AddPair "16 ju symbol", ChrW(&H3231) & "가람", "(주)가람"
+    AddPair "17 kg symbol", "5" & ChrW(&H338F), "5kg"
+    AddPair "18 m2 symbol", "84" & ChrW(&H33A1), "84m2"
+    AddPair "19 circled digit", ChrW(&H2460) & "번", "1번"
+    AddPair "20 superscript 2", "m" & ChrW(&HB2), "m2"
+    AddPair "21 numero", ChrW(&H2116) & "1", "No1"
+    AddPair "22 celsius", "25" & ChrW(&H2103), "25" & ChrW(&HB0) & "C"
+    AddPair "23 roman numeral", ChrW(&H2161) & "급", "II급"
+    AddPair "24 nfd hangul", ChrW(&H1112) & ChrW(&H1161) & ChrW(&H11AB) & ChrW(&H1100) & ChrW(&H1173) & ChrW(&H11AF), "한글"
+    AddPair "25 nfd latin", "cafe" & ChrW(&H301), "caf" & ChrW(&HE9)
+    AddPair "26 backslash won", ChrW(&H5C) & "100", ChrW(&H20A9) & "100"
+    AddPair "27 fullwidth won", ChrW(&HFFE6&) & "100", ChrW(&H20A9) & "100"
+    AddPair "28 curly apostrophe", "O" & ChrW(&H2019) & "Neil", "O'Neil"
+    AddPair "29 en dash", "A" & ChrW(&H2013) & "1", "A-1"
+    AddPair "30 unicode hyphen", "A" & ChrW(&H2010) & "1", "A-1"
+    AddPair "31 minus sign", "A" & ChrW(&H2212) & "1", "A-1"
+    AddPair "32 middle dot vs araea", "가" & ChrW(&HB7) & "나", "가" & ChrW(&H318D) & "나"
+    AddPair "33 katakana dot vs middle dot", "가" & ChrW(&H30FB) & "나", "가" & ChrW(&HB7) & "나"
+    AddPair "34 fullwidth tilde", "1" & ChrW(&HFF5E&) & "2", "1~2"
+    AddPair "35 wave dash", "1" & ChrW(&H301C) & "2", "1~2"
+    AddPair "36 ellipsis", "등" & ChrW(&H2026), "등..."
+    AddPair "37 hiragana katakana", ChrW(&H3042) & ChrW(&H3044), ChrW(&H30A2) & ChrW(&H30A4)
+    AddPair "38 compat hanja yi", ChrW(&HF9E1&) & "철수", ChrW(&H674E) & "철수"
+    AddPair "39 compat hanja kim", ChrW(&HF90A&) & "철수", ChrW(&H91D1&) & "철수"
+    AddPair "40 eszett", "Stra" & ChrW(&HDF) & "e", "Strasse"
+    AddPair "41 phone emoji vs16", ChrW(&H260E) & ChrW(&HFE0F&) & "02", ChrW(&H260E) & "02"
+    AddPair "42 trademark", "가람" & ChrW(&H2122), "가람TM"
+    AddPair "43 compat jamo vs halfwidth", ChrW(&H3131) & "팀", ChrW(&HFFA1&) & "팀"
+    AddPair "44 fullwidth digit code", "A-" & ChrW(&HFF10&) & ChrW(&HFF11&), "A-01"
+    AddPair "45 tab inside", "가" & vbTab & "람", "가 람"
+End Sub
+
+Private Function HeadToHead(ByVal lo As Long, ByVal hi As Long) As String
+    Dim i As Long, out As String, ws As Worksheet, x As String, y As String
+    Dim v2(1 To 2) As String, v3(1 To 3) As String, af As Boolean, alt As Boolean
+    Dim d As Object, tx As String, ty As String, ax As String, ay As String
+    BuildPairs
+    Set d = CreateObject("Scripting.Dictionary")
+    d.CompareMode = vbTextCompare
+    If hi > mN Then hi = mN
+    For i = lo To hi
+        x = mX(i): y = mY(i)
+        v2(1) = x: v2(2) = "other"
+        v3(1) = x: v3(2) = y: v3(3) = "other"
+        Set ws = FillD(v2)
+        alt = (CStr(ws.Range("A2").Value2) <> x)
+        ws.Range("A1:A3").AutoFilter Field:=1, Criteria1:=Array(y, "zzq1", "zzq2"), Operator:=xlFilterValues
+        af = Not ws.Rows(2).Hidden
+        ws.AutoFilterMode = False
+        tx = Trim$(x): ty = Trim$(y)
+        ax = TrimAscii(x): ay = TrimAscii(y)
+        d.RemoveAll
+        d(tx) = 1
+        out = out & mLbl(i) & " | AF=" & TF(af) & IIf(alt, "(ALT)", "") & _
+              " StrComp=" & TF(StrComp(tx, ty, vbTextCompare) = 0) & _
+              " Dict=" & TF(d.Exists(ty)) & _
+              " CS30001=" & TF(CsEq(tx, ty, &H30001)) & _
+              " API=" & TF(CsEq(ax, ay, NORM_IGNORECASE)) & _
+              " APIkey=" & TF(SortKey(ax, NORM_IGNORECASE) = SortKey(ay, NORM_IGNORECASE)) & _
+              " APIhw=" & TF(SortKey(HalfWidth(ax), NORM_IGNORECASE) = SortKey(HalfWidth(ay), NORM_IGNORECASE)) & _
+              " | e1=" & E2E(v2, y, False, True) & _
+              " e2=" & E2E(v2, y & vbLf & "other", False, True) & _
+              " m1=" & E2E(v3, y, False, False) & _
+              " m2=" & E2E(v3, y & vbLf & "other", False, False) & _
+              " mx=" & E2E(v3, "other", True, False) & vbLf
+    Next i
+    Drop
+    HeadToHead = out
+End Function
+
+Public Function ProbeD_H2H_1() As String
+    ProbeD_H2H_1 = HeadToHead(1, 23)
+End Function
+
+Public Function ProbeD_H2H_2() As String
+    ProbeD_H2H_2 = HeadToHead(24, 80)
+End Function

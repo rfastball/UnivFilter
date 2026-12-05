@@ -1,0 +1,411 @@
+Attribute VB_Name = "modAcProbe"
+' @desc 자동보정 값 해석을 Excel 셀 입력 해석과 대조하는 임시 프로브 담당
+' @depends modInputParse, modFilterRun, modCache, LogShim
+Option Explicit
+
+Private Const SH As String = "UF_AcProbe"
+
+Private Function Prep() As Worksheet
+    Dim ws As Worksheet
+    Drop
+    Set ws = ThisWorkbook.Worksheets.Add( _
+        After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    modCache.ClearCache
+    Set Prep = ws
+End Function
+
+Private Sub Drop()
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+End Sub
+
+Private Function JoinV(ByVal v As Variant) As String
+    Dim i As Long, s As String
+    If Not IsArray(v) Then JoinV = CStr(v): Exit Function
+    For i = LBound(v) To UBound(v)
+        If i > LBound(v) Then s = s & "|"
+        s = s & CStr(v(i))
+    Next i
+    JoinV = s
+End Function
+
+Private Function HasD(ByVal v As Variant, ByVal d As Double) As Boolean
+    Dim i As Long, m As Double
+    m = Abs(d)
+    If m < 1 Then m = 1
+    For i = LBound(v) To UBound(v)
+        If Abs(CDbl(v(i)) - d) <= 0.000000001 * m Then HasD = True: Exit Function
+    Next i
+End Function
+
+' 토큰을 일반 서식 셀에 사용자가 친 것처럼 넣고 Excel이 무엇으로 읽었는지 돌려준다.
+Private Function XlRead(ByVal c As Range, ByVal tok As String, ByRef isNum As Boolean, ByRef d As Double) As String
+    Dim v As Variant, errNo As Long
+    isNum = False
+    c.Clear
+    On Error Resume Next
+    c.FormulaLocal = tok
+    errNo = Err.Number
+    On Error GoTo 0
+    If errNo <> 0 Then
+        XlRead = "ERR" & errNo
+        Exit Function
+    End If
+    v = c.Value2
+    If c.HasFormula Then XlRead = "F:"
+    Select Case VarType(v)
+        Case vbDouble
+            isNum = True
+            d = v
+            XlRead = XlRead & "N:" & CStr(v) & " [" & c.NumberFormatLocal & "]"
+        Case vbString
+            XlRead = XlRead & "T"
+        Case Else
+            XlRead = XlRead & "V" & VarType(v)
+    End Select
+End Function
+
+Private Function Tokens() As Collection
+    Dim c As New Collection, t As Variant
+    Dim won As String, nb As String
+    won = ChrW(8361)
+    nb = ChrW(160)
+    ' 평범한 숫자
+    For Each t In Array("1000", "1,234", "3.14", "-500", "+5", ".5", "5.", "007", "1.50", "0", "-0", "00")
+        c.Add CStr(t)
+    Next t
+    ' 새 가드가 막으면 안 되는 모양
+    For Each t In Array("1,234,567", "-1,234", "+1,234.50", "1,234,567.89", "12,345", "123,456", "1,000,000%", _
+                        "(1,234)", "- 1,234", "-.5", "+.5", "1,234.", "0.5", "-1.5E+3", "1,234E+3", "$ 5", "-$5", "($5)", "5 %")
+        c.Add CStr(t)
+    Next t
+    c.Add ChrW(8361) & " 1,234,567"
+    ' 부호
+    For Each t In Array("5-", "5+", "1+", "1++", "2-", "-5-", "+-5", "--5", "-", "+", "1-", "5 -")
+        c.Add CStr(t)
+    Next t
+    ' 쉼표
+    For Each t In Array("1,2,3", "1,2", "1,23", "12,34", "1,2345", "1,,2", ",5", "5,", "1,234,", _
+                        "1,234.5", "1.234,5", "1,234.56,7", "0,5", "1234,567", "1,234,56", ",", "1.2.3")
+        c.Add CStr(t)
+    Next t
+    ' 공백
+    For Each t In Array("10 20", "1 000", "010 1234 5678", "- 500", "( 500 )", "1 2 3", "1 .5", "1. 5")
+        c.Add CStr(t)
+    Next t
+    c.Add "1" & nb & "000"
+    ' 통화
+    c.Add won & "1,234"
+    c.Add "\1,234"
+    c.Add ChrW(65510) & "100"
+    c.Add "(" & won & "1,234)"
+    c.Add won & "-5"
+    c.Add "-" & won & "5"
+    c.Add won & " 1,000"
+    For Each t In Array("$5,678", "5$", "1$2", "$", "US$5", "1000원", "1,000원", "5천", "1만")
+        c.Add CStr(t)
+    Next t
+    ' 괄호
+    For Each t In Array("(500)", "(1)", "(-5)", "((5))", "()", "(5", "5)", "(5)%", "(1,234.5)")
+        c.Add CStr(t)
+    Next t
+    ' 백분율
+    For Each t In Array("50%", "12.5%", "%", "5 0%", "-5%", "50 %", "%50", "50%%", "1,000%", "5-%", ".5%")
+        c.Add CStr(t)
+    Next t
+    ' 지수/16진/코드
+    For Each t In Array("1.5E+3", "1E+3", "1e+3", "1E3", "1D2", "&H1F", "1E+400", "1.2E+11", "E+5", _
+                        "1E-2", "1E+", "0x1F", "1.5E+3-", "-1.5E+3", "1,5E+3", "1E+3E+3", "1E+1.5")
+        c.Add CStr(t)
+    Next t
+    ' 전각 숫자, 긴 숫자
+    c.Add ChrW(&HFF11) & ChrW(&HFF12) & ChrW(&HFF13)
+    c.Add "1" & ChrW(&HFF12) & "3"
+    c.Add "12345678901234567890"
+    c.Add "1234567890123456"
+    c.Add "0.1234567890123456789"
+    ' 날짜
+    For Each t In Array("2024-01-03", "2024/01/03", "2024.01.03", "2024. 1. 3", "2024. 1. 3.", "20240103", _
+                        "24-01-03", "1-2", "1/2", "3-4", "10-20", "13-24", "2-0", "0-1", "2024-1", "2026-1", _
+                        "2026-13", "2026-15", "1-2-3", "101-1203", "3-201", "1 1/2", "1/2/3", "99-1", _
+                        "12-25-2024", "25-12-2024", "2024-02-30", "1900-02-29", "1899-12-30", "0100-01-01", _
+                        "Jan 3", "3 Jan 2024", "Jan-24", "A-1", "1-A", "1/", "/1", "1-2-", "2024-1-3-4", _
+                        "1.2-3", "1,2-3", "31-12", "12/31", "2/29", "1 - 2", "10 / 20")
+        c.Add CStr(t)
+    Next t
+    ' 한글 날짜
+    For Each t In Array("2024년 1월 3일", "2024년1월3일", "2024년 1월", "2024년", "1월 3일", "3월", "3일", _
+                        "2024년 1월 3일 오후 3:04", "24년 1월 3일", "2024년 13월 1일", "1년", "3년 2월")
+        c.Add CStr(t)
+    Next t
+    ' 시간
+    For Each t In Array("08:09", "8:9", "1:2", "25:00", "1:2:3", "12:", ":30", "오전 8:09", "8:09 PM", _
+                        "2024-01-03 08:09", "1:60", "24:00", "1:1:1:1", "8:09:10.5", "-1:00", "1:2 3")
+        c.Add CStr(t)
+    Next t
+    Set Tokens = c
+End Function
+
+' @desc 토큰마다 현재 해석과 Excel 입력 해석을 견줘 기록함
+Public Sub ProbeParse()
+    Dim ws As Worksheet, c As Range, t As Variant
+    Dim cur As Variant, n As Long, isNum As Boolean, d As Double, xl As String, cls As String
+    Application.ScreenUpdating = False
+    Set ws = Prep()
+    Set c = ws.Range("A1")
+    For Each t In Tokens()
+        cur = modInputParse.TryParseValues(CStr(t))
+        n = UBound(cur) - LBound(cur) + 1
+        xl = XlRead(c, CStr(t), isNum, d)
+        If isNum Then
+            If n = 0 Then
+                cls = "GAP"
+            ElseIf HasD(cur, d) Then
+                If n = 1 Then cls = "same" Else cls = "same+extra"
+            Else
+                cls = "DIFF"
+            End If
+        ElseIf n = 0 Then
+            cls = "none"
+        Else
+            cls = "LENIENT"
+        End If
+        LogShim.LogD "info", "P" & vbTab & cls & vbTab & "[" & CStr(t) & "]" & vbTab & _
+                             "cur={" & JoinV(cur) & "}" & vbTab & "xl=" & xl
+    Next t
+    Drop
+    Application.ScreenUpdating = True
+End Sub
+
+Private Function G(ByVal r As Object, ByVal k As String) As String
+    If Not r.Exists(k) Then G = "(none)": Exit Function
+    If IsObject(r(k)) Then
+        G = "(obj)"
+    ElseIf IsArray(r(k)) Then
+        G = JoinV(r(k))
+    Else
+        G = Replace(Replace(CStr(r(k)), vbCr, ""), vbLf, " / ")
+    End If
+End Function
+
+Private Sub E2E(ByVal label As String, ByVal vals As Variant, ByVal fmt As String, _
+                ByVal tok As String, ByVal bExclude As Boolean)
+    Dim ws As Worksheet, i As Long, n As Long, r As Object, vis As String
+    Set ws = Prep()
+    n = UBound(vals) - LBound(vals) + 1
+    ws.Range("A1").Value2 = "K"
+    ws.Range("A2").Resize(n, 1).NumberFormat = fmt
+    For i = 0 To n - 1
+        If VarType(vals(LBound(vals) + i)) = vbString Then ws.Cells(i + 2, 1).NumberFormat = "@"
+        ws.Cells(i + 2, 1).Value2 = vals(LBound(vals) + i)
+    Next i
+    Set r = modFilterRun.RunFilter(ws.Range("A2").Resize(n, 1), ws.Range("A1").Resize(n + 1, 1), 1, tok, _
+                                   bExclude, False, False, bValueCorrection:=True)
+    For i = 2 To n + 1
+        If Not ws.Rows(i).Hidden Then vis = vis & "<" & ws.Cells(i, 1).Text & ">"
+    Next i
+    LogShim.LogD "info", "E" & vbTab & label & vbTab & "tok=[" & tok & "]" & vbTab & _
+                         "status=[" & G(r, "StatusMessage") & "] corr=[" & G(r, "CorrectionInline") & _
+                         "] missing=[" & G(r, "Missing") & "] vis=" & vis
+End Sub
+
+' @desc 느슨한 해석이 실제 필터 결과까지 닿는지 기록함
+Public Sub ProbeE2E()
+    Application.ScreenUpdating = False
+    E2E "space", Array(1020, 55, 7), "General", "10 20", False
+    E2E "space_excl", Array(1020, 55, 7), "General", "10 20", True
+    E2E "trail_sign", Array(-5, 5, 8), "General", "5-", False
+    E2E "comma_list", Array(123, 12, 3), "General", "1,2,3", False
+    E2E "comma_pair", Array(123, 12, 3), "General", "1,2", False
+    E2E "grade_plus", Array(1, 2, "1++"), "General", "1+", False
+    E2E "paren_num", Array(-1, 1, 2), "General", "(1)", False
+    E2E "date_code", Array(CLng(CDate("1-2")), 100, 7), "General", "1-2", False
+    E2E "space_thou", Array(1000, 55, 7), "#,##0", "1 000", False
+    E2E "lead_zero", Array(7, 70, 700), "General", "007", False
+    E2E "phone", Array(1012345678, 55, 7), "General", "010 1234 5678", False
+    E2E "multi", Array(1020, -5, 123, 9), "General", "10 20" & vbLf & "5-" & vbLf & "1,2,3" & vbLf & "9", False
+    Drop
+    Application.ScreenUpdating = True
+End Sub
+
+' ---------------------------------------------------------------- 새 규칙 후보 (modInputParse 사본 + 가드)
+Private Function NParse(ByVal sToken As String) As Variant
+    Dim t As String
+    t = Trim$(sToken)
+    If Len(t) = 0 Then NParse = Array(): Exit Function
+    Dim c As New Collection, d As Double, s As String
+    If NCDbl(t, d) Then NPush c, d
+    s = t
+    If InStr(t, "$") + InStr(t, " ") + InStr(t, "(") + InStr(t, ChrW(8361)) + InStr(t, ChrW(65510)) + InStr(t, ChrW(160)) > 0 Then s = NStrip(t)
+    If s <> t Then
+        If NCDbl(s, d) Then NPush c, d
+    End If
+    If Right$(t, 1) = "%" Then
+        If NCDbl(NStrip(Left$(t, Len(t) - 1)), d) Then NPush c, d / 100#
+    End If
+    If InStr(t, "-") > 0 Or InStr(t, "/") > 0 Or InStr(t, ":") > 0 Or InStr(t, "년") > 0 Then
+        Dim dt As Date, nrm As String
+        If NCDate(t, dt) Then NPush c, CDbl(dt)
+        nrm = Replace(Replace(Replace(Replace(t, "년", "-"), "월", "-"), "일", ""), " ", "")
+        If nrm <> t Then
+            If NCDate(nrm, dt) Then NPush c, CDbl(dt)
+        End If
+    End If
+    If c.Count = 0 Then NParse = Array(): Exit Function
+    Dim out() As Variant, i As Long
+    ReDim out(0 To c.Count - 1)
+    For i = 1 To c.Count
+        out(i - 1) = c(i)
+    Next i
+    NParse = out
+End Function
+
+Private Sub NPush(ByVal c As Collection, ByVal d As Double)
+    Dim v As Variant
+    For Each v In c
+        If v = d Then Exit Sub
+    Next v
+    c.Add d
+End Sub
+
+Private Function NCDbl(ByVal s As String, ByRef d As Double) As Boolean
+    Dim t As String, u As String
+    t = Trim$(s)
+    If Len(t) = 0 Then Exit Function
+    If Not IsNumeric(t) Then Exit Function
+    If t Like "*[!0-9.,+-]*" Then
+        If Not t Like "*#E[+-]#*" Then Exit Function
+        If Replace(t, "E", "", 1, 1) Like "*[!0-9.,+-]*" Then Exit Function
+    End If
+    ' 새 가드 1: 부호는 앞에만
+    If t Like "*[+-]" Then Exit Function
+    ' 새 가드 2: 쉼표 뒤에는 숫자 3자리 이상, 소수점 뒤에는 쉼표 없음
+    u = t & "x"
+    If u Like "*,[!0-9]*" Or u Like "*,#[!0-9]*" Or u Like "*,##[!0-9]*" Or t Like "*.*,*" Then Exit Function
+    On Error GoTo Fail
+    d = CDbl(t)
+    NCDbl = True
+Fail:
+End Function
+
+Private Function NCDate(ByVal s As String, ByRef dt As Date) As Boolean
+    On Error GoTo Fail
+    If IsNumeric(s) Then Exit Function
+    dt = CDate(s)
+    NCDate = True
+Fail:
+End Function
+
+Private Function NStrip(ByVal s As String) As String
+    Dim t As String
+    t = Trim$(s)
+    If Len(t) >= 2 Then
+        If Left$(t, 1) = "(" And Right$(t, 1) = ")" Then t = "-" & Mid$(t, 2, Len(t) - 2)
+    End If
+    t = Replace(t, ChrW(8361), "")
+    t = Replace(t, ChrW(65510), "")
+    t = Replace(t, "$", "")
+    t = Trim$(Replace(t, ChrW(160), " "))
+    ' 새 가드 3: 숫자 뒤의 공백은 숫자를 끊는다
+    If t Like "*[0-9.,] *" Then Exit Function
+    t = Replace(t, " ", "")
+    If Left$(t, 2) = "--" Then t = Mid$(t, 2)
+    NStrip = t
+End Function
+
+Private Function Cls(ByVal cand As Variant, ByVal isNum As Boolean, ByVal d As Double) As String
+    Dim n As Long
+    n = UBound(cand) - LBound(cand) + 1
+    If isNum Then
+        If n = 0 Then
+            Cls = "GAP"
+        ElseIf HasD(cand, d) Then
+            Cls = "same"
+        Else
+            Cls = "DIFF"
+        End If
+    ElseIf n = 0 Then
+        Cls = "none"
+    Else
+        Cls = "LENIENT"
+    End If
+End Function
+
+' @desc 토큰마다 현재 해석, 새 규칙, Excel 입력 해석을 나란히 기록함
+Public Sub ProbeThree()
+    Dim ws As Worksheet, c As Range, t As Variant
+    Dim cur As Variant, nw As Variant, isNum As Boolean, d As Double, xl As String
+    Application.ScreenUpdating = False
+    Set ws = Prep()
+    Set c = ws.Range("A1")
+    For Each t In Tokens()
+        cur = modInputParse.TryParseValues(CStr(t))
+        nw = NParse(CStr(t))
+        xl = XlRead(c, CStr(t), isNum, d)
+        LogShim.LogD "info", "T" & vbTab & Cls(cur, isNum, d) & vbTab & Cls(nw, isNum, d) & vbTab & _
+                             "[" & CStr(t) & "]" & vbTab & "cur={" & JoinV(cur) & "}" & vbTab & _
+                             "new={" & JoinV(nw) & "}" & vbTab & "xl=" & xl
+    Next t
+    Drop
+    Application.ScreenUpdating = True
+End Sub
+
+' ---------------------------------------------------------------- 서식 블록 수와 값 레인 시간
+Private Sub MeasureBlocks(ByVal tag As String, ByVal nRows As Long, ByVal every As Long, ByVal nTok As Long)
+    Dim ws As Worksheet, v() As Variant, i As Long, raw As String, r As Object
+    Dim t0 As Double, ms1 As Double, ms2 As Double, msOff As Double
+    Set ws = Prep()
+    ReDim v(1 To nRows, 1 To 1)
+    For i = 1 To nRows
+        v(i, 1) = i
+    Next i
+    ws.Range("A1").Value2 = "K"
+    ws.Range("A2").Resize(nRows, 1).Value2 = v
+    If every > 0 Then
+        For i = every To nRows Step every
+            ws.Cells(i + 1, 1).NumberFormat = "#,##0"
+        Next i
+    Else
+        ws.Range("A2").Resize(nRows \ 2, 1).NumberFormat = "#,##0"
+    End If
+    raw = "1"
+    For i = 1 To nTok
+        raw = raw & vbLf & CStr(5000000 + i)
+    Next i
+    t0 = Timer
+    Set r = modFilterRun.RunFilter(ws.Range("A2").Resize(nRows, 1), ws.Range("A1").Resize(nRows + 1, 1), 1, raw, _
+                                   False, False, False, bValueCorrection:=True)
+    ms1 = (Timer - t0) * 1000
+    If ws.AutoFilterMode Then ws.AutoFilterMode = False
+    t0 = Timer
+    Set r = modFilterRun.RunFilter(ws.Range("A2").Resize(nRows, 1), ws.Range("A1").Resize(nRows + 1, 1), 1, raw, _
+                                   False, False, False, bValueCorrection:=True)
+    ms2 = (Timer - t0) * 1000
+    If ws.AutoFilterMode Then ws.AutoFilterMode = False
+    t0 = Timer
+    Set r = modFilterRun.RunFilter(ws.Range("A2").Resize(nRows, 1), ws.Range("A1").Resize(nRows + 1, 1), 1, raw, _
+                                   False, False, False, bValueCorrection:=False)
+    msOff = (Timer - t0) * 1000
+    LogShim.LogD "info", "B" & vbTab & tag & vbTab & "rows=" & nRows & " every=" & every & " tokens=" & nTok & _
+                         vbTab & "on_first=" & Format$(ms1, "0") & "ms on_cached=" & Format$(ms2, "0") & _
+                         "ms off_cached=" & Format$(msOff, "0") & "ms status=[" & G(r, "StatusMessage") & "]"
+End Sub
+
+' @desc 서식이 번갈아 나오는 열에서 자동보정 시간을 서식 두 덩어리 열과 견줘 기록함
+Public Sub ProbeBlocks()
+    Application.ScreenUpdating = False
+    MeasureBlocks "two_halves", 20000, 0, 500
+    MeasureBlocks "two_halves_2k", 20000, 0, 2000
+    MeasureBlocks "every_1000", 20000, 1000, 2000
+    MeasureBlocks "every_400", 20000, 400, 2000
+    MeasureBlocks "every_200", 20000, 200, 2000
+    MeasureBlocks "every_100", 20000, 100, 2000
+    Drop
+    Application.ScreenUpdating = True
+End Sub

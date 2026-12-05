@@ -1,0 +1,130 @@
+Attribute VB_Name = "modPasteProbe"
+' @desc 보이는 칸 붙여넣기를 엑셀 값 붙여넣기와 견주고 같은 이름 머리글의 열 맞춤 뒤 붙여넣기를 재는 임시 프로브 담당
+' @depends modVisiblePaste, modColAlign, ClipboardAPI, modCache
+Option Explicit
+
+Private Const SH As String = "UF_PasteProbe"
+Private mOut As String
+
+Private Sub W(ByVal s As String)
+    mOut = mOut & s & vbLf
+End Sub
+
+Private Function Fresh() As Worksheet
+    Dim ws As Worksheet
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SH).Delete
+    On Error GoTo 0
+    Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = SH
+    Set Fresh = ws
+End Function
+
+Private Function Cell(ByVal c As Range) As String
+    Dim v As Variant, s As String
+    v = c.Value2
+    If IsError(v) Then
+        s = "오류:" & c.Text
+    Else
+        s = TypeName(v) & ":" & CStr(v)
+    End If
+    Cell = s & " | 서식 " & c.NumberFormatLocal & " | 표시 " & c.Text & IIf(c.HasFormula, " | 수식 " & c.Formula, "") & _
+           IIf(Len(c.PrefixCharacter) > 0, " | 접두 " & c.PrefixCharacter, "")
+End Function
+
+' 3번: 숨김이 없는 범위에서 V(엑셀 복사 원본 경로)와 엑셀의 값 붙여넣기
+Private Sub Values(ByVal sTargetFmt As String)
+    Dim ws As Worksheet, i As Long, ok As Boolean, sMsg As String, nm As Variant, same As Long, a As String, b As String
+    Set ws = Fresh()
+    nm = Array("정수", "소수(서식 #,##0)", "날짜", "시간", "백분율", "텍스트 서식의 007", "작은따옴표 0123", "수식", "TRUE", "오류 #N/A", _
+               "15자리 넘는 수", "빈칸", "줄바꿈 글자", "통화", "앞뒤 공백 글자")
+    ws.Range("A1").Value2 = 1000
+    ws.Range("A2").Value2 = 1234.5678: ws.Range("A2").NumberFormat = "#,##0"
+    ws.Range("A3").Value2 = 45356: ws.Range("A3").NumberFormat = "yyyy-mm-dd"
+    ws.Range("A4").Value2 = 0.34: ws.Range("A4").NumberFormat = "hh:mm"
+    ws.Range("A5").Value2 = 0.125: ws.Range("A5").NumberFormat = "0.0%"
+    ws.Range("A6").NumberFormat = "@": ws.Range("A6").Value2 = "007"
+    ws.Range("A7").Formula = "'0123"
+    ws.Range("A8").Formula = "=A1*2"
+    ws.Range("A9").Value2 = True
+    ws.Range("A10").Formula = "=NA()"
+    ws.Range("A11").Value2 = 1234567890123456#
+    ws.Range("A13").Value2 = "가" & vbLf & "나"
+    ws.Range("A14").Value2 = 1500: ws.Range("A14").NumberFormatLocal = ws.Range("A14").NumberFormatLocal
+    ws.Range("A14").Style = "Currency"
+    ws.Range("A15").Value2 = "  ab  "
+    If Len(sTargetFmt) > 0 Then ws.Range("C1:C15,E1:E15").NumberFormat = sTargetFmt
+    ws.Activate
+    ws.Range("A1:A15").Copy
+    ok = modVisiblePaste.PasteVisible(ws.Range("C1"), ClipboardAPI.GetClipboardText(), sMsg)
+    ws.Range("A1:A15").Copy
+    ws.Range("E1").PasteSpecial xlPasteValues
+    Application.CutCopyMode = False
+    W "-- 대상 서식: " & IIf(Len(sTargetFmt) = 0, "일반", sTargetFmt) & " | V ok=" & ok & " | " & sMsg
+    For i = 1 To 15
+        a = Cell(ws.Cells(i, 3)): b = Cell(ws.Cells(i, 5))
+        If a = b Then
+            same = same + 1
+            W "같음 | " & nm(i - 1) & " | " & a
+        Else
+            W "다름 | " & nm(i - 1) & " | V: " & a & " || 엑셀: " & b
+        End If
+    Next i
+    W "같은 칸 " & same & " / 15"
+End Sub
+
+' 8번: 같은 이름의 머리글이 둘인 받는 표를 열 맞춤한 뒤 값 두 열을 붙여넣기
+Private Sub DupHeader()
+    Dim ws As Worksheet, names As New Collection, plan As Object, ok As Boolean, sMsg As String, c As Long, s As String, r As Long
+    Set ws = Fresh()
+    ws.Range("A1:E1").Value2 = Array("키", "금액", "비고", "금액", "수량")
+    For r = 2 To 4
+        ws.Cells(r, 1).Value2 = Chr$(63 + r)
+    Next r
+    names.Add "키": names.Add "금액": names.Add "수량"
+    Set plan = modColAlign.PlanAlign(ws.Range("A1:E4"), names)
+    W "계획: 맞는 열 " & plan("Count") & ", 숨길 열 " & plan("Hide") & ", 옮김 " & plan("NeedMove")
+    W "확인 창: " & Replace(modColAlign.ConfirmText(plan), vbCrLf, " / ")
+    ok = modColAlign.ApplyAlign(ws.Range("A1:E4"), plan, False, sMsg)
+    W "열 맞춤 ok=" & ok & " | " & sMsg
+    s = ""
+    For c = 1 To 5
+        s = s & ws.Cells(1, c).Value2 & IIf(ws.Columns(c).Hidden, "(숨김) ", " ")
+    Next c
+    W "맞춘 뒤 머리글: " & s
+    ' 주는 표에서 금액, 수량 두 열 세 행을 복사해 받는 표의 첫 금액 칸에 붙인다고 본다(글자 경로)
+    sMsg = ""
+    ok = modVisiblePaste.PasteVisible(ws.Range("B2"), "100" & vbTab & "1" & vbLf & "200" & vbTab & "2" & vbLf & "300" & vbTab & "3", sMsg)
+    W "붙여넣기 ok=" & ok & " | " & sMsg
+    For r = 1 To 4
+        s = ""
+        For c = 1 To 5
+            If Not ws.Columns(c).Hidden Then s = s & ws.Cells(r, c).Value2 & vbTab
+        Next c
+        W "  " & s
+    Next r
+End Sub
+
+Public Function RunProbe() As String
+    mOut = ""
+    On Error GoTo Fail
+    W "== 3번: V와 엑셀 값 붙여넣기 =="
+    Values ""
+    Values "@"
+    W "== 8번: 같은 이름 머리글 =="
+    DupHeader
+Done:
+    On Error Resume Next
+    Application.CutCopyMode = False
+    Application.DisplayAlerts = False
+    ThisWorkbook.Worksheets(SH).Delete
+    Application.DisplayAlerts = True
+    modCache.ClearCache
+    modReport.ClearStatusBar
+    RunProbe = mOut
+    Exit Function
+Fail:
+    W "ERR " & Err.Number & " " & Err.Description
+    Resume Done
+End Function

@@ -1,0 +1,66 @@
+## 5. what clears the copy state (kind 1: copy on another sheet)
+5-01 apply array criteria | before mode=1 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-02 apply scalar criteria | before mode=1 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-03 ShowAllData | before mode=1 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-04 clear one field | before mode=1 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-05 re-apply same criteria | before mode=1 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-06 row sort (filtered) | before mode=1 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-07 row sort (unfiltered) | before mode=1 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-08 hide a row by hand | before mode=1 textLen=25 linkLen=125 | after mode=1 textLen=25 linkLen=125 | textSame=True
+5-09 write values to a column | before mode=1 textLen=25 linkLen=125 | after mode=1 textLen=25 linkLen=125 | textSame=True
+5-11 apply criteria hiding nothing | before mode=1 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-12 table: apply array criteria | before mode=1 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-13 table: sort | before mode=1 textLen=25 linkLen=125 | after mode=1 textLen=25 linkLen=125 | textSame=True
+5-14 table: resize and back | before mode=1 textLen=25 linkLen=125 | after mode=1 textLen=25 linkLen=125 | textSame=True
+5-15 table: add and delete column | before mode=1 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+## 5. kind 2: copy on the same sheet (H2:H6, rows overlap the target)
+5-21 apply array criteria | before mode=1 textLen=25 linkLen=122 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-26 row sort (filtered) | before mode=1 textLen=15 linkLen=122 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-28 hide a row by hand (row 12, outside the source) | before mode=1 textLen=25 linkLen=122 | after mode=1 textLen=25 linkLen=122 | textSame=True
+## 5. kind 3: cut on another sheet
+5-31 apply array criteria | before mode=2 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+5-37 row sort (unfiltered) | before mode=2 textLen=25 linkLen=125 | after mode=0 textLen=0 linkLen=0 | textSame=False
+## 7. kind 4: text from another program (copy mode 0)
+7-01 apply array criteria | before mode=0 textLen=6 linkLen=0 | after mode=0 textLen=6 linkLen=0 | textSame=True
+7-03 ShowAllData | before mode=0 textLen=6 linkLen=0 | after mode=0 textLen=6 linkLen=0 | textSame=True
+7-06 row sort (filtered) | before mode=0 textLen=6 linkLen=0 | after mode=0 textLen=6 linkLen=0 | textSame=True
+7-13 table: sort | before mode=0 textLen=6 linkLen=0 | after mode=0 textLen=6 linkLen=0 | textSame=True
+## 6. re-copying a same-sheet source whose rows the filter hides
+6a source=UF_KeyProbe!H2:H6 text0=[K05|K02|K09|K11|K01|] outsideSourceKept=True
+6a after filter mode=0 textLen=0 linkLen=0 visible=K01 K02 K05
+6a plain re-copy text=[K05|K02|K01|] same=False mode=1 textLen=15 linkLen=122
+6b RestoreCopy (same sheet) text=[K05|K02|K01|] same=False mode=1 textLen=15 linkLen=122
+6c RestoreCopy (other sheet) source=UF_KeyProbeSrc!A1:A5 text=[K05|K02|K09|ZZ1|K01|] same=True mode=1 textLen=25 linkLen=125
+6d RestoreCopy (text only) text=[x|y|] same=True mode=0 textLen=6 linkLen=0
+## 8. filter then order as two presses (list = K05 K02 K09 ZZ1 K01)
+8a one press (filter with paste order) ok=True status=매칭 4건, 누락 1건 order=K05 K02 K09 K01 | mode=0 textLen=3 linkLen=0 clip=[ZZ1]
+8b after filter order=K01 K02 K05 K09 | mode=0 textLen=3 linkLen=0 clip=[ZZ1] missing=ZZ1
+8b after RestoreCopy mode=1 textLen=25 linkLen=125 clip=[K05|K02|K09|ZZ1|K01|]
+8b after order-only note=[] order=K05 K02 K09 K01 | mode=0 textLen=0 linkLen=0
+8b missing computed after filter and order=ZZ1
+8c current code, no restore: order-only reads clip=[ZZ1] note=[] order=K01 K02 K05 K09
+8d order-only on an unfiltered table note=[] order=K05 K02 K09 K01 K03 K04 K06 K07 K08 K10 K11 K12
+## 10. value correction on: which list values match (off = display match only)
+tokens=001|0123|00123|1E3|1,2|1.44|1000|12-01|1/2|3%|(5)|2024-1-5|1.4|K1
+10 col General | keys=1|12|123|1000|-5|0.03|1.41
+   off matched=1000 | missing=001|0123|00123|1E3|1,2|1.44|12-01|1/2|3%|(5)|2024-1-5|1.4|K1
+   on  matched=1|123|12|1000|0.03|-5 | corrections=001->1|0123->123|00123->123|1,2->12|3%->0.03|(5)->-5 | missing=1E3|1.44|12-01|1/2|2024-1-5|1.4|K1
+10 col Text | keys=1|001|123|1000|1E3
+   off matched=001|1E3|1000 | missing=0123|00123|1,2|1.44|12-01|1/2|3%|(5)|2024-1-5|1.4|K1
+   on  matched=001|123|1E3|1000 | corrections=0123->123|00123->123 | missing=1,2|1.44|12-01|1/2|3%|(5)|2024-1-5|1.4|K1
+10 col 0 | keys=1.4|2.6|1000.0
+   off matched=1.4 | missing=001|0123|00123|1E3|1,2|1.44|1000|12-01|1/2|3%|(5)|2024-1-5|K1
+   on  matched=1.4|1000.0 | corrections=1.44->1.4|1000->1000.0 | missing=001|0123|00123|1E3|1,2|12-01|1/2|3%|(5)|2024-1-5|K1
+10 col yyyy-mm-dd | keys=2024-01-05|2026-12-01|2026-01-02
+   off matched= | missing=001|0123|00123|1E3|1,2|1.44|1000|12-01|1/2|3%|(5)|2024-1-5|1.4|K1
+   on  matched=2026-12-01|2026-01-02|2024-01-05 | corrections=12-01->2026-12-01|1/2->2026-01-02|2024-1-5->2024-01-05 | missing=001|0123|00123|1E3|1,2|1.44|1000|3%|(5)|1.4|K1
+10 col #,##0 | keys=1,000|12|123
+   off matched= | missing=001|0123|00123|1E3|1,2|1.44|1000|12-01|1/2|3%|(5)|2024-1-5|1.4|K1
+   on  matched=123|12|1,000 | corrections=0123->123|00123->123|1,2->12|1000->1,000 | missing=001|1E3|1.44|12-01|1/2|3%|(5)|2024-1-5|1.4|K1
+10 col mm-dd | keys=12-01
+   off matched=12-01 | missing=001|0123|00123|1E3|1,2|1.44|1000|1/2|3%|(5)|2024-1-5|1.4|K1
+   on  matched=12-01 | corrections= | missing=001|0123|00123|1E3|1,2|1.44|1000|1/2|3%|(5)|2024-1-5|1.4|K1
+## 9. cost of the visible key set (100,000 rows, 5,000 distinct keys)
+9 asset scan=43ms
+9 field 3 areas=2941 | A areas loop 23ms keys=5000 | B row Hidden loop 301ms keys=5000 | C SUBTOTAL helper 74ms keys=5000
+9 field 2 areas=50000 | A areas loop 168ms keys=2500 | B row Hidden loop 289ms keys=2500 | C SUBTOTAL helper 207ms keys=2500

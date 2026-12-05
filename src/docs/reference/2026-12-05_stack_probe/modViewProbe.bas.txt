@@ -1,0 +1,391 @@
+Attribute VB_Name = "modViewProbe"
+' 임시 프로브(docs/tasks/2026-12-05_join_surface_design.md의 결과내): 사용자 지정 보기로 필터 상태를 저장했다 되돌릴 때의
+' 한계와 부작용. 추가 기능처럼 이 통합 문서의 코드가 새로 만든 다른 통합 문서에 보기를 만든다.
+Option Explicit
+
+Private Const VN As String = "uf_tmp_view"
+Private mOut As String
+
+Private Sub W(ByVal s As String)
+    mOut = mOut & s & vbLf
+End Sub
+
+Private Function Ms(ByVal t0 As Double) As String
+    Ms = Format$((Timer - t0) * 1000, "0")
+End Function
+
+Private Sub Fill(ByVal ws As Worksheet)
+    Dim v As Variant, i As Long
+    ws.Range("A1:D1").Value = Array("id", "품목", "수량", "지역")
+    v = Array( _
+        Array(1, "사과", 150, "부산"), Array(2, "사과", 200, "서울"), Array(3, "배", 50, "서울"), Array(4, "배", 150, "서울"), _
+        Array(5, "감", 300, "부산"), Array(6, "감", 120, "서울"), Array(7, "귤", 200, "서울"), Array(8, "귤", 90, "부산"), _
+        Array(9, "포도", 150, "서울"), Array(10, "포도", 70, "서울"), Array(11, "사과", 80, "서울"), Array(12, "망고", 500, "부산"))
+    For i = 0 To 11
+        ws.Range("A" & i + 2 & ":D" & i + 2).Value = v(i)
+    Next i
+    ws.Range("B2,B4,B6,B8,B12").Interior.Color = vbYellow
+    With ws.Range("C2:C13").FormatConditions.AddIconSetCondition
+        .IconSet = ws.Parent.IconSets(xl3Arrows)
+    End With
+    ws.Range("A1:D13").AutoFilter
+End Sub
+
+Private Function Ids(ByVal ws As Worksheet) As String
+    Dim r As Long, s As String
+    For r = 2 To 13
+        If Not ws.Rows(r).Hidden Then s = s & ws.Cells(r, 1).Value & " "
+    Next r
+    Ids = Trim$(s)
+End Function
+
+Private Function VText(ByVal v As Variant) As String
+    Dim x As Variant, s As String
+    On Error GoTo No
+    If IsArray(v) Then
+        For Each x In v
+            s = s & CStr(x) & ","
+        Next x
+        VText = "{" & s & "}"
+    Else
+        VText = CStr(v)
+    End If
+    Exit Function
+No:
+    VText = "(읽다가 ERR" & Err.Number & ")"
+End Function
+
+Private Function ObjText(ByVal o As Object) As String
+    ObjText = TypeName(o)
+    On Error Resume Next
+    ObjText = ObjText & " 색" & o.Color
+    ObjText = ObjText & " 번호" & o.Index
+End Function
+
+Private Function Read1(ByVal ft As Filter) As String
+    On Error GoTo No
+    If IsObject(ft.Criteria1) Then Read1 = ObjText(ft.Criteria1) Else Read1 = VText(ft.Criteria1)
+    Exit Function
+No:
+    Read1 = "ERR" & Err.Number
+End Function
+
+Private Function Read2(ByVal ft As Filter) As String
+    On Error GoTo No
+    Read2 = VText(ft.Criteria2)
+    Exit Function
+No:
+    Read2 = "-"
+End Function
+
+Private Function Cond(ByVal ws As Worksheet, ByVal f As Long) As String
+    Dim ft As Filter
+    If Not ws.AutoFilterMode Then
+        Cond = "자동 필터 꺼짐"
+        Exit Function
+    End If
+    Set ft = ws.AutoFilter.Filters(f)
+    If Not ft.On Then
+        Cond = "조건 없음"
+    Else
+        Cond = "Op=" & ft.Operator & " C1=" & Read1(ft) & " C2=" & Read2(ft)
+    End If
+End Function
+
+Private Sub DelV(ByVal wb As Workbook)
+    On Error Resume Next
+    wb.CustomViews(VN).Delete
+End Sub
+
+Private Function AddV(ByVal wb As Workbook) As String
+    On Error GoTo No
+    wb.CustomViews.Add ViewName:=VN, PrintSettings:=False, RowColSettings:=True
+    AddV = "됨"
+    Exit Function
+No:
+    AddV = "ERR" & Err.Number & " " & Err.Description
+End Function
+
+Private Function ShowV(ByVal wb As Workbook) As String
+    On Error GoTo No
+    wb.CustomViews(VN).Show
+    ShowV = "됨"
+    Exit Function
+No:
+    ShowV = "ERR" & Err.Number & " " & Err.Description
+End Function
+
+Private Sub Pre(ByVal ws As Worksheet, ByVal how As String)
+    Dim a As Range, p As Variant
+    Set a = ws.Range("A1:D13")
+    For Each p In Split(how, "+")
+        Select Case p
+        Case "color": a.AutoFilter Field:=2, Criteria1:=vbYellow, Operator:=xlFilterCellColor
+        Case "list": a.AutoFilter Field:=2, Criteria1:=Array("사과", "배", "감"), Operator:=xlFilterValues
+        Case "pattern": a.AutoFilter Field:=2, Criteria1:="=*과*"
+        Case "cmp": a.AutoFilter Field:=3, Criteria1:=">100"
+        Case "top": a.AutoFilter Field:=3, Criteria1:="3", Operator:=xlTop10Items
+        Case "avg": a.AutoFilter Field:=3, Criteria1:=xlFilterAboveAverage, Operator:=xlFilterDynamic
+        Case "icon": a.AutoFilter Field:=3, Criteria1:=ws.Parent.IconSets(xl3Arrows).Item(3), Operator:=xlFilterIcon
+        Case "other": a.AutoFilter Field:=4, Criteria1:="서울"
+        Case "hide4": ws.Rows(5).Hidden = True
+        Case "hide3": ws.Rows(4).Hidden = True
+        End Select
+    Next p
+End Sub
+
+' 조건 걸기 -> 보기 저장 -> 그 열을 값 목록으로 덮기 -> 보기로 되돌리기
+Private Sub Kind(ByVal sName As String, ByVal how As String, ByVal f As Long)
+    Dim wb As Workbook, ws As Worksheet, lst As Variant
+    Dim sB As String, cB As String, sM As String, rA As String, rS As String, sE As String, cE As String
+    On Error GoTo Fail
+    Set wb = Workbooks.Add(xlWBATWorksheet)
+    Set ws = wb.Worksheets(1)
+    Fill ws
+    lst = Array(ws.Cells(2, f).Text, ws.Cells(5, f).Text, ws.Cells(13, f).Text)
+    Pre ws, how
+    sB = Ids(ws): cB = Cond(ws, f)
+    rA = AddV(wb)
+    ws.Range("A1:D13").AutoFilter Field:=f, Criteria1:=lst, Operator:=xlFilterValues
+    sM = Ids(ws)
+    rS = ShowV(wb)
+    sE = Ids(ws): cE = Cond(ws, f)
+    W sName & " | 저장 " & rA & " | 전 [" & sB & "] " & cB & " | 덮은 뒤 [" & sM & "] | 되돌림 " & rS & " [" & sE & "] " & cE & _
+      " | 행 " & IIf(sE = sB, "같음", "다름") & ", 조건 " & IIf(cE = cB, "같음", "다름")
+    DelV wb
+    wb.Close False
+    Exit Sub
+Fail:
+    W sName & " ERR" & Err.Number & " " & Err.Description
+    On Error Resume Next
+    wb.Close False
+End Sub
+
+Private Sub Kinds()
+    W "== K. 조건 종류별: 보기로 되돌리면 행과 조건이 전과 같은가 =="
+    Kind "K1 값 목록", "list", 2
+    Kind "K2 색", "color", 2
+    Kind "K3 패턴", "pattern", 2
+    Kind "K4 비교", "cmp", 3
+    Kind "K5 상위 3", "top", 3
+    Kind "K6 평균 초과", "avg", 3
+    Kind "K7 아이콘", "icon", 3
+    Kind "K8 다른 열 조건 + 색", "other+color", 2
+    Kind "K9 비교 + 손숨김(id 4)", "cmp+hide4", 3
+    Kind "K10 조건 없음 + 손숨김(id 3)", "hide3", 2
+    Kind "K11 색 + 손숨김(id 3)", "color+hide3", 2
+End Sub
+
+' 표가 있는 통합 문서
+Private Sub Tables()
+    Dim wb As Workbook, ws As Worksheet, ws2 As Worksheet, sB As String, n As String
+    W "== T. 표가 있는 통합 문서 =="
+    On Error GoTo Fail
+    ' 다른 시트에 표
+    Set wb = Workbooks.Add(xlWBATWorksheet)
+    Set ws = wb.Worksheets(1): Fill ws
+    Set ws2 = wb.Worksheets.Add(After:=ws)
+    ws2.Range("A1:B3").Value = 1
+    ws2.ListObjects.Add xlSrcRange, ws2.Range("A1:B3"), , xlYes
+    ws.Activate
+    Pre ws, "color"
+    W "T1 다른 시트에 표가 있을 때 저장: " & AddV(wb)
+    On Error Resume Next
+    n = "ERR"
+    n = CStr(wb.CustomViews.Count)
+    On Error GoTo Fail
+    W "T1 보기 개수 읽기: " & n
+    DelV wb
+    wb.Close False
+    ' 보기를 저장한 뒤에 표가 생김
+    Set wb = Workbooks.Add(xlWBATWorksheet)
+    Set ws = wb.Worksheets(1): Fill ws
+    Pre ws, "color"
+    sB = Ids(ws)
+    W "T2 표가 없을 때 저장: " & AddV(wb)
+    Set ws2 = wb.Worksheets.Add(After:=ws)
+    ws2.Range("A1:B3").Value = 1
+    ws2.ListObjects.Add xlSrcRange, ws2.Range("A1:B3"), , xlYes
+    ws.Activate
+    ws.Range("A1:D13").AutoFilter Field:=2, Criteria1:=Array("사과", "배", "망고"), Operator:=xlFilterValues
+    W "T2 그 뒤 표가 생기고 되돌림: " & ShowV(wb) & " [" & Ids(ws) & "] 전 [" & sB & "]"
+    DelV wb
+    wb.Close False
+    ' 같은 시트의 표가 대상
+    Set wb = Workbooks.Add(xlWBATWorksheet)
+    Set ws = wb.Worksheets(1): Fill ws
+    ws.AutoFilterMode = False
+    ws.ListObjects.Add xlSrcRange, ws.Range("A1:D13"), , xlYes
+    ws.Range("A1:D13").AutoFilter Field:=2, Criteria1:=vbYellow, Operator:=xlFilterCellColor
+    W "T3 대상이 표일 때 저장: " & AddV(wb)
+    DelV wb
+    wb.Close False
+    Exit Sub
+Fail:
+    W "T ERR" & Err.Number & " " & Err.Description
+    On Error Resume Next
+    wb.Close False
+End Sub
+
+Private Function WinState(ByVal wb As Workbook) As String
+    Dim s As String
+    On Error Resume Next
+    s = "활성 시트=" & wb.ActiveSheet.Name
+    s = s & " 선택=" & Selection.Address(False, False)
+    s = s & " 활성 셀=" & ActiveCell.Address(False, False)
+    s = s & " 스크롤=" & ActiveWindow.ScrollRow & "/" & ActiveWindow.ScrollColumn
+    s = s & " 확대=" & ActiveWindow.Zoom
+    s = s & " 창 상태=" & ActiveWindow.WindowState
+    s = s & " 활성 통합 문서=" & (ActiveWorkbook Is wb)
+    WinState = s
+End Function
+
+' 되돌릴 때 함께 바뀌는 것
+Private Sub Side()
+    Dim wb As Workbook, ws As Worksheet, ws2 As Worksheet
+    Dim s0 As String, s1 As String, o0 As String, o1 As String, c0 As Long
+    W "== S. 부작용 =="
+    On Error GoTo Fail
+    Set wb = Workbooks.Add(xlWBATWorksheet)
+    Set ws = wb.Worksheets(1): Fill ws
+    Set ws2 = wb.Worksheets.Add(After:=ws)
+    Fill ws2
+    ws2.Range("A1:D13").AutoFilter Field:=4, Criteria1:="부산"
+    ws2.Columns(3).Hidden = True
+    ws2.Rows(3).Hidden = True
+    ' 사용자가 만들어 둔 보기
+    ws.Activate
+    wb.CustomViews.Add ViewName:="사용자 보기", PrintSettings:=False, RowColSettings:=True
+    Pre ws, "color"
+    ws.Columns(4).Hidden = True
+    ws.Range("B4:C6").Select
+    ActiveWindow.Zoom = 90
+    ActiveWindow.ScrollRow = 3
+    s0 = WinState(wb)
+    o0 = "[" & Ids(ws2) & "] C열 숨김=" & ws2.Columns(3).Hidden & " 3행 숨김=" & ws2.Rows(3).Hidden & " " & Cond(ws2, 4)
+    c0 = Application.Calculation
+    ws.Range("A2:A3").Copy
+    W "S1 복사 모드: 복사 직후 " & Application.CutCopyMode
+    wb.Saved = True
+    W "S2 저장: " & AddV(wb) & " | 복사 모드 " & Application.CutCopyMode & " | 저장됨 표시 " & wb.Saved
+    wb.Saved = True
+    ws.Range("A1:D13").AutoFilter Field:=2, Criteria1:=Array("사과", "배", "망고"), Operator:=xlFilterValues
+    W "S3 값 목록 건 뒤: 복사 모드 " & Application.CutCopyMode & " | 저장됨 표시 " & wb.Saved & " | [" & Ids(ws) & "]"
+    wb.Saved = True
+    W "S4 되돌림: " & ShowV(wb) & " | 복사 모드 " & Application.CutCopyMode & " | 저장됨 표시 " & wb.Saved & " | [" & Ids(ws) & "] " & Cond(ws, 2)
+    wb.Saved = True
+    DelV wb
+    W "S5 보기 지운 뒤: 저장됨 표시 " & wb.Saved & " | 남은 보기 " & wb.CustomViews.Count & "개(" & wb.CustomViews(1).Name & ")"
+    s1 = WinState(wb)
+    o1 = "[" & Ids(ws2) & "] C열 숨김=" & ws2.Columns(3).Hidden & " 3행 숨김=" & ws2.Rows(3).Hidden & " " & Cond(ws2, 4)
+    W "S6 창과 선택 전: " & s0
+    W "S6 창과 선택 뒤: " & s1 & " | " & IIf(s0 = s1, "같음", "다름")
+    W "S7 다른 시트 전: " & o0
+    W "S7 다른 시트 뒤: " & o1 & " | " & IIf(o0 = o1, "같음", "다름")
+    W "S8 대상 시트의 숨긴 열(D): " & ws.Columns(4).Hidden & " | 계산 방식 " & IIf(Application.Calculation = c0, "같음", "다름")
+    Application.CutCopyMode = False
+    wb.Close False
+    ' 저장한 뒤 다른 시트를 바꾸면 그것도 되돌려지는가(결과내의 흐름에서는 생기지 않는 상황)
+    Set wb = Workbooks.Add(xlWBATWorksheet)
+    Set ws = wb.Worksheets(1): Fill ws
+    Set ws2 = wb.Worksheets.Add(After:=ws)
+    Fill ws2
+    ws.Activate
+    AddV wb
+    ws2.Range("A1:D13").AutoFilter Field:=4, Criteria1:="부산"
+    ws2.Rows(3).Hidden = True
+    ShowV wb
+    W "S9 저장 뒤에 다른 시트에 건 조건과 숨김: 되돌린 뒤 [" & Ids(ws2) & "] " & Cond(ws2, 4) & " 3행 숨김=" & ws2.Rows(3).Hidden
+    DelV wb
+    wb.Close False
+    Exit Sub
+Fail:
+    W "S ERR" & Err.Number & " " & Err.Description
+    On Error Resume Next
+    Application.CutCopyMode = False
+    wb.Close False
+End Sub
+
+Private Sub FillBig(ByVal ws As Worksheet, ByVal n As Long)
+    Dim v() As Variant, i As Long
+    ReDim v(1 To n, 1 To 5)
+    For i = 1 To n
+        v(i, 1) = i
+        v(i, 2) = "K" & Format$(i Mod 20000, "00000")
+        v(i, 3) = i Mod 997
+        v(i, 4) = Choose((i Mod 5) + 1, "서울", "부산", "대구", "광주", "대전")
+        v(i, 5) = 99.6 + (i Mod 2) * 0.8
+    Next i
+    ws.Range("A1:E1").Value = Array("id", "키", "수량", "지역", "반올림")
+    ws.Range("A2").Resize(n, 5).Value = v
+    ws.Range("E2").Resize(n, 1).NumberFormat = "0"
+    ws.Range("A1").Resize(n + 1, 5).AutoFilter
+End Sub
+
+Private Function Vis(ByVal ws As Worksheet, ByVal n As Long) As Long
+    Vis = Application.WorksheetFunction.Subtotal(103, ws.Range("A2").Resize(n, 1))
+End Function
+
+Private Sub CostCase(ByVal sName As String, ByVal wb As Workbook, ByVal ws As Worksheet, ByVal n As Long, _
+                     ByVal f As Long, ByVal crit As String, ByVal lst As Variant)
+    Dim a As Range, t0 As Double, tA As String, tP As String, tS As String, tD As String, rA As String, rS As String
+    Dim v0 As Long, v1 As Long, v2 As Long
+    On Error GoTo Fail
+    Set a = ws.Range("A1").Resize(n + 1, 5)
+    On Error Resume Next
+    ws.ShowAllData
+    On Error GoTo Fail
+    a.AutoFilter Field:=f, Criteria1:=crit
+    v0 = Vis(ws, n)
+    t0 = Timer: rA = AddV(wb): tA = Ms(t0)
+    t0 = Timer: a.AutoFilter Field:=f, Criteria1:=lst, Operator:=xlFilterValues: tP = Ms(t0)
+    v1 = Vis(ws, n)
+    t0 = Timer: rS = ShowV(wb): tS = Ms(t0)
+    v2 = Vis(ws, n)
+    t0 = Timer: DelV wb: tD = Ms(t0)
+    W sName & " | 저장 " & rA & " " & tA & "ms | 값 목록 걸기 " & tP & "ms | 되돌림 " & rS & " " & tS & "ms | 보기 지우기 " & tD & _
+      "ms | 보이는 행 " & v0 & " -> " & v1 & " -> " & v2 & IIf(v2 = v0, " 같음", " 다름")
+    Exit Sub
+Fail:
+    W sName & " ERR" & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Cost()
+    Dim wb As Workbook, ws As Worksheet, ws2 As Worksheet, n As Long
+    Dim su As Boolean, ev As Boolean, ca As Long
+    W "== C. 비용(10만 행, 화면 갱신과 이벤트 끄고 수동 계산) =="
+    On Error GoTo Fail
+    n = 100000
+    Set wb = Workbooks.Add(xlWBATWorksheet)
+    Set ws = wb.Worksheets(1)
+    FillBig ws, n
+    su = Application.ScreenUpdating: ev = Application.EnableEvents: ca = Application.Calculation
+    Application.ScreenUpdating = False: Application.EnableEvents = False: Application.Calculation = xlCalculationManual
+    CostCase "C1 지역=서울(보이는 조각 20,000)", wb, ws, n, 4, "서울", Array("부산")
+    CostCase "C2 반올림 >100(보이는 조각 50,000)", wb, ws, n, 5, ">100", Array("100")
+    CostCase "C3 수량 >500(보이는 조각 약 100)", wb, ws, n, 3, ">500", Array("1", "2", "3")
+    Set ws2 = wb.Worksheets.Add(After:=ws)
+    FillBig ws2, n
+    ws2.Range("A1").Resize(n + 1, 5).AutoFilter Field:=5, Criteria1:=">100"
+    ws.Activate
+    CostCase "C4 C2와 같고 다른 시트에도 10만 행 필터(조각 50,000)", wb, ws, n, 5, ">100", Array("100")
+    CostCase "C5 C3과 같고 다른 시트에도 10만 행 필터", wb, ws, n, 3, ">500", Array("1", "2", "3")
+    Application.Calculation = ca: Application.EnableEvents = ev: Application.ScreenUpdating = su
+    wb.Close False
+    Exit Sub
+Fail:
+    W "C ERR" & Err.Number & " " & Err.Description
+    On Error Resume Next
+    Application.Calculation = ca: Application.EnableEvents = ev: Application.ScreenUpdating = su
+    wb.Close False
+End Sub
+
+Public Function RunProbe() As String
+    mOut = ""
+    W "Excel 창 보임=" & Application.Visible
+    Kinds
+    Tables
+    Side
+    Cost
+    RunProbe = mOut
+End Function

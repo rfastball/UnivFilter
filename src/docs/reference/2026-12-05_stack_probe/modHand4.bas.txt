@@ -1,0 +1,207 @@
+Attribute VB_Name = "modHand4"
+' 손 측정 4번(docs/tasks/2026-12-05_join_surface_design.md의 "잴 것"): 머리글 단추의 체크 목록으로 건 조건이
+' 어떻게 읽히는지, 같은 열에 값 목록을 덮은 뒤 읽은 것으로 되돌려지는지.
+' 빈 vbaloop 프로젝트에 push한 뒤 보이는 세션에서 Hand4Prepare를 실행한다. 결과는 Hand4Dump로 읽는다.
+Option Explicit
+
+Private Const SH As String = "Hand4"
+Private Const LOG_SH As String = "Log"
+
+Private mOp As Long
+Private mHas1 As Boolean
+Private mHas2 As Boolean
+Private mC1 As Variant
+Private mC2 As Variant
+
+Private Function Sheet(ByVal sName As String) As Worksheet
+    On Error Resume Next
+    Set Sheet = ThisWorkbook.Worksheets(sName)
+    On Error GoTo 0
+    If Sheet Is Nothing Then
+        Set Sheet = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+        Sheet.Name = sName
+    End If
+End Function
+
+Private Sub Lg(ByVal s As String)
+    Dim ws As Worksheet
+    Set ws = Sheet(LOG_SH)
+    ws.Cells(ws.Cells(ws.Rows.Count, 1).End(xlUp).Row + 1, 1).Value = "'" & s
+End Sub
+
+Public Sub Hand4Prepare()
+    Dim ws As Worksheet, v As Variant, i As Long, b As Object
+    Set ws = Sheet(SH)
+    Sheet(LOG_SH).Cells.ClearContents
+    Sheet(LOG_SH).Range("A1").Value = "log"
+    ws.Range("A1:E1").Value = Array("id", "품목", "수량", "날짜", "연도만")
+    v = Array( _
+        Array(1, "사과", 150, #1/15/2024#), Array(2, "사과", 200, #1/20/2024#), _
+        Array(3, "배", 50, #3/5/2024#), Array(4, "배", 150, #3/18/2024#), _
+        Array(5, "감", 300, #3/2/2025#), Array(6, "감", 120, #7/7/2025#), _
+        Array(7, "귤", 200, #7/21/2025#), Array(8, "귤", 90, #12/1/2025#), _
+        Array(9, "포도", 150, #2/11/2026#), Array(10, "포도", 70, #2/25/2026#), _
+        Array(11, "사과", 80, #11/3/2026#), Array(12, "망고", 500, #12/1/2026#))
+    For i = 0 To 11
+        ws.Range("A" & i + 2 & ":D" & i + 2).Value = v(i)
+        ws.Cells(i + 2, 5).Value = v(i)(3)
+    Next i
+    ws.Range("D2:D13").NumberFormat = "yyyy-mm-dd"
+    ws.Range("E2:E13").NumberFormat = "yyyy"
+    If Not ws.AutoFilterMode Then ws.Range("A1:E13").AutoFilter
+    ws.Range("G1").Value = "머리글 단추로 아래 조건을 하나 걸고 [재기]를 누른다. [재기]는 기록한 뒤 조건을 모두 푼다. 여섯 번 한다."
+    ws.Range("G2").Value = "1. 품목: 사과, 배만 체크"
+    ws.Range("G3").Value = "2. 수량: 값 세 개만 체크"
+    ws.Range("G4").Value = "3. 날짜: 2024년만 체크"
+    ws.Range("G5").Value = "4. 날짜: 2025년의 7월만 체크"
+    ws.Range("G6").Value = "5. 날짜: 2024년 전체와 2026년 2월 11일 하루를 체크"
+    ws.Range("G7").Value = "6. 연도만: 2025년의 3월만 체크"
+    If ws.Buttons.Count = 0 Then
+        Set b = ws.Buttons.Add(ws.Range("G9").Left, ws.Range("G9").Top, 80, 26)
+        b.Caption = "재기"
+        b.OnAction = "modHand4.Hand4Measure"
+    End If
+    ws.Columns("A:E").AutoFit
+    ws.Activate
+    ws.Range("G12").Value = "잰 횟수: 0"
+    On Error Resume Next
+    AppActivate Application.Caption
+End Sub
+
+Private Function Ids(ByVal ws As Worksheet) As String
+    Dim r As Long, s As String
+    For r = 2 To 13
+        If Not ws.Rows(r).Hidden Then s = s & ws.Cells(r, 1).Value & " "
+    Next r
+    Ids = Trim$(s)
+End Function
+
+Private Function VText(ByVal v As Variant) As String
+    Dim x As Variant, s As String
+    On Error GoTo No
+    If IsArray(v) Then
+        For Each x In v
+            s = s & TypeName(x) & ":" & CStr(x) & ", "
+        Next x
+        VText = "{" & s & "}"
+    Else
+        VText = TypeName(v) & ":" & CStr(v)
+    End If
+    Exit Function
+No:
+    VText = VText & "(읽다가 ERR" & Err.Number & ")"
+End Function
+
+Private Function Read1(ByVal ft As Filter, ByRef has As Boolean, ByRef v As Variant) As String
+    On Error GoTo No
+    If IsObject(ft.Criteria1) Then
+        has = False
+        Read1 = "개체 " & TypeName(ft.Criteria1)
+    Else
+        v = ft.Criteria1
+        has = True
+        Read1 = VText(v)
+    End If
+    Exit Function
+No:
+    has = False
+    Read1 = "ERR" & Err.Number
+End Function
+
+Private Function Read2(ByVal ft As Filter, ByRef has As Boolean, ByRef v As Variant) As String
+    On Error GoTo No
+    v = ft.Criteria2
+    has = True
+    Read2 = VText(v)
+    Exit Function
+No:
+    has = False
+    Read2 = "ERR" & Err.Number
+End Function
+
+Private Function ReadText(ByVal ft As Filter, ByVal bStore As Boolean) As String
+    Dim h1 As Boolean, h2 As Boolean, c1 As Variant, c2 As Variant, s As String, n As String
+    On Error Resume Next
+    n = CStr(ft.Count)
+    On Error GoTo 0
+    s = "Op=" & ft.Operator & " Count=" & n & " C1=" & Read1(ft, h1, c1) & " C2=" & Read2(ft, h2, c2)
+    If bStore Then
+        mOp = ft.Operator: mHas1 = h1: mHas2 = h2
+        If h1 Then mC1 = c1
+        If h2 Then mC2 = c2
+    End If
+    ReadText = s
+End Function
+
+Private Function Restore(ByVal a As Range, ByVal f As Long) As String
+    On Error GoTo Fail
+    If mOp = xlFilterValues Then
+        If mHas1 And mHas2 Then
+            a.AutoFilter Field:=f, Criteria1:=mC1, Operator:=xlFilterValues, Criteria2:=mC2
+        ElseIf mHas2 Then
+            a.AutoFilter Field:=f, Operator:=xlFilterValues, Criteria2:=mC2
+        Else
+            a.AutoFilter Field:=f, Criteria1:=mC1, Operator:=xlFilterValues
+        End If
+    ElseIf mOp = xlAnd Or mOp = xlOr Then
+        a.AutoFilter Field:=f, Criteria1:=mC1, Operator:=mOp, Criteria2:=mC2
+    Else
+        a.AutoFilter Field:=f, Criteria1:=mC1
+    End If
+    Restore = "오류 없음"
+    Exit Function
+Fail:
+    Restore = "ERR" & Err.Number & " " & Err.Description
+End Function
+
+' 조건이 걸린 열을 읽고, 첫 열에 값 목록을 덮은 뒤 읽은 것으로 되돌려 보이는 행을 견준다
+Public Sub Hand4Measure()
+    Dim ws As Worksheet, a As Range, f As Long, target As Long, n As Long
+    Dim sBefore As String, sMid As String, sAfter As String, sNote As String
+    Set ws = Sheet(SH)
+    Set a = ws.Range("A1:E13")
+    n = Val(Split(ws.Range("G12").Value & ": 0", ": ")(1)) + 1
+    If Not ws.AutoFilterMode Then
+        Lg "#" & n & " 자동 필터가 꺼져 있음"
+        Exit Sub
+    End If
+    For f = 1 To 5
+        If ws.AutoFilter.Filters(f).On Then
+            If target = 0 Then target = f
+            Lg "#" & n & " 열 " & f & "(" & ws.Cells(1, f).Value & ") " & ReadText(ws.AutoFilter.Filters(f), f = target)
+        End If
+    Next f
+    If target = 0 Then
+        Lg "#" & n & " 걸린 조건이 없음"
+        ws.Range("G12").Value = "잰 횟수: " & n & " (조건이 없었음)"
+        Exit Sub
+    End If
+    sBefore = Ids(ws)
+    a.AutoFilter Field:=target, Criteria1:=Array(ws.Cells(2, target).Text, ws.Cells(6, target).Text, ws.Cells(13, target).Text), _
+                 Operator:=xlFilterValues
+    sMid = Ids(ws)
+    sNote = Restore(a, target)
+    sAfter = Ids(ws)
+    Lg "#" & n & " 전 [" & sBefore & "] 값 목록 뒤 [" & sMid & "] 되돌림 [" & sAfter & "] " & _
+       IIf(sAfter = sBefore, "같음", "다름") & " (" & sNote & ")"
+    If ws.AutoFilter.Filters(target).On Then Lg "#" & n & " 되돌린 뒤 " & ReadText(ws.AutoFilter.Filters(target), False)
+    On Error Resume Next
+    ws.ShowAllData
+    On Error GoTo 0
+    ws.Range("G12").Value = "잰 횟수: " & n
+End Sub
+
+' 걸기와 재기가 도는지 보는 자체 점검(품목에 사과, 배를 VBA로 건다)
+Public Sub Hand4SelfTest()
+    Sheet(SH).Range("A1:E13").AutoFilter Field:=2, Criteria1:=Array("사과", "배"), Operator:=xlFilterValues
+    Hand4Measure
+End Sub
+
+Public Function Hand4Dump() As String
+    Dim ws As Worksheet, r As Long, s As String
+    Set ws = Sheet(LOG_SH)
+    For r = 1 To ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
+        s = s & ws.Cells(r, 1).Text & vbLf
+    Next r
+    Hand4Dump = s
+End Function
