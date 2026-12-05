@@ -50,7 +50,7 @@ matched   = 표시레인(토큰 멤버십 스캔, 행계수 부산물) UNION
             값레인(파싱값 -> 블록서식 RenderValueKey 후보키 -> 멤버십)
 적용      = xlFilterValues(matched)            [포함]
           = xlFilterValues(universe - matched) [제외, 표기 단위 여집합 + 빈칸 "="]
-missing   = 양 레인 0건 토큰 (팝업 + 클립보드)
+missing   = 양 레인 0건 토큰 (팝업만 - 클립보드는 다음 누름의 목록이라 쓰지 않는다)
 corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정 리포트)
 ```
 
@@ -78,8 +78,9 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
               (지문검증+재빌드)  (토큰/값해석)   (2레인)    (xlFilterValues)
 ```
 
-- 퀵 모드(Ctrl+Shift+Q): 항상 즉시 실행(완전일치/포함/초기화 고정). **매칭 0건이면 아무것도 적용하지 않고 알림만** (필터/폼/클립보드 원상태).
-- 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 0건/오류/빈 클립보드면 켰던 필터를 끈다. Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
+- 퀵 모드(Ctrl+Shift+Q, `modShortcuts.KeyFilter`): 항상 즉시 실행(완전일치/포함/초기화 고정). 창의 순서 정렬은 읽지 않고 자동보정만 따른다. 끝나면 들어올 때의 복사 상태를 되살린다(`modCopySource.RestoreCopy`, 다시 복사한 텍스트가 다르면 텍스트로).
+- **남는 행이 없으면 걸지 않는다(키와 창 공통)**: 맞는 값 0건(포함/제외), 또는 제외하면 남는 행이 없을 때 아무것도 적용하지 않고 알린다. 거르기는 없는 값을 클립보드에 쓰지 않는다.
+- 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 걸지 않았거나(남는 행 없음)/오류/빈 클립보드면 켰던 필터를 끈다. 창은 그 창이 켠 필터를 걸린 조건 없이 닫으면 끈다(B2). 같은 시트에 열린 다른 창이 있으면 그 창에 넘긴다. Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
 - 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V + SetupContextMenu), 해제는 Workbook_BeforeClose.
   열린 통합 문서를 모두 닫으면 Excel이 VBA로 붙인 우클릭 메뉴를 지우므로(실측), `AppEvents_WorkbookActivate`가 매번 SetupContextMenu로 다시 붙인다(중복 없음은 Test_ContextMenu).
@@ -100,14 +101,14 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modInputParse` | 토큰화(개행/탭, 콤마는 구분자 아님) + 값 후보 해석(통화/괄호음수/%/날짜) |
 | `modMatch` | 2레인 매칭: 완전일치는 렌더키 멤버십 스캔(행계수 부산물), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr |
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
-| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 전체숨김/필드해제, 가시행 계수, 붙여넣은 순서 정렬 |
-| `modReport` | 상태/누락/보정/경고 메시지 구성 + 누락 클립보드 복사 |
+| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 조건 풀기, 가시행 계수, 목록 순서 정렬 |
+| `modReport` | 상태/없는 값/보정/경고 메시지 구성 + 없는 값 클립보드 복사(없는 값 복사 키용) |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
 | `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(Displays/ValueMap/RowCountByKey) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
-| `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임) |
+| `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임). 거르기 키 공용 몸통 `KeyFilter`(복사 상태를 되살림) |
 | `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 
@@ -145,10 +146,10 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 회귀 소유자: Test_CS_FallbackMatch. 강제 폴백 훅과 분할 실패 지문을 사용해
 Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한다.
 
-### 붙여넣은 순서 정렬 계약 (AutoFilterTest P18)
+### 목록 순서 정렬 계약 (AutoFilterTest P18)
 
-- **옵션**: `G_PasteOrder` 세션 기본 OFF, 폼 옵션과 퀵 필터가 공유. **포함 + 완전일치**에서만
-  동작(부분일치는 키 하나에 여러 토큰이 걸려 순번이 모호, 제외의 가시행은 붙여넣은 값이 아님).
+- **옵션**: `G_PasteOrder` 세션 기본 OFF, 창의 옵션 전용 - 키는 읽지 않는다. **포함 + 완전일치**에서만
+  동작(부분일치는 키 하나에 여러 토큰이 걸려 순번이 모호, 제외의 가시행은 목록의 값이 아님).
 - **순번**: `modMatch.ExecuteScan`이 `KeyRank`(표시키 -> 그 키를 처음 매칭한 토큰의 붙여넣기 순번,
   보정 후보키 포함, vbTextCompare)를 반환. 같은 순번 행은 원래 순서 유지(정렬 안정성 실측).
 - **정렬**(`modApply.SortVisibleByRank`): 필터 중 정렬은 가시행끼리만 자리를 바꾸고 숨김행/필터는 그대로다.

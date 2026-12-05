@@ -54,16 +54,17 @@ Public Sub Test_AP_ExcludeWithBlanks()
     DropSheet
 End Sub
 
-' @desc 전체 숨김과 필드 해제 경로를 검증함
+' @desc 모든 행이 숨으면 가시 행수 0, 조건을 풀면 다시 세는지 검증함
 Public Sub Test_AP_HideAllAndClear()
     Dim ws As Worksheet
     Set ws = PrepSheet()
     PutTextCol ws, Array("Apple", "Banana")
 
-    modApply.ApplyHideAll ws.Range("A1:A3"), 1, False
+    ' 엔진은 모든 행을 숨기는 조건을 걸지 않는다(B1) - 손으로 건 조건으로 센다
+    ws.Range("A1:A3").AutoFilter Field:=1, Criteria1:="=zzz"
     LogShim.AssertEq "ap_hideall", CLng(0), modApply.CountVisibleRows(ws.Range("A1:A3"))
 
-    modApply.ClearField ws.Range("A1:A3"), 1
+    modApply.ResetFilters ws.Range("A1:A3")
     LogShim.AssertEq "ap_clear", CLng(2), modApply.CountVisibleRows(ws.Range("A1:A3"))
 
     DropSheet

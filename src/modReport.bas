@@ -14,9 +14,10 @@ Private mStatusClearAt As Date
 Private mStatusProc As String
 Private mStatusPending As Boolean
 
-' @desc 매칭 결과 받아 상태/누락/보정 메시지 딕셔너리 반환
+' visibleRows: 건 뒤 보이는 행 수(포함의 괄호), 모르면 -1
+' @desc 매칭 결과와 보이는 행 수 받아 상태/없는 값/보정 메시지 딕셔너리 반환
 Public Function BuildMessages(ByVal outcome As Object, ByVal bExclude As Boolean, _
-                              ByVal applyInfo As Object) As Object
+                              ByVal applyInfo As Object, ByVal visibleRows As Long) As Object
     Dim msgs As Object
     Set msgs = CreateObject("Scripting.Dictionary")
 
@@ -28,18 +29,22 @@ Public Function BuildMessages(ByVal outcome As Object, ByVal bExclude As Boolean
     Dim corrections As Object
     Set corrections = outcome("Corrections")
 
-    ' 상태 메시지
+    ' 상태 메시지: 찾은 수와 행 수가 다르면 키가 겹친다(제외는 뒤에 값을 붙이는 흐름이 없어 행 수를 적지 않는다)
     Dim s As String
-    s = "매칭 " & outcome("MatchedCount") & "건"
-    If bExclude Then s = s & " 제외"
-    If nMissing > 0 Then s = s & ", 누락 " & nMissing & "건"
+    If bExclude Then
+        s = outcome("MatchedCount") & "건 제외"
+    Else
+        s = outcome("MatchedCount") & "건 찾음"
+        If visibleRows >= 0 Then s = s & "(" & visibleRows & "행)"
+    End If
+    If nMissing > 0 Then s = s & ", 없는 값 " & nMissing & "건"
     If corrections.Count > 0 Then s = s & ", 자동보정 " & corrections.Count & "건"
     msgs("StatusMessage") = s
 
-    ' 누락 메시지 (포함 모드 전용, 클립보드 복사는 호출부가 CopyMissing으로)
+    ' 없는 값 메시지 (포함 모드 전용)
     If nMissing > 0 And Not bExclude Then
         Dim m As String, i As Long, shown As Long
-        m = "다음 " & nMissing & "건은 목록에 없습니다:" & vbCrLf
+        m = "다음 " & nMissing & "건은 이 열에 없습니다:" & vbCrLf
         For i = LBound(vMissing) To UBound(vMissing)
             If shown >= MISSING_PREVIEW_MAX Then
                 m = m & "... 외 " & (nMissing - shown) & "건" & vbCrLf
@@ -109,7 +114,7 @@ Public Sub ClearStatusBar()
     On Error GoTo 0
 End Sub
 
-' @desc 누락 배열을 줄바꿈 목록으로 클립보드에 복사함
+' @desc 없는 값 배열을 줄바꿈 목록으로 클립보드에 복사함
 Public Function CopyMissing(ByVal vMissing As Variant) As Boolean
     If ArrCount(vMissing) = 0 Then Exit Function
     ' 줄바꿈/탭/따옴표가 든 값은 따옴표로 감싸 붙여넣기와 재검색 모두 한 값으로 유지한다
@@ -138,7 +143,7 @@ Private Function ArrCount(ByVal v As Variant) As Long
     If ArrCount < 0 Then ArrCount = 0
 End Function
 
-' 폼과 퀵 필터 공용. 팝업은 실행 가능 정보(오류/0건/경고/누락)만 띄운다.
+' 폼과 퀵 필터 공용. 팝업은 실행 가능 정보(오류/걸지 않음/경고/없는 값)만 띄운다.
 ' 자동보정은 결정론 동작이라 결과가 곧 피드백 - 상태바 한 줄로만 알린다.
 ' @desc 결과 딕셔너리 받아 상태바와 알림 창으로 결과를 알림
 Public Sub ShowResult(ByVal result As Object)
@@ -147,9 +152,9 @@ Public Sub ShowResult(ByVal result As Object)
         If Len(result("ErrMsg")) > 0 Then AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("ErrMsg"), 3, "알림"
         Exit Sub
     End If
-    If result("QuickNoMatch") Then
-        ' 퀵 0건: 필터/폼/클립보드 전부 원상태 유지
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "일치하는 값이 없어 필터를 적용하지 않았습니다.", 2, "알림"
+    If Len(result("NoApplyMessage")) > 0 Then
+        ' 남는 행이 없어 걸지 않았다: 필터/클립보드 전부 원상태
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("NoApplyMessage"), 2, "알림"
     Else
         ShowStatusBar StatusLine(result)
         If Len(result("WarningMessage")) > 0 Then
@@ -161,14 +166,14 @@ Public Sub ShowResult(ByVal result As Object)
     End If
     ' 최초 저속 스캔은 0건이어도 사후 안내한다(퀵은 폼이 없어 무표정 멈춤이 된다)
     If Len(result("ScanNote")) > 0 Then AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("ScanNote"), 3, "스캔 안내"
-    If Not result("QuickNoMatch") Then
+    If Len(result("NoApplyMessage")) = 0 Then
         If Len(result("MissingMessage")) > 0 Then AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("MissingMessage"), 2
     End If
 End Sub
 
 ' @desc 결과 딕셔너리 받아 상태바 요약 반환, 보정 있으면 인라인 병기
 Public Function StatusLine(ByVal result As Object) As String
-    StatusLine = "UnivFilter: " & result("StatusMessage")
+    StatusLine = "행 거르기: " & result("StatusMessage")
     If Len(result("CorrectionInline")) > 0 Then
         StatusLine = StatusLine & " | 보정: " & result("CorrectionInline")
     End If

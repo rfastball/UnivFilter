@@ -1,8 +1,8 @@
 Attribute VB_Name = "Test_PasteOrder"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 붙여넣은 순서 정렬 옵션의 e2e 계약 테스트 담당
-' @depends modFilterRun, modApply, modCache, modUnivFilter, LogShim
+' @desc 목록 순서 정렬 옵션의 e2e 계약 테스트 담당
+' @depends modFilterRun, modApply, modCache, modUnivFilter, modShortcuts, ClipboardAPI, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_OrderTest"
@@ -186,9 +186,9 @@ Public Sub Test_PO_TableBusyAndTotals()
     DropSheet
 End Sub
 
-' @desc 제외/부분일치는 옵션이 켜져도 정렬하지 않고, 퀵 필터는 공통 설정을 따르는지 검증함
+' @desc 제외/부분일치는 옵션이 켜져도 정렬하지 않고, 키는 창의 순서 정렬 설정을 읽지 않는지 검증함
 Public Sub Test_PO_ModesAndQuick()
-    Dim ws As Worksheet, r As Object
+    Dim ws As Worksheet, r As Object, priorOrder As Boolean
     Set ws = PrepSheet()
     Set r = modFilterRun.RunFilter(ws.Range("A2:A9"), ws.Range("A1:B9"), 1, "d" & vbLf & "e", True, False, False, _
                                    bPasteOrder:=True)
@@ -197,10 +197,16 @@ Public Sub Test_PO_ModesAndQuick()
                                    False, False, True, bPasteOrder:=True)
     LogShim.AssertEq "po_partial_untouched", "1,2,3,4,6", VisibleOrig(ws)
 
-    Set r = modFilterRun.RunQuickFilter(ws.Range("A2:A9"), ws.Range("A1:B9"), 1, "b" & vbLf & "a" & vbLf & "c", _
-                                        bPasteOrder:=True)
+    ' 키의 뜻은 누른 키만으로 정한다: 창에서 켠 순서 정렬을 따르지 않는다(격리)
+    priorOrder = modUnivFilter.G_PasteOrder
+    modUnivFilter.G_PasteOrder = True
+    ws.AutoFilterMode = False
+    ClipboardAPI.SetClipboardText "b" & vbLf & "a" & vbLf & "c"
+    Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, False)
+    modUnivFilter.G_PasteOrder = priorOrder
     LogShim.AssertEq "po_quick_ok", True, r("Ok")
-    LogShim.AssertEq "po_quick_order", "3,6,2,4,1", VisibleOrig(ws)
+    LogShim.AssertEq "po_quick_order", "1,2,3,4,6", VisibleOrig(ws)
+    LogShim.AssertEq "po_quick_no_sort_status", 0, InStr(r("StatusMessage"), "정렬")
     DropSheet
 End Sub
 

@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_Pipeline"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc modFilterRun 파이프라인 e2e 계약 테스트 담당
-' @depends modFilterRun, modCache, modApply, modUnivFilter, modReport, frmFilter01, Utilities, ClipboardAPI, LogShim
+' @depends modFilterRun, modCache, modApply, modUnivFilter, modReport, modShortcuts, modCopySource, frmFilter01, Utilities, ClipboardAPI, LogShim
 Option Explicit
 
 Private Declare PtrSafe Function GetClipboardOwner Lib "user32" () As LongPtr
@@ -52,12 +52,14 @@ Public Sub Test_PL_TotalsRows()
         expected = 1
         If scenario = 2 Then expected = 2
         If scenario = 3 Then raw = "1,000" & vbLf & "2,000" & vbLf & "3,000"
-        If scenario = 3 Or scenario = 5 Then expected = 0
+        ' 3, 5: 열의 값을 모두 제외하면 남는 행이 없어 걸지 않는다(B1) - 루프 앞에서 푼 그대로다
+        If scenario = 3 Then expected = 3
         If Not modUnivFilter.ResolveFilterTarget(lo.HeaderRowRange.Cells(1, 1), _
                 bodyRange, filterRange, field, header) Then Err.Raise 5
         filterAddress = filterRange.Address
         Set r = modFilterRun.RunFilter(bodyRange, filterRange, field, raw, excludeMode, False, False)
         LogShim.AssertEq "pl_totals_ok_" & scenario, True, r("Ok")
+        LogShim.AssertEq "pl_totals_noapply_" & scenario, (scenario = 3 Or scenario = 5), Len(r("NoApplyMessage")) > 0
         LogShim.AssertEq "pl_totals_rows_" & scenario, expected, modApply.CountVisibleRows(filterRange)
         LogShim.AssertEq "pl_totals_quiet_" & scenario, "", CStr(r("SelfCheckNote"))
         LogShim.AssertEq "pl_totals_range_" & scenario, filterAddress, lo.AutoFilter.Range.Address
@@ -99,32 +101,37 @@ Public Sub Test_PL_CorrectionAndMissing()
     frm.ToggleOptions
     LogShim.AssertEq "pl_corr_options_height_restored", compactHeight, frm.Height
     LogShim.AssertEq "pl_corr_input_stable", inputTop, frm.txtFilterValues.Top
-    ' 기본 OFF: 퀵 필터는 무적용, 폼 파이프라인은 누락으로 판정한다.
+    ' OFF: 맞는 값이 없어 아무것도 걸지 않는다(키와 창 같음).
     Dim offResult As Object
-    Set offResult = modFilterRun.RunQuickFilter(Body(ws), Area(ws), 1, "1000")
-    LogShim.AssertEq "pl_corr_quick_off", True, offResult("QuickNoMatch")
     Set offResult = modFilterRun.RunFilter(Body(ws), Area(ws), 1, "1000", False, False, False)
+    LogShim.AssertEq "pl_corr_quick_off", True, Len(offResult("NoApplyMessage")) > 0
     LogShim.AssertEq "pl_corr_form_off", CLng(0), offResult("MatchedCount")
     LogShim.AssertEq "pl_corr_off_report", "", CStr(offResult("CorrectionInline"))
     frm.ToggleValueCorrection
     LogShim.AssertEq "pl_corr_ui_checked", ChrW(&H2714), box.Caption
     LogShim.AssertEq "pl_corr_ui_shared", True, modUnivFilter.ValueCorrection
-    Set offResult = modFilterRun.RunQuickFilter(Body(ws), Area(ws), 1, "1000", _
-                                                bValueCorrection:=modUnivFilter.ValueCorrection)
+    Set offResult = modFilterRun.RunFilter(Body(ws), Area(ws), 1, "1000", False, False, False, _
+                                           bValueCorrection:=modUnivFilter.ValueCorrection)
     LogShim.AssertEq "pl_corr_quick_on", CLng(1), offResult("MatchedCount")
 
-    ' 숫자 보정과 함께 누락된 일반 값과 여러 줄 셀을 다시 복사한다.
+    ' 숫자 보정과 함께 없는 일반 값과 여러 줄 셀: 거르기는 알리기만 하고 클립보드는 그대로 둔다.
     Dim r As Object
     Dim missingText As String
     missingText = "9999" & vbCrLf & Chr$(34) & "없는" & vbLf & "값" & Chr$(34)
+    LogShim.AssertEq "pl_corr_clip_prep", True, ClipboardAPI.SetClipboardText("before")
     Set r = modFilterRun.RunFilter(Body(ws), Area(ws), 1, _
                                    "1000" & vbCrLf & missingText, False, False, False, bValueCorrection:=True)
 
     LogShim.AssertEq "pl_corr_ok", True, r("Ok")
-    LogShim.AssertEq "pl_corr_inline", True, InStr(modReport.StatusLine(r), "1000 -> 1,000") > 0
+    LogShim.AssertEq "pl_corr_status", "행 거르기: 1건 찾음(1행), 없는 값 2건, 자동보정 1건 | 보정: 1000 -> 1,000", _
+        modReport.StatusLine(r)
+    LogShim.AssertEq "pl_corr_clipboard_kept", "before", ClipboardAPI.GetClipboardText()
+    LogShim.AssertEq "pl_corr_missing_listed", True, InStr(r("MissingMessage"), "다음 2건은 이 열에 없습니다:") = 1
+    LogShim.AssertEq "pl_corr_missing_no_copy", 0, InStr(r("MissingMessage"), "클립보드")
+    ' 없는 값 복사(다음 단위의 키)가 쓸 부품: 여러 줄 값은 따옴표로 감싸 한 값으로 남긴다
+    LogShim.AssertEq "pl_corr_copy_missing", True, modReport.CopyMissing(r("Missing"))
     LogShim.AssertEq "pl_corr_clipboard_text", missingText, ClipboardAPI.GetClipboardText()
     LogShim.AssertEq "pl_corr_clipboard_owner", True, GetClipboardOwner() = CLngPtr(Application.hwnd)
-    LogShim.AssertEq "pl_corr_missing_copied", True, InStr(r("MissingMessage"), "복사되었습니다") > 0
     LogShim.AssertEq "pl_corr_empty_copy", True, ClipboardAPI.SetClipboardText("")
     LogShim.AssertEq "pl_corr_empty_read", "", ClipboardAPI.GetClipboardText()
     LogShim.AssertEq "pl_corr_visible", CLng(1), modApply.CountVisibleRows(Area(ws))
@@ -166,21 +173,21 @@ Public Sub Test_PL_Exclude()
     DropSheet
 End Sub
 
-' @desc 퀵 모드 0건 무적용(초기 상태 보존)을 검증함
+' @desc 0건이면 무적용(초기 상태 보존)인지 검증함
 Public Sub Test_PL_QuickZeroNoop()
     Dim ws As Worksheet
     Set ws = PrepSheet()
     PutNumberCol ws
 
     Dim r As Object
-    Set r = modFilterRun.RunQuickFilter(Body(ws), Area(ws), 1, "zzz_nothing")
+    Set r = modFilterRun.RunFilter(Body(ws), Area(ws), 1, "zzz_nothing", False, False, False)
 
     LogShim.AssertEq "pl_quick_ok", True, r("Ok")
-    LogShim.AssertEq "pl_quick_nomatch", True, r("QuickNoMatch")
+    LogShim.AssertEq "pl_quick_nomatch", "일치하는 값이 없어 필터를 적용하지 않았습니다.", CStr(r("NoApplyMessage"))
     ' 필터 미적용: 전 행 가시
     LogShim.AssertEq "pl_quick_untouched", CLng(3), modApply.CountVisibleRows(Area(ws))
     LogShim.AssertEq "pl_quick_no_automode", False, ws.AutoFilterMode
-    LogShim.AssertEq "pl_quick_no_copy_claim", False, InStr(r("MissingMessage"), "복사되었습니다") > 0
+    LogShim.AssertEq "pl_quick_no_missing_popup", "", CStr(r("MissingMessage"))
 
     DropSheet
 End Sub
@@ -310,10 +317,10 @@ Public Sub Test_PL_QuickHit()
     ' 셀 안 줄바꿈은 옵션 없이 기본으로 한 값이다
     Set r = frm.RunCurrentFilter(raw)
     LogShim.AssertEq "pl_cellbreak_form_hit", CLng(1), CLng(r("MatchedCount"))
-    Set r = modFilterRun.RunQuickFilter(Body(ws), Area(ws), 1, raw)
+    Set r = modFilterRun.RunFilter(Body(ws), Area(ws), 1, raw, False, False, False)
 
     LogShim.AssertEq "pl_quickhit_ok", True, r("Ok")
-    LogShim.AssertEq "pl_quickhit_nomatch_false", False, r("QuickNoMatch")
+    LogShim.AssertEq "pl_quickhit_nomatch_false", "", CStr(r("NoApplyMessage"))
     LogShim.AssertEq "pl_quickhit_visible", CLng(1), modApply.CountVisibleRows(Area(ws))
     LogShim.AssertEq "pl_quickhit_multiline_row", False, ws.Rows(3).Hidden
     LogShim.AssertEq "pl_quickhit_no_split", True, ws.Rows(4).Hidden
@@ -357,13 +364,13 @@ Public Sub Test_PL_QuickLongValues()
 
     Dim r As Object, raw As String
     raw = ws.Range("A2").Value & vbLf & ws.Range("A3").Value & vbLf & ws.Range("A4").Value
-    Set r = modFilterRun.RunQuickFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, raw)
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, raw, False, False, False)
     LogShim.AssertEq "pl_long_not_ok", False, r("Ok")
     LogShim.AssertEq "pl_long_reason", True, InStr(r("ErrMsg"), "기존 필터를 유지") > 0
     LogShim.AssertEq "pl_long_filter_preserved", oldCriteria, CStr(ws.AutoFilter.Filters(1).Criteria1)
 
-    Set r = modFilterRun.RunQuickFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, _
-                                       "keep" & vbLf & ws.Range("A2").Value)
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, _
+                                  "keep" & vbLf & ws.Range("A2").Value, False, False, False)
     LogShim.AssertEq "pl_long_partial_ok", True, r("Ok")
     LogShim.AssertEq "pl_long_warning", True, Len(r("WarningMessage")) > 0
     LogShim.AssertEq "pl_long_selfcheck", True, Len(r("SelfCheckNote")) > 0
@@ -626,9 +633,8 @@ Public Sub Test_PL_WidthVariants()
     ' 열에 전각 표기만 있어도 반각 검색어로 찾는다(퀵)
     ws.AutoFilterMode = False
     ws.Range("A4").Value2 = "y"
-    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, "(주)가람", False, False, False, _
-                                   bQuickZeroNoop:=True)
-    LogShim.AssertEq "pl_width_quick_nomatch", False, r("QuickNoMatch")
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, "(주)가람", False, False, False)
+    LogShim.AssertEq "pl_width_quick_nomatch", "", CStr(r("NoApplyMessage"))
     LogShim.AssertEq "pl_width_quick_rows", "2", VisibleRowList(ws)
     LogShim.AssertEq "pl_width_quick_selfcheck", "", CStr(r("SelfCheckNote"))
     DropSheet
@@ -802,15 +808,15 @@ Public Sub Test_PL_PairTable()
         ws.Range("A3").Value2 = "other"
         Set body = ws.Range("A2:A3")
         Set area = ws.Range("A1:A3")
-        Set r = modFilterRun.RunFilter(body, area, 1, q, False, False, False, bQuickZeroNoop:=True)
+        Set r = modFilterRun.RunFilter(body, area, 1, q, False, False, False)
         warns = CStr(r("SelfCheckNote"))
         If found Then
             LogShim.AssertEq tag & "_e1", "2", RowList(ws, 2, 3)
         Else
-            LogShim.AssertEq tag & "_e1", True, r("QuickNoMatch")
+            LogShim.AssertEq tag & "_e1", True, Len(r("NoApplyMessage")) > 0
         End If
         ws.AutoFilterMode = False
-        Set r = modFilterRun.RunFilter(body, area, 1, q & vbLf & "other", False, False, False, bQuickZeroNoop:=True)
+        Set r = modFilterRun.RunFilter(body, area, 1, q & vbLf & "other", False, False, False)
         warns = warns & CStr(r("SelfCheckNote"))
         LogShim.AssertEq tag & "_e2", IIf(found, "2,3", "3"), RowList(ws, 2, 3)
         LogShim.AssertEq tag & "_e2_missing", CLng(IIf(found, 0, 1)), MissingCount(r)
@@ -1015,3 +1021,247 @@ Fail:
     LogShim.AssertEq "pl_twin_error", "", tag & ": " & Err.Description
     DropSheet
 End Sub
+
+' @desc 남는 행이 없으면 키와 창 모두 다른 열의 조건까지 표를 그대로 두는지 검증함
+Public Sub Test_PL_NoRowsLeft()
+    Dim ws As Worksheet, r As Object, frm As frmFilter01, before As String, c As Long, stack As Long
+    Dim priorExclude As Boolean, lists As Variant, excl As Variant, msgs As Variant, tag As String
+    Const ZERO_MSG As String = "일치하는 값이 없어 필터를 적용하지 않았습니다."
+    priorExclude = modUnivFilter.G_LastExcludeMode
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    ws.Range("A1:B1").Value2 = Array("H", "K")
+    ws.Range("A2:A5").Value2 = Application.Transpose(Array("a", "b", "c", "d"))
+    ws.Range("B2:B5").Value2 = Application.Transpose(Array("x", "y", "x", "y"))
+    ws.Range("A1:B5").AutoFilter Field:=2, Criteria1:="x"
+    before = FilterState(ws)
+    LogShim.AssertEq "pl_norows_prep", "-|=x|2,4", before
+    ' 포함 0건, 제외 0건, 제외하면 남는 행 없음(열의 값을 모두 담은 목록, 빈칸 행 없음)
+    lists = Array("zzz", "zzz", "a" & vbLf & "b" & vbLf & "c" & vbLf & "d")
+    excl = Array(False, True, True)
+    msgs = Array(ZERO_MSG, ZERO_MSG, "목록이 이 열의 값을 모두 담고 있습니다." & vbCrLf & _
+                 "제외하면 남는 행이 없어 필터는 그대로 두었습니다.")
+    For c = 0 To 2
+        For stack = 0 To 1
+            tag = "pl_norows_key" & c & "_" & stack
+            ClipboardAPI.SetClipboardText CStr(lists(c))
+            Set r = modShortcuts.KeyFilter(ws.Range("A2"), CBool(excl(c)), stack = 1)
+            LogShim.AssertEq tag & "_msg", CStr(msgs(c)), CStr(r("NoApplyMessage"))
+            LogShim.AssertEq tag & "_state", before, FilterState(ws)
+            LogShim.AssertEq tag & "_clip", CStr(lists(c)), ClipboardAPI.GetClipboardText()
+        Next stack
+        tag = "pl_norows_form" & c
+        modUnivFilter.G_LastExcludeMode = CBool(excl(c))
+        Set frm = New frmFilter01
+        Set frm.InjectBodyRange = ws.Range("A2:A5")
+        Set frm.InjectFilterArea = ws.Range("A1:B5")
+        Set r = frm.RunCurrentFilter(CStr(lists(c)))
+        Unload frm
+        Set frm = Nothing
+        LogShim.AssertEq tag & "_msg", CStr(msgs(c)), CStr(r("NoApplyMessage"))
+        LogShim.AssertEq tag & "_state", before, FilterState(ws)
+    Next c
+    ' 빈칸 행이 있으면 제외해도 남으므로 건다
+    ws.Range("A5").ClearContents
+    Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:B5"), 1, "a" & vbLf & "b" & vbLf & "c", True, False, False)
+    LogShim.AssertEq "pl_norows_blank_applied", "", CStr(r("NoApplyMessage"))
+    LogShim.AssertEq "pl_norows_blank_rows", "5", RowList(ws, 2, 5)
+Cleanup:
+    If Not frm Is Nothing Then Unload frm
+    modUnivFilter.G_LastExcludeMode = priorExclude
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_norows_error", "", tag & ": " & Err.Description
+    Resume Cleanup
+End Sub
+
+' 필터 조건(걸렸으면 Criteria1, 아니면 -)과 2~5행 중 보이는 행
+Private Function FilterState(ByVal ws As Worksheet) As String
+    Dim f As Excel.Filter, s As String
+    For Each f In ws.AutoFilter.Filters
+        If f.On Then s = s & CStr(f.Criteria1) & "|" Else s = s & "-|"
+    Next f
+    FilterState = s & RowList(ws, 2, 5)
+End Function
+
+' @desc 행 거르기 키가 들어올 때의 복사 상태를 원본 종류마다 되살리는지 검증함
+Public Sub Test_PL_KeyRestoresCopy()
+    Dim ws As Worksheet, srcWs As Worksheet, r As Object, clip As String, src As Range
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    ws.Range("A1:A6").Value2 = Application.Transpose(Array("H", "a", "b", "c", "d", "e"))
+    Set srcWs = ThisWorkbook.Worksheets.Add(After:=ws)
+    srcWs.Name = SHEET_NAME & "Src"
+
+    ' 다른 시트 원본(없는 값 포함): 복사 모드와 텍스트가 그대로다
+    srcWs.Range("A1:A3").Value2 = Application.Transpose(Array("b", "d", "zzz"))
+    srcWs.Range("A1:A3").Copy
+    clip = ClipboardAPI.GetClipboardText()
+    Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, False)
+    LogShim.AssertEq "pl_kcopy_other_rows", "3,5", RowList(ws, 2, 6)
+    LogShim.AssertEq "pl_kcopy_other_missing", CLng(1), MissingCount(r)
+    LogShim.AssertEq "pl_kcopy_other_mode", True, (Application.CutCopyMode <> 0)
+    LogShim.AssertEq "pl_kcopy_other_text", clip, ClipboardAPI.GetClipboardText()
+    Set src = modCopySource.LinkSource()
+    LogShim.AssertEq "pl_kcopy_other_link", srcWs.Name & "!$A$1:$A$3", src.Worksheet.Name & "!" & src.Address
+    Application.CutCopyMode = False
+
+    ' 같은 시트에서 대상과 행이 겹치는 원본: 다시 복사하면 숨은 3, 5행이 빠진다(K6) - 텍스트로 되살린다
+    ws.AutoFilterMode = False
+    ws.Range("D2:D6").Value2 = Application.Transpose(Array("e", "zz1", "c", "zz2", "a"))
+    ws.Range("D2:D6").Copy
+    clip = ClipboardAPI.GetClipboardText()
+    Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, False)
+    LogShim.AssertEq "pl_kcopy_same_rows", "2,4,6", RowList(ws, 2, 6)
+    LogShim.AssertEq "pl_kcopy_same_text", clip, ClipboardAPI.GetClipboardText()
+    LogShim.AssertEq "pl_kcopy_same_mode", 0, CLng(Application.CutCopyMode)
+    Application.CutCopyMode = False
+
+    ' 텍스트만 있던 클립보드(다른 프로그램): 그대로 둔다
+    ws.AutoFilterMode = False
+    clip = "b" & vbCrLf & "zzz" & vbCrLf
+    ClipboardAPI.SetClipboardText clip
+    Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, False)
+    LogShim.AssertEq "pl_kcopy_text_rows", "3", RowList(ws, 2, 6)
+    LogShim.AssertEq "pl_kcopy_text_text", clip, ClipboardAPI.GetClipboardText()
+    LogShim.AssertEq "pl_kcopy_text_mode", 0, CLng(Application.CutCopyMode)
+
+    ' 0건: 켰던 자동 필터를 끄고 복사 상태는 그대로다
+    ws.AutoFilterMode = False
+    srcWs.Range("B1:B2").Value2 = Application.Transpose(Array("nope1", "nope2"))
+    srcWs.Range("B1:B2").Copy
+    clip = ClipboardAPI.GetClipboardText()
+    Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, False)
+    LogShim.AssertEq "pl_kcopy_zero_noapply", True, Len(r("NoApplyMessage")) > 0
+    LogShim.AssertEq "pl_kcopy_zero_nofilter", False, ws.AutoFilterMode
+    LogShim.AssertEq "pl_kcopy_zero_mode", True, (Application.CutCopyMode <> 0)
+    LogShim.AssertEq "pl_kcopy_zero_text", clip, ClipboardAPI.GetClipboardText()
+Cleanup:
+    Application.CutCopyMode = False
+    Dim prev As Boolean
+    prev = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    If Not srcWs Is Nothing Then srcWs.Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = prev
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_kcopy_error", "", Err.Description
+    Resume Cleanup
+End Sub
+
+' @desc 상태 표시줄이 찾은 수와 지금 보이는 행 수, 제외, 순서 정렬을 설계 문장대로 적는지 검증함
+Public Sub Test_PL_StatusText()
+    Dim ws As Worksheet, r As Object, body As Range, area As Range
+    Const LIST4 As String = "A" & vbLf & "B" & vbLf & "D" & vbLf & "Z"
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    ' 키가 겹친 표(B가 두 행): 찾은 수와 행 수가 다르다
+    ws.Range("A1:B1").Value2 = Array("H", "K")
+    ws.Range("A2:A6").Value2 = Application.Transpose(Array("A", "B", "B", "D", "E"))
+    ws.Range("B2:B6").Value2 = Application.Transpose(Array("x", "x", "y", "x", "y"))
+    Set body = ws.Range("A2:A6")
+    Set area = ws.Range("A1:B6")
+    Set r = modFilterRun.RunFilter(body, area, 1, LIST4, False, False, False)
+    LogShim.AssertEq "pl_status_include", "행 거르기: 3건 찾음(4행), 없는 값 1건", modReport.StatusLine(r)
+    LogShim.AssertEq "pl_status_missing_msg", "다음 1건은 이 열에 없습니다:" & vbCrLf & "- Z" & vbCrLf, CStr(r("MissingMessage"))
+    Set r = modFilterRun.RunFilter(body, area, 1, LIST4, True, False, False)
+    LogShim.AssertEq "pl_status_exclude", "행 거르기: 3건 제외, 없는 값 1건", modReport.StatusLine(r)
+    ' 결과내: 다른 열의 조건까지 걸린 뒤 실제로 보이는 행 수
+    modApply.ResetFilters area
+    area.AutoFilter Field:=2, Criteria1:="x"
+    Set r = modFilterRun.RunFilter(body, area, 1, "B" & vbLf & "D", False, True, False)
+    LogShim.AssertEq "pl_status_stack", "행 거르기: 2건 찾음(2행)", modReport.StatusLine(r)
+    LogShim.AssertEq "pl_status_stack_rows", "3,5", RowList(ws, 2, 6)
+    ' 창의 순서 정렬을 했으면 적는다
+    Set r = modFilterRun.RunFilter(body, area, 1, "D" & vbLf & "B" & vbLf & "A", False, False, False, bPasteOrder:=True)
+    LogShim.AssertEq "pl_status_sorted", "행 거르기: 3건 찾음(4행), 목록 순서로 정렬", modReport.StatusLine(r)
+    LogShim.AssertEq "pl_status_sorted_order", "D,B,B,A", VisibleKeys(ws)
+Cleanup:
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_status_error", "", Err.Description
+    Resume Cleanup
+End Sub
+
+Private Function VisibleKeys(ByVal ws As Worksheet) As String
+    Dim i As Long, s As String
+    For i = 2 To 6
+        If Not ws.Rows(i).Hidden Then s = s & IIf(Len(s) > 0, ",", "") & CStr(ws.Cells(i, 1).Value2)
+    Next i
+    VisibleKeys = s
+End Function
+
+' @desc 창이 켠 자동 필터를 거르지 않고 닫으면 끄고, 거른 뒤나 조건이 있거나 다른 창이 열려 있으면 남기는지 검증함
+Public Sub Test_PL_FormAutoFilterOff()
+    Dim ws As Worksheet, frm As frmFilter01, frm2 As frmFilter01, r As Object, clip As String
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    PutNumberCol ws
+
+    ' 거르지 않고 닫음: 끄고, 그 사이 복사한 상태는 SetAutoFilter가 되살린다
+    Set frm = OwnedForm(ws.Range("A3"))
+    LogShim.AssertEq "pl_b2_on", True, ws.AutoFilterMode
+    LogShim.AssertEq "pl_b2_owned", True, frm.AutoFilterOwned
+    ws.Range("D1").Value2 = "memo"
+    ws.Range("D1").Copy
+    clip = ClipboardAPI.GetClipboardText()
+    Unload frm: Set frm = Nothing
+    LogShim.AssertEq "pl_b2_closed_off", False, ws.AutoFilterMode
+    LogShim.AssertEq "pl_b2_closed_mode", True, (Application.CutCopyMode <> 0)
+    LogShim.AssertEq "pl_b2_closed_text", clip, ClipboardAPI.GetClipboardText()
+    Application.CutCopyMode = False
+
+    ' 0건으로 아무것도 걸지 않고 닫음: 끈다
+    Set frm = OwnedForm(ws.Range("A3"))
+    Set r = frm.RunCurrentFilter("zzz")
+    Unload frm: Set frm = Nothing
+    LogShim.AssertEq "pl_b2_zero_off", False, ws.AutoFilterMode
+
+    ' 한 번 거름: 남는다
+    Set frm = OwnedForm(ws.Range("A3"))
+    Set r = frm.RunCurrentFilter("2,000")
+    Unload frm: Set frm = Nothing
+    LogShim.AssertEq "pl_b2_filtered_on", True, ws.AutoFilterMode
+    LogShim.AssertEq "pl_b2_filtered_rows", CLng(1), modApply.CountVisibleRows(Area(ws))
+    ws.AutoFilterMode = False
+
+    ' 창이 열린 동안 머리글 화살표로 건 조건: 남는다
+    Set frm = OwnedForm(ws.Range("A3"))
+    Area(ws).AutoFilter Field:=1, Criteria1:="3,000"
+    Unload frm: Set frm = Nothing
+    LogShim.AssertEq "pl_b2_criteria_on", True, ws.AutoFilterMode
+    ws.AutoFilterMode = False
+
+    ' 같은 범위의 다른 열 창: 먼저 닫은 창은 남기고 끄는 일을 넘긴다
+    ws.Range("B1:B4").Value2 = Application.Transpose(Array("K", "x", "y", "z"))
+    Set frm = OwnedForm(ws.Range("A3"))
+    Set frm2 = OwnedForm(ws.Range("B3"))
+    LogShim.AssertEq "pl_b2_second_not_owner", False, frm2.AutoFilterOwned
+    Unload frm: Set frm = Nothing
+    LogShim.AssertEq "pl_b2_multi_kept", True, ws.AutoFilterMode
+    LogShim.AssertEq "pl_b2_multi_handed", True, frm2.AutoFilterOwned
+    Unload frm2: Set frm2 = Nothing
+    LogShim.AssertEq "pl_b2_multi_off", False, ws.AutoFilterMode
+Cleanup:
+    Application.CutCopyMode = False
+    If Not frm Is Nothing Then Unload frm
+    If Not frm2 Is Nothing Then Unload frm2
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_b2_error", "", Err.Description
+    Resume Cleanup
+End Sub
+
+' OpenFilterForm은 창을 띄우므로 띄우기 전까지만 같은 순서로 한다
+Private Function OwnedForm(ByVal cell As Range) As frmFilter01
+    Dim bAuto As Boolean
+    bAuto = modUnivFilter.EnsureAutoFilter(cell)
+    Set OwnedForm = modUnivFilter.GetFilterForm(cell)
+    If bAuto Then OwnedForm.AutoFilterOwned = True
+End Function

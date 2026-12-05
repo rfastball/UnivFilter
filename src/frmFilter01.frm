@@ -40,6 +40,7 @@ Private mFooterTop As Single
 Public MyFormKey As String          ' 폼 인스턴스 관리를 위한 고유 식별자
 Public InjectHeaderName As String   ' 선택된 열의 헤더 이름
 Public InjectRelativeCol As Long    ' 필터 영역 내에서의 상대적 열 번호
+Public AutoFilterOwned As Boolean   ' 이 창을 열며 자동 필터를 켰는지 - 걸린 조건 없이 닫으면 끈다(B2)
 
 ' 내부 데이터 처리 범위 (자산은 파이프라인이 실행 시점에 캐시에서 취득)
 Private m_rngBody As Range           ' 데이터 본문 범위 (분석 대상)
@@ -108,12 +109,35 @@ Private Sub UserForm_Activate()
     End If
 End Sub
 
+' 창이 켠 자동 필터를 거르지 않고 닫으면 끈다. 화살표로 건 조건이 있거나 같은 시트에 열린 창이 있으면 남긴다.
+Private Sub ReleaseAutoFilter()
+    Dim ws As Worksheet, f As Excel.Filter, frm As Object
+    On Error GoTo Done
+    Set ws = m_rngHeader.Worksheet
+    If Not ws.AutoFilterMode Then Exit Sub
+    For Each f In ws.AutoFilter.Filters
+        If f.On Then Exit Sub
+    Next f
+    ' 다른 창의 대상이 사라지지 않게 끄는 일을 그 창에 넘긴다
+    If Not G_OpenForms Is Nothing Then
+        For Each frm In G_OpenForms
+            If frm.InjectFilterArea.Worksheet Is ws Then
+                frm.AutoFilterOwned = True
+                Exit Sub
+            End If
+        Next frm
+    End If
+    modUnivFilter.SetAutoFilter ws.AutoFilter.Range, False
+Done:
+End Sub
+
 Private Sub UserForm_Terminate()
     Log "UserForm_Terminate: 폼 종료 프로세스 시작", lvlInfo
 
     ' 폼 종료 시 메모리 누수 방지를 위해 객체 변수 명시적 해제
     On Error Resume Next
     If Not G_OpenForms Is Nothing Then G_OpenForms.Remove MyFormKey
+    If AutoFilterOwned Then ReleaseAutoFilter
     On Error GoTo 0
 
     Set m_rngBody = Nothing
@@ -304,10 +328,10 @@ Private Sub BuildOptions()
     Dim nextTop As Single
     nextTop = lblCorrectionSwitch.Top + lblCorrectionSwitch.Height + 6
     Set lblPasteOrderSwitch = AddOptionSwitch("lblPasteOrderSwitch", nextTop)
-    Set lblPasteOrderText = AddOptionLabel("lblPasteOrderText", "붙여넣은 순서로 정렬", textLeft, _
+    Set lblPasteOrderText = AddOptionLabel("lblPasteOrderText", "목록 순서로 정렬", textLeft, _
         nextTop + lblMatchText.Top - lblMatchSwitch.Top, fraOptions.Width - textLeft)
-    lblPasteOrderText.ControlTipText = "필터 결과 행을 붙여넣은 값의 순서대로 정렬합니다. 행 순서가 실제로 바뀌며 " & _
-        "되돌릴 수 없습니다. 정렬하면 값이 달라질 수 있는 수식이 있으면 정렬하지 않습니다. 포함·완전일치에서만 동작하고 퀵 필터에도 적용됩니다."
+    lblPasteOrderText.ControlTipText = "필터 결과 행을 목록 순서대로 정렬합니다. 행 순서가 실제로 바뀌며 " & _
+        "되돌릴 수 없습니다. 정렬하면 값이 달라질 수 있는 수식이 있으면 정렬하지 않습니다. 포함·완전일치에서만 동작합니다."
     lblPasteOrderSwitch.ControlTipText = lblPasteOrderText.ControlTipText
     fraOptions.Height = lblPasteOrderText.Top + lblPasteOrderText.Height + 4
     Set lblOptions = Me.Controls.Add("Forms.Label.1", "lblOptions", True)
@@ -386,7 +410,7 @@ Private Sub lblOptions_Click(): ToggleOptions: End Sub
 Private Sub lblCorrectionSwitch_Click(): ToggleValueCorrection: End Sub
 Private Sub lblCorrectionText_Click(): ToggleValueCorrection: End Sub
 
-' @desc 포함/완전일치에서 붙여넣은 순서 정렬 옵션을 전환하고 공통 설정에 반영함
+' @desc 포함/완전일치에서 목록 순서 정렬 옵션을 전환하고 세션 설정에 반영함
 Public Sub TogglePasteOrder()
     If pIsExcludeMode Or pIsPartialMatch Then Exit Sub
     G_PasteOrder = Not G_PasteOrder

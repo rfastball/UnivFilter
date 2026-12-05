@@ -26,7 +26,7 @@ Private Const LOGPIXELSY As Long = 90
 ' ==============================================================================
 Public G_LastExcludeMode As Boolean     ' 마지막 제외 모드 상태
 Public G_LastStackMode As Boolean       ' 마지막 누적 모드 상태
-Public G_PasteOrder As Boolean          ' 폼/퀵 공통 붙여넣은 순서 정렬, 세션 기본 OFF
+Public G_PasteOrder As Boolean          ' 폼의 목록 순서 정렬, 세션 기본 OFF (키는 읽지 않는다)
 Public G_OpenForms As Collection        ' 폼 중복 실행 방지용 컬렉션
 
 ' 자동보정은 전역 변수 없이 쓸 때마다 읽는다 - 초기화 코드가 없고 VBE 재설정과 새 판 설치에도 남는다
@@ -54,6 +54,7 @@ Public Sub OpenFilterForm(ByVal targetCell As Range, Optional ByVal atCursor As 
         AutoCloseMsgAPI.AutoCloseMsgBox_Popup NoTargetMessage(targetCell), 2, "UnivFilter 알림"
         Exit Sub
     End If
+    If bAuto Then frm.AutoFilterOwned = True
     If atCursor Then
         MoveFormToCursor_API frm
     Else

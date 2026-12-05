@@ -5,7 +5,7 @@ Attribute VB_Name = "modCopySource"
 ' @depends ClipboardAPI
 Option Explicit
 
-' 보이는 행 붙여넣기, 열 맞춤, 자동 필터 켜기가 함께 쓴다.
+' 보이는 행 붙여넣기, 열 맞춤, 자동 필터 켜기, 행 거르기 키가 함께 쓴다.
 
 ' 원본을 알면 텍스트를 보지 않고 원본의 보이는 행 x 열과 실제 값을 쓴다. Excel 텍스트는 그 원본으로 만든 사본인데
 ' 수동 숨김 행으로 시작하면 빈 줄이 붙고 수동 숨김 열로 시작하면 한 줄로 뭉친다
@@ -96,7 +96,7 @@ Public Function OutsideSource(ByVal src As Range, ByVal area As Range) As Range
     Set OutsideSource = src
 End Function
 
-' 열 옮기기와 필터 켜기는 복사 모드와 클립보드를 지운다(P17, P18). 원본을 다시 복사하고,
+' 열 옮기기, 필터 켜기와 거르기는 복사 모드와 클립보드를 지운다(P17, P18, K5). 원본을 다시 복사하고,
 ' 원본을 모르면(다른 프로그램의 텍스트, 대상 범위 안의 원본) 텍스트만 되살린다.
 ' @desc 복사 원본과 모드, 원래 텍스트 받아 복사 상태를 되살림
 Public Sub RestoreCopy(ByVal src As Range, ByVal mode As Long, ByVal sClip As String)
@@ -104,7 +104,8 @@ Public Sub RestoreCopy(ByVal src As Range, ByVal mode As Long, ByVal sClip As St
     If ClipboardAPI.GetClipboardText() = sClip Then Exit Sub
     If Not src Is Nothing Then
         If mode = xlCut Then src.Cut Else src.Copy
-    ElseIf Len(sClip) > 0 Then
-        ClipboardAPI.SetClipboardText sClip
+        ' 거르기로 숨은 원본 행은 다시 복사하면 빠진다(K6) - 목록이 달라졌으면 텍스트로 되살린다
+        If ClipboardAPI.GetClipboardText() = sClip Then Exit Sub
     End If
+    If Len(sClip) > 0 Then ClipboardAPI.SetClipboardText sClip
 End Sub

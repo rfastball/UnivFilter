@@ -18,7 +18,6 @@ Private Const SAFE_MAX_AREAS As Long = 1000
 
 Private Const MAX_ITEM_LEN As Long = 255
 Private Const MAX_ITEMS As Long = 65536
-Private Const NOMATCH_SENTINEL As String = "###UF_NOMATCH###"
 Private Const UNRANKED As Long = 2147483647   ' 순번 없는 가시행(겹침 필터 등)은 맨 뒤
 
 ' bNoDrop: 배열 경로에서 255자 초과 항목이 탈락하면 적용 전에 거부(제외 모드 전용)
@@ -119,7 +118,7 @@ Public Function ApplyDisplays(ByVal rngFilterArea As Range, ByVal lField As Long
     Set ApplyDisplays = result
 End Function
 
-' 붙여넣은 순서 정렬 (AutoFilterTest P18 실측):
+' 목록 순서 정렬 (AutoFilterTest P18 실측):
 '  - 필터 중 정렬은 가시행끼리만 자리를 바꾸고 숨김행/필터는 그대로 둔다 -> 순번은 가시 셀에만 필요
 '  - 필터 범위에 배열을 한 번에 쓰면 숨김 셀을 건너뛰고 가시 Area마다 첫 원소부터 다시 채운다
 '    -> 보조 순번열에 가시 Area별 조각 쓰기 + 네이티브 정렬 1회 (CustomOrder는 콤마 분해/등록 한도로 기각)
@@ -133,7 +132,7 @@ Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As
     If Not asset.HasRendered Then Exit Function
     ' 표의 특정 칸이나 다른 행을 가리키는 수식은 정렬 뒤 다른 행의 값을 읽고 되돌릴 수도 없다(실측). 표 밖 수식은 보지 않는다.
     If Not SortSafeFormulas(Intersect(rngFilterArea, rngBody.EntireRow)) Then
-        SortVisibleByRank = "정렬하면 값이 달라질 수 있는 수식이 표에 있어 붙여넣은 순서로 정렬하지 않았습니다."
+        SortVisibleByRank = "정렬하면 값이 달라질 수 있는 수식이 표에 있어 목록 순서로 정렬하지 않았습니다."
         Exit Function
     End If
     Dim ws As Worksheet, lo As ListObject, lc As ListColumn
@@ -150,7 +149,7 @@ Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As
     End If
     If lo Is Nothing Then
         If Not rightEmpty Then
-            SortVisibleByRank = "필터 범위 바로 오른쪽 열이 비어 있지 않아 붙여넣은 순서로 정렬하지 못했습니다."
+            SortVisibleByRank = "필터 범위 바로 오른쪽 열이 비어 있지 않아 목록 순서로 정렬하지 못했습니다."
             Exit Function
         End If
     ElseIf rightEmpty Then
@@ -200,7 +199,7 @@ Cleanup:
     On Error GoTo 0
     If errNum = 18 Then Err.Raise 18          ' Esc 중단은 RunFilter가 보고한다
     If errNum <> 0 Then
-        SortVisibleByRank = "붙여넣은 순서로 정렬하지 못했습니다(오류 " & errNum & ": " & errDesc & ")."
+        SortVisibleByRank = "목록 순서로 정렬하지 못했습니다(오류 " & errNum & ": " & errDesc & ")."
         Log "SortVisibleByRank: " & SortVisibleByRank, lvlWarning
     End If
 End Function
@@ -279,20 +278,6 @@ Private Sub WriteVisibleRanks(ByVal bodyHelper As Range, ByVal asset As clsColAs
         Next i
         ar.Value2 = sl
     Next ar
-End Sub
-
-' @desc 매칭 0건 상태를 전체 숨김으로 적용함(포함 모드 폼 경로 전용)
-Public Sub ApplyHideAll(ByVal rngFilterArea As Range, ByVal lField As Long, _
-                        ByVal bStack As Boolean)
-    If Not bStack Then ResetFilters rngFilterArea
-    rngFilterArea.AutoFilter Field:=lField, Criteria1:="=" & NOMATCH_SENTINEL
-End Sub
-
-' @desc 지정 필드의 필터만 해제함(제외 0건의 no-op 경로)
-Public Sub ClearField(ByVal rngFilterArea As Range, ByVal lField As Long)
-    On Error Resume Next
-    rngFilterArea.AutoFilter Field:=lField
-    On Error GoTo 0
 End Sub
 
 ' @desc 영역의 모든 필터 조건을 해제함(Reset 모드)
