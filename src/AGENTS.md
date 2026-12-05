@@ -71,16 +71,16 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
                   (UI만: Range 주입/토글/위임 - 자산 미보유)
                                     │
                                     ▼
-                     modFilterRun.RunFilter / RunQuickFilter
+                     modFilterRun.RunFilter (폼/키 공용)
                       │           │           │          │
                       ▼           ▼           ▼          ▼
                  modCache    modInputParse  modMatch   modApply -> modReport
               (지문검증+재빌드)  (토큰/값해석)   (2레인)    (xlFilterValues)
 ```
 
-- 퀵 모드(Ctrl+Shift+Q, `modShortcuts.KeyFilter`): 항상 즉시 실행(완전일치/포함/초기화 고정). 창의 순서 정렬은 읽지 않고 자동보정만 따른다. 끝나면 들어올 때의 복사 상태를 되살린다(`modCopySource.RestoreCopy`, 다시 복사한 텍스트가 다르면 텍스트로).
-- **남는 행이 없으면 걸지 않는다(키와 창 공통)**: 맞는 값 0건(포함/제외), 또는 제외하면 남는 행이 없을 때 아무것도 적용하지 않고 알린다. 거르기는 없는 값을 클립보드에 쓰지 않는다.
-- 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 걸지 않았거나(남는 행 없음)/오류/빈 클립보드면 켰던 필터를 끈다. 창은 그 창이 켠 필터를 걸린 조건 없이 닫으면 끈다(B2). 같은 시트에 열린 다른 창이 있으면 그 창에 넘긴다. Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
+- 퀵 모드(Ctrl+Shift+Q, `modShortcuts.KeyFilter`): 항상 즉시 실행(완전일치/포함/초기화 고정). 창의 순서 정렬은 읽지 않고 자동보정만 따른다. 복사 상태는 `RunFilter`(키와 창 공통)가 들어올 때 읽어 두고 나갈 때 되살린다(`modCopySource.RestoreCopy`, 다시 복사한 텍스트가 다르면 텍스트로).
+- **남는 행이 없으면 걸지 않는다(키와 창 공통)**: 맞는 값 0건(포함/제외), 또는 제외하면 남는 행이 없을 때 아무것도 적용하지 않고 알린다(열 전체 기준, 결과내에서 다른 열 조건 때문에 0행이 되는 경우는 다음 단위). 거르기는 없는 값을 클립보드에 쓰지 않는다.
+- 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 걸지 않았거나(남는 행 없음)/오류/빈 클립보드면 켰던 필터를 끈다. 창은 그 창이 켠 필터를 걸린 조건 없이 닫으면 끈다(B2, `PrepareFilterForm`/`ReleaseAutoFilter`). 같은 시트에 열린 다른 창이 있으면 그 창에 넘긴다(시트가 지워진 창은 건너뛴다). Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
 - 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V + SetupContextMenu), 해제는 Workbook_BeforeClose.
   열린 통합 문서를 모두 닫으면 Excel이 VBA로 붙인 우클릭 메뉴를 지우므로(실측), `AppEvents_WorkbookActivate`가 매번 SetupContextMenu로 다시 붙인다(중복 없음은 Test_ContextMenu).
@@ -108,7 +108,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
-| `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임). 거르기 키 공용 몸통 `KeyFilter`(복사 상태를 되살림) |
+| `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임). 거르기 키 공용 몸통 `KeyFilter` |
 | `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 

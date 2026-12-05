@@ -46,15 +46,11 @@ End Property
 ' @desc 대상 셀 받아 공용 폼을 표시함, 대상 없으면 알림
 Public Sub OpenFilterForm(ByVal targetCell As Range, Optional ByVal atCursor As Boolean = False)
     Dim frm As frmFilter01
-    Dim bAuto As Boolean
-    bAuto = EnsureAutoFilter(targetCell)
-    Set frm = GetFilterForm(targetCell)
+    Set frm = PrepareFilterForm(targetCell)
     If frm Is Nothing Then
-        If bAuto Then SetAutoFilter targetCell, False
         AutoCloseMsgAPI.AutoCloseMsgBox_Popup NoTargetMessage(targetCell), 2, "UnivFilter 알림"
         Exit Sub
     End If
-    If bAuto Then frm.AutoFilterOwned = True
     If atCursor Then
         MoveFormToCursor_API frm
     Else
@@ -72,6 +68,20 @@ Public Sub OpenFilterForm(ByVal targetCell As Range, Optional ByVal atCursor As 
     Application.EnableCancelKey = prevKey
     On Error GoTo 0
 End Sub
+
+' 창을 띄우기 전까지의 준비: 이번에 켠 자동 필터는 그 창이 걸린 조건 없이 닫힐 때 끈다(B2).
+' @desc 대상 셀 받아 자동 필터를 켜고 주입한 폼 반환, 대상 없으면 켠 필터를 끄고 Nothing 반환
+Public Function PrepareFilterForm(ByVal targetCell As Range) As frmFilter01
+    Dim bAuto As Boolean, frm As frmFilter01
+    bAuto = EnsureAutoFilter(targetCell)
+    Set frm = GetFilterForm(targetCell)
+    If frm Is Nothing Then
+        If bAuto Then SetAutoFilter targetCell, False
+        Exit Function
+    End If
+    If bAuto Then frm.AutoFilterOwned = True
+    Set PrepareFilterForm = frm
+End Function
 
 ' @desc 대상 셀 받아 주입된 공용 폼 반환, 필터 대상 없으면 Nothing
 Public Function GetFilterForm(ByVal targetCell As Range) As frmFilter01

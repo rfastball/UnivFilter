@@ -115,7 +115,7 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
                   (UI만: Range 주입/토글/위임 - 자산 미보유)
                                     │
                                     ▼
-                     modFilterRun.RunFilter / RunQuickFilter
+                     modFilterRun.RunFilter (폼/키 공용)
                       │           │           │          │
                       ▼           ▼           ▼          ▼
                  modCache    modInputParse  modMatch   modApply -> modReport
@@ -123,10 +123,10 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 ```
 
 - 퀵 모드(Ctrl+Shift+Q, `modShortcuts.KeyFilter`): 항상 즉시 실행(완전일치/포함/초기화 고정). 키의 뜻은 누른 키만으로 정한다: 창의 순서 정렬(`G_PasteOrder`)은 읽지 않고 자동보정만 따른다.
-- **남는 행이 없으면 걸지 않는다(B1, 키와 창 공통 - `RunFilter`)**: 맞는 값이 0건이면(포함/제외 모두), 또는 제외했을 때 남는 행이 없으면(열의 값이 모두 목록에 있고 빈칸 행도 없음) 아무것도 적용하지 않고 `NoApplyMessage`를 `ShowResult`의 팝업으로 알린다. 다른 열의 조건도 그대로다. 회귀 소유자: `Test_PL_NoRowsLeft`.
-- **거르기는 클립보드를 바꾸지 않는다**: 없는 값은 알림에 나열만 한다(`modReport.CopyMissing`은 없는 값 복사 키의 부품). 키는 들어올 때 복사 모드/Link 원본/텍스트를 읽어 두고 나갈 때 `modCopySource.RestoreCopy`로 되살린다(0건/거절/오류도 같다). 다시 복사한 텍스트가 원래와 다르면(같은 시트에서 대상과 행이 겹친 원본은 숨은 행이 빠진다, K6) 텍스트로 되살리고 복사 모드는 0이 된다(실측). 회귀 소유자: `Test_PL_KeyRestoresCopy`.
+- **남는 행이 없으면 걸지 않는다(B1, 키와 창 공통 - `RunFilter`)**: 맞는 값이 0건이면(포함/제외 모두), 또는 제외했을 때 남는 행이 없으면(열의 값이 모두 목록에 있고 빈칸 행도 없음) 아무것도 적용하지 않고 `NoApplyMessage`를 `ShowResult`의 팝업으로 알린다. 다른 열의 조건도 그대로다. 판정은 열 전체 기준이라, 결과내에서 다른 열의 조건 때문에 보이는 행이 0이 되는 경우는 아직 막지 않는다(결과내의 새 방법, 다음 단위). 회귀 소유자: `Test_PL_NoRowsLeft`.
+- **거르기는 클립보드를 바꾸지 않는다**: 없는 값은 알림에 나열만 한다(`modReport.CopyMissing`은 없는 값 복사 키의 부품). `RunFilter`(키와 창 공통)가 들어올 때 복사 중이면 복사 모드/Link 원본/텍스트를 읽어 두고 나갈 때 `modCopySource.RestoreCopy`로 되살린다(0건/거절/오류도 같다). 조건 적용뿐 아니라 `OptimizedMode`의 계산 모드 대입만으로도 복사 상태가 지워지기 때문이다. 텍스트만 있던 클립보드는 아무도 지우지 않는다(K7). 다시 복사한 텍스트가 원래와 다르면(같은 시트에서 대상과 행이 겹친 원본은 숨은 행이 빠진다, K6) 텍스트로 되살리고 복사 모드는 0이 된다(실측). 회귀 소유자: `Test_PL_KeyRestoresCopy`, `Test_PL_FormRestoresCopy`.
 - 상태 표시줄: `행 거르기: 3건 찾음(4행), 없는 값 1건`(괄호는 건 뒤 지금 보이는 행 수, 결과내는 다른 열 조건까지 걸린 뒤), 제외는 `행 거르기: 3건 제외, 없는 값 1건`, 순서 정렬을 했으면 `, 목록 순서로 정렬`. 회귀 소유자: `Test_PL_StatusText`.
-- 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 걸지 않았거나(남는 행 없음)/오류/빈 클립보드면 켰던 필터를 끈다. 창은 그 창이 켠 필터를 걸린 조건 없이 닫으면 끈다(B2, `frmFilter01.AutoFilterOwned`/`ReleaseAutoFilter`). 같은 시트에 열린 다른 창이 있으면 끄지 않고 끄는 일을 그 창에 넘긴다(회귀 소유자 `Test_PL_FormAutoFilterOff`). Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사하고, 원본을 못 찾으면 텍스트만 되살린다(`modCopySource.RestoreCopy`, 회귀 소유자 `Test_VP_LossyLinkName`). 보호된 시트는 `CurrentRegion`부터 1004라(실측) 켜지 않고 `NoTargetMessage`가 보호 해제를 안내한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
+- 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 걸지 않았거나(남는 행 없음)/오류/빈 클립보드면 켰던 필터를 끈다. 창은 그 창이 켠 필터를 걸린 조건 없이 닫으면 끈다(B2, 켠 표시는 `modUnivFilter.PrepareFilterForm`, 끄기는 `frmFilter01.ReleaseAutoFilter`). 같은 시트에 열린 다른 창이 있으면 끄지 않고 끄는 일을 그 창에 넘긴다(시트가 지워진 창은 건너뛴다)(회귀 소유자 `Test_PL_FormAutoFilterOff`). Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사하고, 원본을 못 찾으면 텍스트만 되살린다(`modCopySource.RestoreCopy`, 회귀 소유자 `Test_VP_LossyLinkName`). 보호된 시트는 `CurrentRegion`부터 1004라(실측) 켜지 않고 `NoTargetMessage`가 보호 해제를 안내한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
 - 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V/H + SetupContextMenu), 해제는 Workbook_BeforeClose.
   우클릭 메뉴는 "UnivFilter 실행", "복사한 머리글대로 열 맞추기" 두 줄이다.
@@ -165,7 +165,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/자동 필터 켜기/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_PasteOrder/G_OpenForms, 자동보정 설정 `ValueCorrection`(SaveSetting, 기본 켬) |
-| `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임). 거르기 키 공용 몸통 `KeyFilter`(포함/제외, 새검색/결과내를 인자 그대로 `RunFilter`에 넘기고 복사 상태를 되살림) |
+| `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임). 거르기 키 공용 몸통 `KeyFilter`(포함/제외, 새검색/결과내를 인자 그대로 `RunFilter`에 넘김) |
 | `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 | `modColAlign` | Ctrl+Shift+H 열 맞춤: 복사한 머리글 목록의 열만 보이게 하고 그 순서로 표 앞쪽에 잘라 끼워 넣음, 자체 실행 취소(OnUndo) 제공 |

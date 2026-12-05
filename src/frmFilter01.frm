@@ -111,7 +111,7 @@ End Sub
 
 ' 창이 켠 자동 필터를 거르지 않고 닫으면 끈다. 화살표로 건 조건이 있거나 같은 시트에 열린 창이 있으면 남긴다.
 Private Sub ReleaseAutoFilter()
-    Dim ws As Worksheet, f As Excel.Filter, frm As Object
+    Dim ws As Worksheet, f As Excel.Filter, frm As Object, fws As Worksheet
     On Error GoTo Done
     Set ws = m_rngHeader.Worksheet
     If Not ws.AutoFilterMode Then Exit Sub
@@ -121,7 +121,12 @@ Private Sub ReleaseAutoFilter()
     ' 다른 창의 대상이 사라지지 않게 끄는 일을 그 창에 넘긴다
     If Not G_OpenForms Is Nothing Then
         For Each frm In G_OpenForms
-            If frm.InjectFilterArea.Worksheet Is ws Then
+            ' 시트가 지워진 창은 대상을 잃을 일이 없다 - 건너뛴다
+            Set fws = Nothing
+            On Error Resume Next
+            Set fws = frm.InjectFilterArea.Worksheet
+            On Error GoTo Done
+            If fws Is ws Then
                 frm.AutoFilterOwned = True
                 Exit Sub
             End If

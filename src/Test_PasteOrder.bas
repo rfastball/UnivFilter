@@ -58,6 +58,7 @@ Public Sub Test_PO_FormulaSkipped()
     LogShim.AssertEq "po_formula_order", EXPECT_ORIGINAL, VisibleOrig(ws)
     LogShim.AssertEq "po_formula_filter_kept", True, ws.FilterMode
     LogShim.AssertEq "po_formula_warning", True, InStr(CStr(r("WarningMessage")), "수식") > 0
+    LogShim.AssertEq "po_formula_no_sort_status", 0, InStr(r("StatusMessage"), "목록 순서로 정렬")
     LogShim.AssertEq "po_formula_helper_clear", 0, Application.WorksheetFunction.CountA(ws.Columns(3))
     DropSheet
 End Sub
@@ -135,6 +136,7 @@ Public Sub Test_PO_RightColumnBusy()
     LogShim.AssertEq "po_busy_order_untouched", EXPECT_ORIGINAL, VisibleOrig(ws)
     LogShim.AssertEq "po_busy_data_kept", "keep", CStr(ws.Range("C5").Value2)
     LogShim.AssertEq "po_busy_warned", True, InStr(r("WarningMessage"), "오른쪽 열") > 0
+    LogShim.AssertEq "po_busy_no_sort_status", 0, InStr(r("StatusMessage"), "목록 순서로 정렬")
     DropSheet
 End Sub
 

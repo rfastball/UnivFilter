@@ -101,18 +101,21 @@ Public Sub Test_PL_CorrectionAndMissing()
     frm.ToggleOptions
     LogShim.AssertEq "pl_corr_options_height_restored", compactHeight, frm.Height
     LogShim.AssertEq "pl_corr_input_stable", inputTop, frm.txtFilterValues.Top
-    ' OFF: 맞는 값이 없어 아무것도 걸지 않는다(키와 창 같음).
+    ' OFF: 키도 설정을 따라 맞는 값이 없고 아무것도 걸지 않는다.
     Dim offResult As Object
-    Set offResult = modFilterRun.RunFilter(Body(ws), Area(ws), 1, "1000", False, False, False)
+    ClipboardAPI.SetClipboardText "1000"
+    Set offResult = modShortcuts.KeyFilter(ws.Range("A3"), False, False)
     LogShim.AssertEq "pl_corr_quick_off", True, Len(offResult("NoApplyMessage")) > 0
+    LogShim.AssertEq "pl_corr_quick_off_nofilter", False, ws.AutoFilterMode
     LogShim.AssertEq "pl_corr_form_off", CLng(0), offResult("MatchedCount")
     LogShim.AssertEq "pl_corr_off_report", "", CStr(offResult("CorrectionInline"))
     frm.ToggleValueCorrection
     LogShim.AssertEq "pl_corr_ui_checked", ChrW(&H2714), box.Caption
     LogShim.AssertEq "pl_corr_ui_shared", True, modUnivFilter.ValueCorrection
-    Set offResult = modFilterRun.RunFilter(Body(ws), Area(ws), 1, "1000", False, False, False, _
-                                           bValueCorrection:=modUnivFilter.ValueCorrection)
+    ClipboardAPI.SetClipboardText "1000"
+    Set offResult = modShortcuts.KeyFilter(ws.Range("A3"), False, False)
     LogShim.AssertEq "pl_corr_quick_on", CLng(1), offResult("MatchedCount")
+    LogShim.AssertEq "pl_corr_quick_on_status", "1건 찾음(1행), 자동보정 1건", CStr(offResult("StatusMessage"))
 
     ' 숫자 보정과 함께 없는 일반 값과 여러 줄 셀: 거르기는 알리기만 하고 클립보드는 그대로 둔다.
     Dim r As Object
@@ -1198,13 +1201,13 @@ End Function
 
 ' @desc 창이 켠 자동 필터를 거르지 않고 닫으면 끄고, 거른 뒤나 조건이 있거나 다른 창이 열려 있으면 남기는지 검증함
 Public Sub Test_PL_FormAutoFilterOff()
-    Dim ws As Worksheet, frm As frmFilter01, frm2 As frmFilter01, r As Object, clip As String
+    Dim ws As Worksheet, frm As frmFilter01, frm2 As frmFilter01, r As Object, clip As String, other As Worksheet
     Set ws = PrepSheet()
     On Error GoTo Fail
     PutNumberCol ws
 
     ' 거르지 않고 닫음: 끄고, 그 사이 복사한 상태는 SetAutoFilter가 되살린다
-    Set frm = OwnedForm(ws.Range("A3"))
+    Set frm = modUnivFilter.PrepareFilterForm(ws.Range("A3"))
     LogShim.AssertEq "pl_b2_on", True, ws.AutoFilterMode
     LogShim.AssertEq "pl_b2_owned", True, frm.AutoFilterOwned
     ws.Range("D1").Value2 = "memo"
@@ -1217,13 +1220,13 @@ Public Sub Test_PL_FormAutoFilterOff()
     Application.CutCopyMode = False
 
     ' 0건으로 아무것도 걸지 않고 닫음: 끈다
-    Set frm = OwnedForm(ws.Range("A3"))
+    Set frm = modUnivFilter.PrepareFilterForm(ws.Range("A3"))
     Set r = frm.RunCurrentFilter("zzz")
     Unload frm: Set frm = Nothing
     LogShim.AssertEq "pl_b2_zero_off", False, ws.AutoFilterMode
 
     ' 한 번 거름: 남는다
-    Set frm = OwnedForm(ws.Range("A3"))
+    Set frm = modUnivFilter.PrepareFilterForm(ws.Range("A3"))
     Set r = frm.RunCurrentFilter("2,000")
     Unload frm: Set frm = Nothing
     LogShim.AssertEq "pl_b2_filtered_on", True, ws.AutoFilterMode
@@ -1231,7 +1234,7 @@ Public Sub Test_PL_FormAutoFilterOff()
     ws.AutoFilterMode = False
 
     ' 창이 열린 동안 머리글 화살표로 건 조건: 남는다
-    Set frm = OwnedForm(ws.Range("A3"))
+    Set frm = modUnivFilter.PrepareFilterForm(ws.Range("A3"))
     Area(ws).AutoFilter Field:=1, Criteria1:="3,000"
     Unload frm: Set frm = Nothing
     LogShim.AssertEq "pl_b2_criteria_on", True, ws.AutoFilterMode
@@ -1239,18 +1242,33 @@ Public Sub Test_PL_FormAutoFilterOff()
 
     ' 같은 범위의 다른 열 창: 먼저 닫은 창은 남기고 끄는 일을 넘긴다
     ws.Range("B1:B4").Value2 = Application.Transpose(Array("K", "x", "y", "z"))
-    Set frm = OwnedForm(ws.Range("A3"))
-    Set frm2 = OwnedForm(ws.Range("B3"))
+    Set frm = modUnivFilter.PrepareFilterForm(ws.Range("A3"))
+    Set frm2 = modUnivFilter.PrepareFilterForm(ws.Range("B3"))
     LogShim.AssertEq "pl_b2_second_not_owner", False, frm2.AutoFilterOwned
     Unload frm: Set frm = Nothing
     LogShim.AssertEq "pl_b2_multi_kept", True, ws.AutoFilterMode
     LogShim.AssertEq "pl_b2_multi_handed", True, frm2.AutoFilterOwned
     Unload frm2: Set frm2 = Nothing
     LogShim.AssertEq "pl_b2_multi_off", False, ws.AutoFilterMode
+
+    ' 시트가 지워진 다른 창은 건너뛰고 끈다
+    Set other = ThisWorkbook.Worksheets.Add(After:=ws)
+    other.Range("A1:A3").Value2 = Application.Transpose(Array("H", "p", "q"))
+    Set frm2 = modUnivFilter.PrepareFilterForm(other.Range("A2"))
+    Application.DisplayAlerts = False
+    other.Delete
+    Application.DisplayAlerts = True
+    Set other = Nothing
+    Set frm = modUnivFilter.PrepareFilterForm(ws.Range("A3"))
+    Unload frm: Set frm = Nothing
+    LogShim.AssertEq "pl_b2_dead_form_off", False, ws.AutoFilterMode
 Cleanup:
     Application.CutCopyMode = False
     If Not frm Is Nothing Then Unload frm
     If Not frm2 Is Nothing Then Unload frm2
+    Application.DisplayAlerts = False
+    If Not other Is Nothing Then other.Delete
+    Application.DisplayAlerts = True
     DropSheet
     Exit Sub
 Fail:
@@ -1258,10 +1276,34 @@ Fail:
     Resume Cleanup
 End Sub
 
-' OpenFilterForm은 창을 띄우므로 띄우기 전까지만 같은 순서로 한다
-Private Function OwnedForm(ByVal cell As Range) As frmFilter01
-    Dim bAuto As Boolean
-    bAuto = modUnivFilter.EnsureAutoFilter(cell)
-    Set OwnedForm = modUnivFilter.GetFilterForm(cell)
-    If bAuto Then OwnedForm.AutoFilterOwned = True
-End Function
+' @desc 창에서 거르면 포함 성공과 0건 모두 들어올 때의 복사 상태를 되살리는지 검증함
+Public Sub Test_PL_FormRestoresCopy()
+    Dim ws As Worksheet, frm As frmFilter01, r As Object, clip As String, q As Variant, tag As String
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    PutNumberCol ws
+    Area(ws).AutoFilter
+    ws.Range("D10:D11").Value2 = Application.Transpose(Array("memo1", "memo2"))
+    For Each q In Array("2,000", "zzz")
+        tag = "pl_fcopy_" & IIf(q = "zzz", "zero", "hit")
+        ws.Range("D10:D11").Copy
+        clip = ClipboardAPI.GetClipboardText()
+        Set frm = New frmFilter01
+        Set frm.InjectBodyRange = Body(ws)
+        Set frm.InjectFilterArea = Area(ws)
+        Set r = frm.RunCurrentFilter(CStr(q))
+        Unload frm: Set frm = Nothing
+        LogShim.AssertEq tag & "_noapply", (q = "zzz"), Len(r("NoApplyMessage")) > 0
+        LogShim.AssertEq tag & "_mode", True, (Application.CutCopyMode <> 0)
+        LogShim.AssertEq tag & "_text", clip, ClipboardAPI.GetClipboardText()
+        Application.CutCopyMode = False
+    Next q
+Cleanup:
+    Application.CutCopyMode = False
+    If Not frm Is Nothing Then Unload frm
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "pl_fcopy_error", "", tag & ": " & Err.Description
+    Resume Cleanup
+End Sub

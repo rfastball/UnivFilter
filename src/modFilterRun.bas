@@ -2,13 +2,14 @@ Attribute VB_Name = "modFilterRun"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 필터 실행 파이프라인 오케스트레이션 담당
-' @depends modCache, modInputParse, modMatch, modApply, modReport, clsColAsset, Utilities, modLogger
+' @depends modCache, modInputParse, modMatch, modApply, modReport, modCopySource, ClipboardAPI, clsColAsset, Utilities, modLogger
 Option Explicit
 
 ' 최초 스캔이 이 값을 넘으면 사후 안내(ScanNote). 캐시 적중은 즉시라 미스만 걸린다.
 Private Const SCAN_SLOW_MS As Long = 800
 
 ' 거른 결과에 남는 행이 없으면 아무것도 걸지 않고 NoApplyMessage에 까닭을 담는다(포함/제외, 키/창 모두).
+' 엑셀의 복사 상태는 들어올 때와 같게 두고 나간다: 다음 누름(행 순서 맞춤 등)이 같은 목록을 읽어야 한다.
 ' @desc 입력 받아 매칭-적용-리포트 실행 후 결과 딕셔너리 반환, 실패 시 Ok=False
 Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, _
                           ByVal lField As Long, ByVal sRawText As String, _
@@ -24,6 +25,14 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     result("MatchedCount") = 0&
     result("SelfCheckNote") = ""
     result("ScanNote") = ""
+
+    ' 조건 적용뿐 아니라 계산 모드 대입(OptimizedMode)만으로도 복사 상태가 지워진다. 텍스트만 있던 클립보드는 지워지지 않는다(K7)
+    Dim copyMode As Long, copySrc As Range, copyText As String
+    copyMode = Application.CutCopyMode
+    If copyMode <> 0 Then
+        Set copySrc = modCopySource.LinkSource()
+        copyText = ClipboardAPI.GetClipboardText()
+    End If
 
     Dim originalCancelKey As XlEnableCancelKey
     originalCancelKey = Application.EnableCancelKey
@@ -154,6 +163,7 @@ Cleanup:
         result("ErrMsg") = "설정 복원 오류 " & Err.Number & ": " & Err.Description
     End If
     On Error GoTo 0
+    If copyMode <> 0 Then modCopySource.RestoreCopy copySrc, copyMode, copyText
     Set RunFilter = result
     Application.EnableCancelKey = originalCancelKey
     Exit Function
