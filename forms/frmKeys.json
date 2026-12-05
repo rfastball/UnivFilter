@@ -1,0 +1,10 @@
+{
+  "name": "frmKeys", "caption": "단축키 바꾸기", "width": 336, "height": 284,
+  "controls": [
+    {"type":"Label", "name":"lblHint", "caption":"기능을 고른 뒤 새로 쓸 키를 누르세요. Ctrl이나 Alt와 함께 누른 글자, 숫자, F1~F12를 받습니다.", "left":12, "top":10, "width":300, "height":30},
+    {"type":"Label", "name":"lblStatus", "caption":"", "left":12, "top":196, "width":300, "height":16},
+    {"type":"CommandButton", "name":"cmdOff", "caption":"끄기", "left":12, "top":218, "width":70, "height":24},
+    {"type":"CommandButton", "name":"cmdDefault", "caption":"기본값으로", "left":88, "top":218, "width":84, "height":24},
+    {"type":"CommandButton", "name":"cmdClose", "caption":"닫기", "left":242, "top":218, "width":70, "height":24}
+  ]
+}

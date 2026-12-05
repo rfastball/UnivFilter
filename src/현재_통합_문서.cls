@@ -13,7 +13,7 @@ Attribute VB_Exposed = True
 ' [ThisWorkbook] UnivFilter 전역 감시 및 설정
 ' ==========================================================
 ' @desc 워크북 단축키/메뉴 바인딩 담당
-' @depends modCache, modReport, modShortcuts, modUnivFilter, Utilities
+' @depends modCache, modReport, modShortcuts, modUnivFilter
 Option Explicit
 
 ' 캐시 무효화는 이벤트가 아니라 지문 관측이 담당한다(modCache). 앱 이벤트는 우클릭 메뉴 복구에만 쓴다.
@@ -22,11 +22,7 @@ Option Explicit
 Private WithEvents AppEvents As Application
 
 Private Sub Workbook_Open()
-    ' 단축키 바인딩
-    Dim b As Variant
-    For Each b In modShortcuts.KeyBindings
-        Application.OnKey b(0), Utilities.MacroRef(b(1))
-    Next b
+    modShortcuts.BindKeys True
 
     SetupContextMenu
     Set AppEvents = Application
@@ -40,10 +36,7 @@ End Sub
 Private Sub Workbook_BeforeClose(Cancel As Boolean)
     ' 1. 단축키 및 메뉴 해제
     Set AppEvents = Nothing
-    Dim b As Variant
-    For Each b In modShortcuts.KeyBindings
-        Application.OnKey b(0)
-    Next b
+    modShortcuts.BindKeys False
     RemoveContextMenu
     modReport.ClearStatusBar ' 예약된 상태바 소거가 남으면 닫은 뒤 Excel이 이 통합 문서를 다시 연다
 

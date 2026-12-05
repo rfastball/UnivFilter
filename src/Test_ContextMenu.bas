@@ -1,8 +1,8 @@
 Attribute VB_Name = "Test_ContextMenu"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 우클릭 메뉴 네 줄과 단축키 표의 매크로 계약 테스트 담당
-' @depends modUnivFilter, modShortcuts, modReport, modCache, ClipboardAPI, Utilities, LogShim
+' @desc 우클릭 메뉴 네 줄과 단축키 표, 단축키 바꾸기의 계약 테스트 담당
+' @depends modUnivFilter, modShortcuts, modReport, modCache, ClipboardAPI, Utilities, LogShim, frmKeys
 Option Explicit
 
 Private Const MENU_TAG As String = "UniversalFilterContext"
@@ -74,10 +74,10 @@ Fail:
     Resume Cleanup
 End Sub
 
-' @desc 단축키 표가 열 키를 모두 담고 각 매크로가 이 통합 문서에 있는지 검증함
+' @desc 기본 단축키 표가 열 키를 모두 담고 각 매크로가 이 통합 문서에 있는지 검증함
 Public Sub Test_CM_KeyBindings()
     Dim b As Variant, keys As String, n As Long
-    For Each b In modShortcuts.KeyBindings
+    For Each b In modShortcuts.DefaultBindings
         keys = keys & b(0) & "=" & b(1) & " "
         ' 인자를 하나 더 주면 있는 매크로는 실행하지 않고 450, 없는 매크로는 1004다(실측) - 키 입력은 헤드리스로 누르지 못한다
         On Error Resume Next
@@ -91,6 +91,84 @@ Public Sub Test_CM_KeyBindings()
         "^+A=modShortcuts.UnivFilter_RowOrderHandler ^+E=modShortcuts.UnivFilter_MissingCopyHandler " & _
         "^+U=modShortcuts.UnivFilter_UIHandler ^+C=modCompactCopy.CompactCopy ^+V=modVisiblePaste.VisiblePaste " & _
         "^+H=modColAlign.ColAlign ", keys
+End Sub
+
+' @desc 바꾼 키와 끈 키가 저장되어 표를 덮고, 겹치는 키는 거절되고, 기본값이면 저장값이 지워지는지 검증함
+Public Sub Test_CM_KeyOverride()
+    Const Q As String = "modShortcuts.UnivFilter_QuickHandler"
+    Const W As String = "modShortcuts.UnivFilter_ExcludeHandler"
+    Dim priorQ As String, priorW As String
+    ' 저장값이 없으면 표식이 돌아온다 - 끈 키(빈 문자열)와 가른다
+    priorQ = GetSetting("UnivFilter", "Keys", Q, "none")
+    priorW = GetSetting("UnivFilter", "Keys", W, "none")
+    On Error GoTo Fail
+    modShortcuts.SetKey Q, "^+Q"
+    modShortcuts.SetKey W, "^+W"
+
+    LogShim.AssertEq "cm_ko_set", "", modShortcuts.SetKey(Q, "^{F9}")
+    LogShim.AssertEq "cm_ko_table", "^{F9}", modShortcuts.KeyBindings()(0)(0)
+    LogShim.AssertEq "cm_ko_default_kept", "^+Q", modShortcuts.DefaultBindings()(0)(0)
+    LogShim.AssertEq "cm_ko_dup", "이미 '행 거르기 (포함, 새검색)'에 쓰는 키입니다: Ctrl+F9", modShortcuts.SetKey(W, "^{F9}")
+    LogShim.AssertEq "cm_ko_dup_kept", "^+W", modShortcuts.KeyBindings()(1)(0)
+    LogShim.AssertEq "cm_ko_off", "", modShortcuts.SetKey(W, "")
+    LogShim.AssertEq "cm_ko_off_table", "", modShortcuts.KeyBindings()(1)(0)
+    LogShim.AssertEq "cm_ko_off_stored", "", GetSetting("UnivFilter", "Keys", W, "none")
+    ' 끈 키는 겹침으로 치지 않는다
+    LogShim.AssertEq "cm_ko_off_twice", "", modShortcuts.SetKey(Q, "")
+    LogShim.AssertEq "cm_ko_back", "", modShortcuts.SetKey(Q, "^+Q")
+    LogShim.AssertEq "cm_ko_back_cleared", "none", GetSetting("UnivFilter", "Keys", Q, "none")
+    ' 끈 키와 틀린 저장값이 있어도 걸고 풀기가 오류 없이 끝난다
+    SaveSetting "UnivFilter", "Keys", Q, "{없는키}"
+    modShortcuts.BindKeys True
+    modShortcuts.BindKeys False
+
+    LogShim.AssertEq "cm_ko_code_csq", "^+Q", modShortcuts.KeyFromCode(vbKeyQ, 3)
+    LogShim.AssertEq "cm_ko_code_casw", "^%+W", modShortcuts.KeyFromCode(vbKeyW, 7)
+    LogShim.AssertEq "cm_ko_code_cq", "^q", modShortcuts.KeyFromCode(vbKeyQ, 2)
+    LogShim.AssertEq "cm_ko_code_a1", "%1", modShortcuts.KeyFromCode(vbKey1, 4)
+    LogShim.AssertEq "cm_ko_code_f12", "^+{F12}", modShortcuts.KeyFromCode(vbKeyF12, 3)
+    LogShim.AssertEq "cm_ko_code_plain", "", modShortcuts.KeyFromCode(vbKeyQ, 1)
+    LogShim.AssertEq "cm_ko_code_modifier", "", modShortcuts.KeyFromCode(vbKeyControl, 2)
+    LogShim.AssertEq "cm_ko_code_other", "", modShortcuts.KeyFromCode(vbKeyHome, 2)
+    LogShim.AssertEq "cm_ko_label", "Ctrl+Alt+Shift+Q", modShortcuts.KeyLabel("^%+Q")
+    LogShim.AssertEq "cm_ko_label_lower", "Ctrl+Q", modShortcuts.KeyLabel("^q")
+    LogShim.AssertEq "cm_ko_label_f", "Ctrl+Shift+F12", modShortcuts.KeyLabel("^+{F12}")
+    LogShim.AssertEq "cm_ko_label_off", "(끔)", modShortcuts.KeyLabel("")
+Cleanup:
+    RestoreKey Q, priorQ
+    RestoreKey W, priorW
+    modShortcuts.BindKeys True
+    Exit Sub
+Fail:
+    LogShim.AssertEq "cm_ko_error", "", Err.Description
+    Resume Cleanup
+End Sub
+
+' @desc 단축키 바꾸기 창이 기능 열 줄과 지금 키를 보이고 닫으면 키를 다시 거는지 검증함
+Public Sub Test_CM_KeysForm()
+    Dim frm As frmKeys, lst As Object
+    Set frm = New frmKeys
+    On Error GoTo Fail
+    Set lst = frm.Controls("lstKeys")
+    LogShim.AssertEq "cm_kf_rows", 10, lst.ListCount
+    LogShim.AssertEq "cm_kf_name", "행 거르기 (포함, 새검색)", lst.List(0, 0)
+    LogShim.AssertEq "cm_kf_key", modShortcuts.KeyLabel(modShortcuts.KeyBindings()(0)(0)), lst.List(0, 1)
+    LogShim.AssertEq "cm_kf_selected", 0, lst.ListIndex
+Cleanup:
+    Unload frm
+    Exit Sub
+Fail:
+    LogShim.AssertEq "cm_kf_error", "", Err.Description
+    Resume Cleanup
+End Sub
+
+Private Sub RestoreKey(ByVal sMacro As String, ByVal sPrior As String)
+    On Error Resume Next ' 저장값이 없으면 DeleteSetting이 오류다
+    If sPrior = "none" Then
+        DeleteSetting "UnivFilter", "Keys", sMacro
+    Else
+        SaveSetting "UnivFilter", "Keys", sMacro, sPrior
+    End If
 End Sub
 
 ' @desc 거르기 키 넷의 처리기를 매크로로 불러 저마다 포함/제외와 새검색/결과내대로 거르는지 검증함

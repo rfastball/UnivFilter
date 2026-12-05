@@ -86,7 +86,8 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 - **결과내는 지금 보이는 표 안에서 거른다**(`RunFilter`의 `bStack`): 보이는 행만 새 시트에 복사해 거른 것과 같다. 보이는 행에서 다시 맞추고(`clsColAsset.VisibleOnly`) 남길 행의 표기를 이 열의 조건으로 건다(다른 열 조건은 그대로, 행을 직접 숨기지 않는다). 건 뒤 전에 안 보이던 행이 나타나면 그대로 두고 경고한다(값 목록 아닌 조건이 풀림/손으로 숨긴 행). 열에는 있지만 숨은 행에만 있는 값은 없는 값과 따로 알린다. 회귀 소유자: `Test_Stack`.
 - 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 걸지 않았거나(남는 행 없음)/오류/빈 클립보드면 켰던 필터를 끈다. 창은 그 창이 켠 필터를 걸린 조건 없이 닫으면 끈다(B2, `PrepareFilterForm`/`ReleaseAutoFilter`). 같은 시트에 열린 다른 창이 있으면 그 창에 넘긴다(시트가 지워진 창은 건너뛴다). Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
-- 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`이 `modShortcuts.KeyBindings`의 열 키를 걸고 SetupContextMenu, 해제는 Workbook_BeforeClose(같은 표).
+- 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`이 `modShortcuts.BindKeys True`로 `KeyBindings`의 키를 걸고 SetupContextMenu, 해제는 Workbook_BeforeClose(`BindKeys False`).
+  **단축키 바꾸기**: 기본 키는 `DefaultBindings`(키, 매크로, 기능 이름)이고 `KeyBindings`가 사용자 저장값(`GetSetting("UnivFilter", "Keys", 매크로 이름)`, 빈 문자열은 끈 키)으로 덮는다. 기본값과 같은 키는 저장하지 않는다(`SetKey`가 지운다). `SetKey`는 저장만 하고 우리 열 기능끼리 겹치는 키만 거절한다(Excel 자체 단축키와의 겹침은 알 길이 없다). 거는 일은 `BindKeys`뿐이다: `frmKeys`(행 거르기 설정 창의 옵션 `단축키 바꾸기...`, 모달)가 열릴 때 모두 풀고 닫힐 때 바뀐 키로 다시 건다. 틀린 저장값은 `BindKeys`가 오류 없이 건너뛴다. 받는 키는 `KeyFromCode`의 Ctrl/Alt가 든 글자, 숫자, F1~F12. `frmKeys`의 원본은 `forms/frmKeys.json`, `forms/frmKeys.vba`(`vbaloop form build --force`로 다시 만든다). 창에서 실제로 키를 눌러 잡는 것(Ctrl+Alt+Shift 조합 포함)은 손으로 확인한 기록이 없다. 회귀 소유자: `Test_CM_KeyOverride`, `Test_CM_KeysForm`.
   우클릭 메뉴는 네 줄: `값 목록으로 행 거르기...`(창) / `복사한 목록대로 행 순서 맞추기` / `복사한 머리글대로 열 맞추기` / `목록에서 이 열에 없는 값만 복사`.
   열린 통합 문서를 모두 닫으면 Excel이 VBA로 붙인 우클릭 메뉴를 지우므로(실측), `AppEvents_WorkbookActivate`가 매번 SetupContextMenu로 다시 붙인다(중복 없음은 Test_ContextMenu).
 
@@ -113,7 +114,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
-| `modShortcuts` | 단축키 표(`KeyBindings`)와 키 여섯 문장 + U의 처리기. 공용 몸통 `KeyFilter`, 없는 값 복사 `MissingCopy` |
+| `modShortcuts` | 단축키 표(`DefaultBindings`, 사용자 저장값을 덮은 `KeyBindings`)와 걸기/풀기(`BindKeys`), 키 바꾸기 부품(`SetKey`, `KeyFromCode`, `KeyLabel`), 키 여섯 문장 + U의 처리기. 공용 몸통 `KeyFilter`, 없는 값 복사 `MissingCopy` |
 | `modCompactCopy` | Ctrl+Shift+C 보이는 칸 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 칸 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 

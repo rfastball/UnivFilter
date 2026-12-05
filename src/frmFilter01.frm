@@ -17,7 +17,7 @@ Attribute VB_Exposed = False
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 필터 조건 입력 폼 UI와 위임 담당
-' @depends modFilterRun, modReport, FocusAPI, AutoCloseMsgAPI, modUnivFilter, modLogger
+' @depends modFilterRun, modReport, FocusAPI, AutoCloseMsgAPI, modUnivFilter, modLogger, frmKeys
 Option Explicit
 
 ' ==============================================================================
@@ -32,6 +32,7 @@ Private WithEvents lblCorrectionSwitch As MSForms.Label
 Private WithEvents lblCorrectionText As MSForms.Label
 Private WithEvents lblPasteOrderSwitch As MSForms.Label
 Private WithEvents lblPasteOrderText As MSForms.Label
+Private WithEvents lblKeys As MSForms.Label
 Private fraOptions As MSForms.Frame
 Private mCollapsedHeight As Single
 Private mFooterTop As Single
@@ -343,7 +344,11 @@ Private Sub BuildOptions()
     lblPasteOrderText.ControlTipText = "필터 결과 행을 목록 순서대로 정렬합니다. 행 순서가 실제로 바뀌며 " & _
         "Ctrl+Z로 되돌립니다. 정렬하면 값이 달라질 수 있는 수식이 있으면 정렬하지 않습니다. 포함·완전일치에서만 동작합니다."
     lblPasteOrderSwitch.ControlTipText = lblPasteOrderText.ControlTipText
-    fraOptions.Height = lblPasteOrderText.Top + lblPasteOrderText.Height + 4
+    Set lblKeys = AddOptionLabel("lblKeys", "단축키 바꾸기...", textLeft, _
+        lblPasteOrderText.Top + lblPasteOrderSwitch.Height + 6, fraOptions.Width - textLeft)
+    lblKeys.ForeColor = &H805000
+    lblKeys.ControlTipText = "기능마다 누를 키를 바꾸거나 끕니다."
+    fraOptions.Height = lblKeys.Top + lblKeys.Height + 4
     Set lblOptions = Me.Controls.Add("Forms.Label.1", "lblOptions", True)
     With lblOptions
         .Left = txtFilterValues.Left
@@ -429,6 +434,8 @@ End Sub
 
 Private Sub lblPasteOrderSwitch_Click(): TogglePasteOrder: End Sub
 Private Sub lblPasteOrderText_Click(): TogglePasteOrder: End Sub
+
+Private Sub lblKeys_Click(): frmKeys.Show: End Sub
 
 ' 공용 스타일 적용 헬퍼
 Private Sub SetLabelStyle(lbl As MSForms.Label, bgCol As Long, fontCol As Long, isBold As Boolean, borderCol As Long)
