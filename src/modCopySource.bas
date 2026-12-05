@@ -98,14 +98,29 @@ End Function
 
 ' 열 옮기기, 필터 켜기와 거르기는 복사 모드와 클립보드를 지운다(P17, P18, K5). 원본을 다시 복사하고,
 ' 원본을 모르면(다른 프로그램의 텍스트, 대상 범위 안의 원본) 텍스트만 되살린다.
+' bRead: 원래 텍스트를 읽었는지. 클립보드 읽기는 경합으로 실패할 수 있어(ClipboardAPI) 읽지 못한 텍스트로는 덮어쓰지 않는다.
 ' @desc 복사 원본과 모드, 원래 텍스트 받아 복사 상태를 되살림
-Public Sub RestoreCopy(ByVal src As Range, ByVal mode As Long, ByVal sClip As String)
+Public Sub RestoreCopy(ByVal src As Range, ByVal mode As Long, ByVal sClip As String, _
+                       Optional ByVal bRead As Boolean = True)
+    Dim cur As String, k As Long
     On Error Resume Next
-    If ClipboardAPI.GetClipboardText() = sClip Then Exit Sub
-    If Not src Is Nothing Then
-        If mode = xlCut Then src.Cut Else src.Copy
-        ' 거르기로 숨은 원본 행은 다시 복사하면 빠진다(K6) - 목록이 달라졌으면 텍스트로 되살린다
-        If ClipboardAPI.GetClipboardText() = sClip Then Exit Sub
+    ' 복사 모드가 남아 있으면 지워지지 않았다 - 텍스트 읽기에 기대지 않는다
+    If mode <> 0 Then
+        If Application.CutCopyMode = mode Then Exit Sub
     End If
+    If Not src Is Nothing Then
+        ' 다시 복사한 직후 감시 프로세스와 다투면 텍스트 형식이 없는 채로 남는다(실측) - 읽힐 때까지 세 번까지 복사한다
+        For k = 1 To 3
+            If mode = xlCut Then src.Cut Else src.Copy
+            If ClipboardAPI.TryGetClipboardText(cur, True) Then Exit For
+        Next k
+        ' 거르기로 숨은 원본 행은 다시 복사하면 빠진다(K6) - 목록이 달라졌으면 텍스트로 되살린다. 견줄 수 없으면 다시 복사한 채로 둔다
+        If k > 3 Or Not bRead Then Exit Sub
+    Else
+        ' 텍스트만 있던 클립보드는 지워지지 않는다(K7) - 읽지 못했으면 그대로 둔다
+        If Not bRead Then Exit Sub
+        If Not ClipboardAPI.TryGetClipboardText(cur) Then Exit Sub
+    End If
+    If cur = sClip Then Exit Sub
     If Len(sClip) > 0 Then ClipboardAPI.SetClipboardText sClip
 End Sub

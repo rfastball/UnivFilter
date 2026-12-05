@@ -31,11 +31,11 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     result("ScanNote") = ""
 
     ' 조건 적용뿐 아니라 계산 모드 대입(OptimizedMode)만으로도 복사 상태가 지워진다. 텍스트만 있던 클립보드는 지워지지 않는다(K7)
-    Dim copyMode As Long, copySrc As Range, copyText As String
+    Dim copyMode As Long, copySrc As Range, copyText As String, copyRead As Boolean
     copyMode = Application.CutCopyMode
     If copyMode <> 0 Then
         Set copySrc = modCopySource.LinkSource()
-        copyText = ClipboardAPI.GetClipboardText()
+        copyRead = ClipboardAPI.TryGetClipboardText(copyText, True)
     End If
 
     Dim originalCancelKey As XlEnableCancelKey
@@ -238,7 +238,7 @@ Cleanup:
         result("ErrMsg") = "설정 복원 오류 " & Err.Number & ": " & Err.Description
     End If
     On Error GoTo 0
-    If copyMode <> 0 Then modCopySource.RestoreCopy copySrc, copyMode, copyText
+    If copyMode <> 0 Then modCopySource.RestoreCopy copySrc, copyMode, copyText, copyRead
     Set RunFilter = result
     Application.EnableCancelKey = originalCancelKey
     Exit Function

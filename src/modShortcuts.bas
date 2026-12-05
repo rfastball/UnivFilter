@@ -69,7 +69,11 @@ Public Function KeyFilter(ByVal cell As Range, ByVal bExclude As Boolean, ByVal 
                           Optional ByVal bMatchOnly As Boolean = False, _
                           Optional ByVal bOrder As Boolean = False) As Object
     Dim sClip As String
-    sClip = ClipboardAPI.GetClipboardText()
+    ' 읽지 못한 클립보드를 빈 목록으로 알리지 않는다(복사 중이면 텍스트가 있어야 한다)
+    If Not ClipboardAPI.TryGetClipboardText(sClip, Application.CutCopyMode <> 0) Then
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "클립보드를 읽지 못했습니다. 다시 시도해 주세요.", 2, "UnivFilter 알림"
+        Exit Function
+    End If
     Dim rngBody As Range, rngArea As Range, lField As Long, sHeader As String, bAuto As Boolean
     If Not bMatchOnly Then bAuto = modUnivFilter.EnsureAutoFilter(cell)
     If Not modUnivFilter.ResolveFilterTarget(cell, rngBody, rngArea, lField, sHeader) Then

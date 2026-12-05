@@ -163,17 +163,17 @@ End Function
 ' 원본을 못 찾으면 텍스트만 되살린다(modCopySource.RestoreCopy).
 ' @desc 범위와 켜기 여부 받아 자동 필터를 켜거나 끄되 복사 상태를 유지함
 Public Sub SetAutoFilter(ByVal rng As Range, ByVal turnOn As Boolean)
-    Dim mode As Long, src As Range, sClip As String
+    Dim mode As Long, src As Range, sClip As String, bRead As Boolean
     mode = Application.CutCopyMode
     If mode <> 0 Then
         Set src = modCopySource.LinkSource()
-        sClip = ClipboardAPI.GetClipboardText()
+        bRead = ClipboardAPI.TryGetClipboardText(sClip, True)
     End If
     If turnOn Then rng.AutoFilter Else rng.Worksheet.AutoFilterMode = False
     If mode = 0 Then Exit Sub
     If Application.CutCopyMode <> 0 Then Exit Sub
     ' shortcut: Ctrl로 띄엄띄엄 고른 복사는 Link가 감싸는 사각형이라 사각형으로 다시 복사된다
-    modCopySource.RestoreCopy src, mode, sClip
+    modCopySource.RestoreCopy src, mode, sClip, bRead
 End Sub
 
 ' @desc 대상 셀 받아 본문/필터영역/필드/헤더 반환, 대상 없으면 False

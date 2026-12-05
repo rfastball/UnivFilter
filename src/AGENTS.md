@@ -81,7 +81,7 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 - 키 여섯 문장: 거르기 넷 Ctrl+Shift+Q(포함, 새검색)/W(제외, 새검색), Ctrl+Alt+Shift+Q(포함, 결과내)/W(제외, 결과내), 행 순서 맞춤 Ctrl+Shift+A, 없는 값 복사 Ctrl+Shift+E. 얇은 처리기가 `modShortcuts.KeyFilter`에 인자를 글자 그대로 넘긴다. 완전일치 고정, 창의 모드와 순서 정렬 값은 읽지도 바꾸지도 않고 자동보정만 따른다(`Test_KS_IsolationAndCopy`).
 - 행 순서 맞춤(`RunFilter`의 `bMatchOnly`+`bPasteOrder`): 필터는 그대로 두고 보이는 행을 목록 순서로 놓는다(목록에 없는 행은 원래 순서로 뒤). 필터 없는 일반 범위에서도 되고 필터를 켜지 않는다. 상태 표시줄 `행 순서 맞춤: 3건 찾음(4행), 없는 값 1건, 목록에 없는 96행은 뒤에`. 보이는 행에 맞는 값이 없거나 정렬을 거절하면 표는 그대로다(`Test_KS_RowOrder`).
 - 없는 값 복사(`modShortcuts.MissingCopy`): 목록에만 있는 값(열 전체 기준)을 클립보드에 넣는다. 표는 건드리지 않고, 0건이면 클립보드를 그대로 둔다. 알림은 상태 표시줄뿐(`Test_KS_MissingSame`).
-- 복사 상태는 `RunFilter`(키와 창 공통)가 들어올 때 읽어 두고 나갈 때 되살린다(`modCopySource.RestoreCopy`, 다시 복사한 텍스트가 다르면 텍스트로).
+- 복사 상태는 `RunFilter`(키와 창 공통)가 들어올 때 읽어 두고 나갈 때 되살린다(`modCopySource.RestoreCopy`, 다시 복사한 텍스트가 다르면 텍스트로). 클립보드 읽기는 경합으로 실패할 수 있어 읽었는지를 따로 받고(`ClipboardAPI.TryGetClipboardText`), 읽지 못한 텍스트로는 덮어쓰지 않는다.
 - **남는 행이 없으면 걸지 않는다(키와 창 공통)**: 맞는 값 0건(포함/제외), 또는 제외하면 남는 행이 없을 때 아무것도 적용하지 않고 알린다. 새검색은 열 전체 기준, 결과내는 지금 보이는 행 기준이다. 거르기는 없는 값을 클립보드에 쓰지 않는다.
 - **결과내는 지금 보이는 표 안에서 거른다**(`RunFilter`의 `bStack`): 보이는 행만 새 시트에 복사해 거른 것과 같다. 보이는 행에서 다시 맞추고(`clsColAsset.VisibleOnly`) 남길 행의 표기를 이 열의 조건으로 건다(다른 열 조건은 그대로, 행을 직접 숨기지 않는다). 건 뒤 전에 안 보이던 행이 나타나면 그대로 두고 경고한다(값 목록 아닌 조건이 풀림/손으로 숨긴 행). 열에는 있지만 숨은 행에만 있는 값은 없는 값과 따로 알린다. 회귀 소유자: `Test_Stack`.
 - 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 걸지 않았거나(남는 행 없음)/오류/빈 클립보드면 켰던 필터를 끈다. 창은 그 창이 켠 필터를 걸린 조건 없이 닫으면 끈다(B2, `PrepareFilterForm`/`ReleaseAutoFilter`). 같은 시트에 열린 다른 창이 있으면 그 창에 넘긴다(시트가 지워진 창은 건너뛴다). Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
@@ -165,7 +165,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   콤마 분해/등록 한도로 기각. 실 fixture 91k행 추가 비용: 일반 범위 붙여넣기 20/200/2000개 12/18/82ms, 표 17/48/113ms,
   가시 8.2만행이 3천 Area로 흩어진 최악 437ms. 많은 행이 옮겨지면 다음 필터 1회가 재스캔(+80ms).
 - 실패는 창의 옵션이면 필터를 유지한 채 `WarningMessage`로, 키면 `NoApplyMessage`로 안내하고, Esc(오류 18)만 RunFilter 중단으로 전파한다.
-- **실행 취소(Ctrl+Z, 키와 창 공통)**: 보조열 키에 원래 자리를 붙여 정렬 뒤 한 번 읽어 기억하고, `ShowResult`가 마지막에 `Application.OnUndo "행 순서 맞춤 취소"`를 건다. 되돌리기(`modApply.UndoRowOrder`)는 원래 자리로 다시 정렬한다. 정렬 직후와 대상 열의 값이나 보이는 행이 다르면 되돌리지 않고 알린다. 회귀 소유자: `Test_PasteOrder`, `Test_KS_RowOrderUndo`.
+- **실행 취소(Ctrl+Z, 키와 창 공통)**: 보조열 키에 원래 자리를 붙여 정렬 뒤 한 번 읽어 기억하고, `ShowResult`가 마지막에 `Application.OnUndo "행 순서 맞춤 취소"`를 건다. 되돌리기(`modApply.UndoRowOrder`)는 원래 자리로 다시 정렬한다. 정렬 직후와 대상 열의 값이나 보이는 행, 표/필터 범위 주소가 다르면 되돌리지 않고 알린다. 거절된 정렬은 앞의 되돌리기를 지우지 않는다. 보이는 행은 필터 범위로 정해 보조열에 쓴다(숨긴 오른쪽 열). 회귀 소유자: `Test_PasteOrder`, `Test_KS_RowOrderUndo`, `Test_KS_RowOrderGuards`.
 
 ## Conventions specific to this codebase
 

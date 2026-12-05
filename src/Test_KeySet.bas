@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_KeySet"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 거르기 키 넷과 행 순서 맞춤, 없는 값 복사의 격리/복사 상태/되돌리기 테스트 담당
-' @depends modShortcuts, modFilterRun, modApply, modUnivFilter, modReport, modCache, ClipboardAPI, LogShim
+' @depends modShortcuts, modFilterRun, modApply, modUnivFilter, modReport, modCache, modCopySource, ClipboardAPI, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_KeyTest"
@@ -287,6 +287,103 @@ Fail:
     Resume Cleanup
 End Sub
 
+' @desc 숨긴 오른쪽 열에서도 정렬과 되돌리기가 되고, 거절된 정렬이 앞의 되돌리기를 남기며, 표가 커지거나 시트가 보호되면 그대로 두는지 검증함
+Public Sub Test_KS_RowOrderGuards()
+    Dim ws As Worksheet, a As Worksheet, lo As ListObject, r As Object, s0 As String, sMsg As String, mode As Long, tag As String
+    Const LIST3 As String = "감" & vbLf & "사과" & vbLf & "배"
+    On Error GoTo Fail
+    ' 숨긴 오른쪽 열을 보조열로: 0 범위, 1 표(빈 열, 다른 열 조건), 2 표(값이 있는 열 - 열을 끼워 넣는 길)
+    For mode = 0 To 2
+        tag = "ks_guard_hidden" & mode
+        Set ws = UndoSheet(mode > 0)
+        If mode = 1 Then ws.ListObjects(1).Range.AutoFilter Field:=4, Criteria1:="서울"
+        If mode = 2 Then ws.Range("F1").Value2 = "옆"
+        ws.Columns(6).Hidden = True
+        s0 = Snap(ws)
+        ClipboardAPI.SetClipboardText LIST3
+        Set r = modShortcuts.KeyFilter(ws.Range("B2"), False, False, True, True)
+        LogShim.AssertEq tag & "_sorted", True, r("Sorted")
+        LogShim.AssertEq tag & "_order", IIf(mode = 1, "감,사과,사과,배,배,귤,포도,포도", _
+            "감,감,사과,사과,사과,배,배,귤,귤,포도,포도,망고"), Shown(ws, 13, 2)
+        LogShim.AssertEq tag & "_right", IIf(mode = 2, 1, 0), Application.WorksheetFunction.CountA(ws.Columns(6))
+        LogShim.AssertEq tag & "_still_hidden", True, ws.Columns(6).Hidden
+        LogShim.AssertEq tag & "_undo", True, modApply.UndoRowOrderCore(sMsg)
+        LogShim.AssertEq tag & "_same", s0, Snap(ws)
+    Next mode
+
+    ' 수식으로 거절된 다른 시트의 정렬은 앞 시트의 되돌리기를 지우지 않는다
+    Set a = UndoSheet(False)
+    s0 = Snap(a)
+    ClipboardAPI.SetClipboardText LIST3
+    Set r = modShortcuts.KeyFilter(a.Range("B2"), False, False, True, True)
+    Set ws = NewSheet("Src")
+    ws.Range("A1:A4").Value2 = Application.Transpose(Array("K", "배", "사과", "감"))
+    ws.Range("B1:B2").Value2 = Application.Transpose(Array("F", 1))
+    ws.Range("B3:B4").Formula = "=B2+1"
+    Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, False, True, True)
+    LogShim.AssertEq "ks_guard_refused", True, InStr(CStr(r("NoApplyMessage")), "수식") > 0
+    LogShim.AssertEq "ks_guard_refused_keeps_undo", True, modApply.UndoRowOrderCore(sMsg)
+    LogShim.AssertEq "ks_guard_refused_undo_same", s0, Snap(a)
+
+    ' 순서 맞춤 뒤 표에 행을 더하면 되돌리지 않고 표 크기도 그대로다
+    Set ws = UndoSheet(True)
+    Set lo = ws.ListObjects(1)
+    ClipboardAPI.SetClipboardText LIST3
+    Set r = modShortcuts.KeyFilter(ws.Range("B2"), False, False, True, True)
+    lo.ListRows.Add
+    LogShim.AssertEq "ks_guard_grow_refused", False, modApply.UndoRowOrderCore(sMsg)
+    LogShim.AssertEq "ks_guard_grow_msg", "행 순서 맞춤 뒤에 표가 바뀌어 되돌리지 않았습니다.", sMsg
+    LogShim.AssertEq "ks_guard_grow_size", "$A$1:$E$14", lo.Range.Address
+
+    ' 보호된 시트(필터 허용): 결과내는 엑셀의 보호 오류로, 순서 맞춤은 정렬 거절로 끝나고 표는 그대로다(전에는 보이는 행이 없다고 했다)
+    Set ws = KeySheet()
+    ws.Range("A1:B7").AutoFilter Field:=2, Criteria1:="<>3"
+    ws.Protect AllowFiltering:=True
+    ClipboardAPI.SetClipboardText "b" & vbLf & "a"
+    Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, True)
+    LogShim.AssertEq "ks_guard_prot_stack_ok", False, r("Ok")
+    LogShim.AssertEq "ks_guard_prot_stack_msg", True, InStr(CStr(r("ErrMsg")), "보호") > 0
+    LogShim.AssertEq "ks_guard_prot_stack_rows", "a,b,b,1000,d", Shown(ws, 7)
+    Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, False, True, True)
+    LogShim.AssertEq "ks_guard_prot_order_sorted", False, r("Sorted")
+    LogShim.AssertEq "ks_guard_prot_order_msg", True, InStr(CStr(r("NoApplyMessage")), "보호") > 0
+    LogShim.AssertEq "ks_guard_prot_order_rows", "a,b,b,1000,d", Shown(ws, 7)
+Cleanup:
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SHEET_NAME).Unprotect
+    On Error GoTo 0
+    DropAll
+    Exit Sub
+Fail:
+    LogShim.AssertEq "ks_guard_error", "", tag & ": " & Err.Description
+    Resume Cleanup
+End Sub
+
+' 클립보드 읽기 실패는 헤드리스로 일으키지 못해 읽었는지(bRead)를 직접 넘긴다
+' @desc 원래 텍스트를 읽지 못했어도 원본을 다시 복사해 복사 모드를 되살리고, 읽지 못한 텍스트로 덮어쓰지 않는지 검증함
+Public Sub Test_KS_RestoreUnread()
+    Dim src As Worksheet
+    On Error GoTo Fail
+    Set src = NewSheet("Src")
+    src.Range("A1:A2").Value2 = Application.Transpose(Array("p", "q"))
+    src.Range("A1:A2").Copy
+    Application.CutCopyMode = False
+    modCopySource.RestoreCopy src.Range("A1:A2"), xlCopy, "", False
+    LogShim.AssertEq "ks_unread_mode", True, (Application.CutCopyMode <> 0)
+    LogShim.AssertEq "ks_unread_text", "p" & vbCrLf & "q" & vbCrLf, ClipText()
+    ' 원본을 모르고 원래 텍스트도 읽지 못했으면 클립보드를 그대로 둔다
+    Application.CutCopyMode = False
+    ClipboardAPI.SetClipboardText "keep"
+    modCopySource.RestoreCopy Nothing, xlCopy, "", False
+    LogShim.AssertEq "ks_unread_nosrc", "keep", ClipText()
+Cleanup:
+    DropAll
+    Exit Sub
+Fail:
+    LogShim.AssertEq "ks_unread_error", "", Err.Description
+    Resume Cleanup
+End Sub
+
 ' 행 2..7: K a b c b 1000(#,##0) d, N 1..6. 필터 없는 일반 범위
 Private Function KeySheet() As Worksheet
     Dim ws As Worksheet
@@ -339,11 +436,11 @@ Private Function RunBody(ByVal b As Long, ByVal ws As Worksheet) As String
     RunBody = RunBody & "|" & Shown(ws, 7) & "|" & ws.AutoFilterMode
 End Function
 
-' 첫 열의 2행부터 lastRow까지 보이는 값
-Private Function Shown(ByVal ws As Worksheet, ByVal lastRow As Long) As String
+' col열(기본 첫 열)의 2행부터 lastRow까지 보이는 값
+Private Function Shown(ByVal ws As Worksheet, ByVal lastRow As Long, Optional ByVal col As Long = 1) As String
     Dim i As Long, s As String
     For i = 2 To lastRow
-        If Not ws.Rows(i).Hidden Then s = s & IIf(Len(s) > 0, ",", "") & CStr(ws.Cells(i, 1).Value2)
+        If Not ws.Rows(i).Hidden Then s = s & IIf(Len(s) > 0, ",", "") & CStr(ws.Cells(i, col).Value2)
     Next i
     Shown = s
 End Function
@@ -357,15 +454,10 @@ Private Function ColText(ByVal ws As Worksheet, ByVal firstRow As Long, ByVal la
     ColText = s
 End Function
 
-' 클립보드 감시 프로그램과 다투면 읽기가 가끔 빈 문자열이다(src/CLAUDE.md 클립보드 경합) - 비어 있으면 1초까지 다시 읽는다
+' 복사 중이면 텍스트가 있어야 한다 - 제품과 같은 읽기(형식이 없으면 잠깐 다시 읽는다)
 Private Function ClipText() As String
-    Dim t0 As Single
-    t0 = Timer
-    Do
-        ClipText = ClipboardAPI.GetClipboardText()
-        If Len(ClipText) > 0 Or Timer - t0 > 1 Then Exit Function
-        DoEvents
-    Loop
+    Dim s As String
+    If ClipboardAPI.TryGetClipboardText(s, Application.CutCopyMode <> 0) Then ClipText = s
 End Function
 
 Private Function NewSheet(ByVal suffix As String) As Worksheet

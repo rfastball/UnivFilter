@@ -137,8 +137,7 @@ End Function
 ' @desc 필터 영역/본문/자산/키 순번 받아 가시행을 순번대로 정렬 후 안내문 반환, 성공 시 빈 문자열
 Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As Range, _
                                   ByVal asset As clsColAsset, ByVal keyRank As Object) As String
-    mHasSortUndo = False
-    If Not asset.HasRendered Then Exit Function
+    If Not asset.HasRendered Then mHasSortUndo = False: Exit Function
     ' 표의 특정 칸이나 다른 행을 가리키는 수식은 정렬 뒤 다른 행의 값을 읽고 되돌릴 수도 없다(실측). 표 밖 수식은 보지 않는다.
     If Not SortSafeFormulas(Intersect(rngFilterArea, rngBody.EntireRow)) Then
         SortVisibleByRank = "정렬하면 값이 달라질 수 있는 수식이 표에 있어 목록 순서로 정렬하지 않았습니다."
@@ -155,7 +154,10 @@ Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As
         keys(i) = rank * m + i
     Next i
     SortVisibleByRank = SortByHelper(rngFilterArea, rngBody, keys, after)
-    If Len(SortVisibleByRank) > 0 Or n = 1 Then Exit Function
+    ' 거절되면 표가 그대로다 - 앞의 순서 맞춤은 계속 되돌릴 수 있게 둔다
+    If Len(SortVisibleByRank) > 0 Then Exit Function
+    mHasSortUndo = False
+    If n = 1 Then Exit Function
     ReDim mSortOrig(1 To n)
     For i = 1 To n
         If Not IsEmpty(after(i, 1)) Then mSortOrig(i) = after(i, 1) - Int(after(i, 1) / m) * m
@@ -188,9 +190,11 @@ Public Function UndoRowOrderCore(ByRef sMsg As String) As Boolean
     On Error GoTo Fail
     Set area = mSortWs.Range(mSortArea)
     Set body = mSortWs.Range(mSortBody)
+    sMsg = "행 순서 맞춤 뒤에 표가 바뀌어 되돌리지 않았습니다."
+    ' 표나 필터 범위의 크기가 바뀌었는데 기억한 주소로 되돌리면 표가 줄어든다
+    If LiveArea(area, body) <> mSortArea Then GoTo Done
     VisibleRowMask area, body, vis
     cur = body.Value2
-    sMsg = "행 순서 맞춤 뒤에 표가 바뀌어 되돌리지 않았습니다."
     For i = 1 To UBound(mSortOrig)
         If vis(i) = IsEmpty(mSortOrig(i)) Then GoTo Done
         If CStr(cur(i, 1)) <> CStr(mSortAfter(i, 1)) Then GoTo Done
@@ -211,6 +215,18 @@ Done:
 Fail:
     sMsg = "행 순서 맞춤을 되돌리지 못했습니다: " & Err.Description
     Resume Done
+End Function
+
+' 대상의 지금 주소: 표는 표 전체, 본문에 걸친 자동 필터 범위는 그 범위, 아니면 기억한 주소 그대로
+Private Function LiveArea(ByVal area As Range, ByVal body As Range) As String
+    Dim ws As Worksheet
+    Set ws = body.Worksheet
+    LiveArea = area.Address
+    If Not body.Cells(1).ListObject Is Nothing Then
+        LiveArea = body.Cells(1).ListObject.Range.Address
+    ElseIf ws.AutoFilterMode Then
+        If Not Intersect(ws.AutoFilter.Range, body) Is Nothing Then LiveArea = ws.AutoFilter.Range.Address
+    End If
 End Function
 
 ' keys(본문 행 번호)를 보이는 행의 보조열에 쓰고 그 열로 정렬한다. after: 정렬 뒤 보조열(숨은 행은 빈 칸)
@@ -243,7 +259,11 @@ Private Function SortByHelper(ByVal rngFilterArea As Range, ByVal rngBody As Ran
     owned = True
 
     Set bodyHelper = ws.Range(ws.Cells(rngBody.Row, helperCol), ws.Cells(rngBody.Row + rngBody.Rows.Count - 1, helperCol))
-    WriteVisible bodyHelper, keys
+    ' 보이는 행마다 순번이 들어가야 정렬한다 - 빠진 행이 있으면 정렬하지 않는다(되거나 안 되거나)
+    If Application.WorksheetFunction.CountA(bodyHelper) <> WriteVisible(rngFilterArea, rngBody, bodyHelper, keys) Then
+        SortByHelper = "보조 열에 순번을 쓰지 못해 목록 순서로 정렬하지 못했습니다."
+        GoTo Cleanup
+    End If
     If lo Is Nothing Then
         ' 생략한 인수는 시트에 기억된 마지막 정렬 설정을 따른다 - 좌우 정렬이 남아 있으면 행이 정렬되지 않는다(실측)
         rngFilterArea.Resize(, rngFilterArea.Columns.Count + 1).Sort _
@@ -335,27 +355,32 @@ Private Function RowSafe(ByVal sR1C1 As String) As Boolean
     RowSafe = True
 End Function
 
-' 가시 Area마다 그 행들의 키 조각만 쓴다. 단일 셀 SpecialCells는 시트 전체로 확장되므로 따로 처리.
-Private Sub WriteVisible(ByVal bodyHelper As Range, ByRef keys() As Variant)
-    Dim vis As Range, ar As Range, sl() As Variant, i As Long, off As Long
-    If bodyHelper.Cells.Count = 1 Then
-        If bodyHelper.EntireRow.Hidden Then Exit Sub
-        Set vis = bodyHelper
-    Else
-        On Error Resume Next
-        Set vis = bodyHelper.SpecialCells(xlCellTypeVisible)
-        On Error GoTo 0
-        If vis Is Nothing Then Exit Sub
-    End If
-    For Each ar In vis.Areas
-        off = ar.Row - bodyHelper.Row
-        ReDim sl(1 To ar.Rows.Count, 1 To 1)
-        For i = 1 To ar.Rows.Count
-            sl(i, 1) = keys(off + i)
-        Next i
-        ar.Value2 = sl
-    Next ar
-End Sub
+' 이어진 보이는 행마다 그 행들의 키 조각만 쓰고 쓴 행 수를 돌려준다. 보이는 행은 보조열이 아니라 필터 범위로 정한다
+' (숨긴 오른쪽 열을 보조열로 쓰면 그 열에는 보이는 셀이 없다).
+Private Function WriteVisible(ByVal rngFilterArea As Range, ByVal rngBody As Range, _
+                              ByVal bodyHelper As Range, ByRef keys() As Variant) As Long
+    Dim vis() As Boolean, sl() As Variant, i As Long, j As Long, k As Long
+    VisibleRowMask rngFilterArea, rngBody, vis
+    i = 1
+    Do While i <= UBound(vis)
+        If vis(i) Then
+            j = i
+            Do While j < UBound(vis)
+                If Not vis(j + 1) Then Exit Do
+                j = j + 1
+            Loop
+            ReDim sl(1 To j - i + 1, 1 To 1)
+            For k = i To j
+                sl(k - i + 1, 1) = keys(k)
+            Next k
+            bodyHelper.Cells(i, 1).Resize(j - i + 1).Value2 = sl
+            WriteVisible = WriteVisible + j - i + 1
+            i = j + 1
+        Else
+            i = i + 1
+        End If
+    Loop
+End Function
 
 ' @desc 영역의 모든 필터 조건을 해제함(Reset 모드)
 Public Sub ResetFilters(ByVal rngFilterArea As Range)
@@ -384,20 +409,24 @@ Public Sub VisibleRowMask(ByVal rngFilterArea As Range, ByVal rngBody As Range, 
     n = rngBody.Rows.Count
     ReDim visible(1 To n)
     c = VisibleColumn(rngFilterArea)
-    ' 한 셀의 SpecialCells는 시트 전체로 넓어지고, 열이 모두 숨으면 보이는 셀이 없다 - 행의 숨김을 하나씩 읽는다(드물다)
-    If n = 1 Or c = 0 Then
+    If n > 1 And c > 0 Then
+        c = rngFilterArea.Columns(c).Column
+        Set col = rngBody.Worksheet.Range(rngBody.Worksheet.Cells(rngBody.Row, c), _
+                                          rngBody.Worksheet.Cells(rngBody.Row + n - 1, c))
+        On Error Resume Next
+        Set vis = col.SpecialCells(xlCellTypeVisible)
+        On Error GoTo 0
+        ' 보이는 행이 하나도 없으면 1004다(모두 숨김)
+        If vis Is Nothing And Not rngBody.Worksheet.ProtectContents Then Exit Sub
+    End If
+    ' 한 셀의 SpecialCells는 시트 전체로 넓어지고, 열이 모두 숨으면 보이는 셀이 없고, 보호된 시트는 SpecialCells가 1004다
+    ' - 행의 숨김을 하나씩 읽는다(드물다)
+    If vis Is Nothing Then
         For i = 1 To n
             visible(i) = Not rngBody.Rows(i).EntireRow.Hidden
         Next i
         Exit Sub
     End If
-    c = rngFilterArea.Columns(c).Column
-    Set col = rngBody.Worksheet.Range(rngBody.Worksheet.Cells(rngBody.Row, c), _
-                                      rngBody.Worksheet.Cells(rngBody.Row + n - 1, c))
-    On Error Resume Next
-    Set vis = col.SpecialCells(xlCellTypeVisible)
-    On Error GoTo 0
-    If vis Is Nothing Then Exit Sub
     For Each ar In vis.Areas
         off = ar.Row - rngBody.Row
         For i = 1 To ar.Rows.Count
