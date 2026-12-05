@@ -25,13 +25,13 @@ Public Sub VisiblePaste()
     ' Esc는 PasteVisible이 오류 18로 받아 되돌린다 - 그 앞뒤의 선택/알림에서는 VBA 중단 대화상자가 뜨지 않게 막는다
     Application.EnableCancelKey = xlDisabled
     If TypeName(Selection) <> "Range" Then
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "셀을 선택한 뒤 실행해 주세요.", 1, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "셀을 선택한 뒤 실행해 주세요.", 1
     ElseIf PasteVisible(ActiveCell, ClipboardAPI.GetClipboardText(), sMsg) Then
         mLastRange.Select
         modReport.ShowStatusBar sMsg
-        Application.OnUndo "보이는 행 붙여넣기 취소", Utilities.MacroRef("modVisiblePaste.UndoVisiblePaste")
+        Application.OnUndo "보이는 칸 붙여넣기 취소", Utilities.MacroRef("modVisiblePaste.UndoVisiblePaste")
     ElseIf Len(sMsg) > 0 Then
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 2, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 2
     End If
     Application.EnableCancelKey = prevKey
 End Sub
@@ -107,7 +107,7 @@ Recover:
     Application.EnableCancelKey = prevKey
 End Function
 
-' @desc 마지막 보이는 행 붙여넣기의 대상 셀 값과 표시 형식을 되돌림
+' @desc 마지막 보이는 칸 붙여넣기의 대상 셀 값과 표시 형식을 되돌림
 Public Sub UndoVisiblePaste()
     Dim prevScreen As Boolean, prevCalc As XlCalculation, prevKey As XlEnableCancelKey, sErr As String
     If Not mHasUndo Then Exit Sub
@@ -128,9 +128,9 @@ Done:
     Application.EnableCancelKey = prevKey
     On Error GoTo 0
     If Len(sErr) = 0 Then
-        modReport.ShowStatusBar "보이는 행 붙여넣기를 취소했습니다."
+        modReport.ShowStatusBar "보이는 칸 붙여넣기를 취소했습니다."
     Else
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sErr, 3, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sErr, 3
     End If
     Exit Sub
 Fail:

@@ -174,7 +174,7 @@ Friend Sub MaskMatchKeys(ByRef keys() As String, ByRef visible() As Boolean)
 End Sub
 
 ' @desc 단일 키의 렌더키 1패스 멤버십 행수 반환, 열의 실제 표기를 spellingsOut에 기록
-' dict 해싱 없는 StrComp 직비교(실측 91k행 ~10ms) - 퀵필터 지배 사례(토큰 1개) 전용.
+' dict 해싱 없는 StrComp 직비교(실측 91k행 ~10ms) - 행 거르기 키 지배 사례(토큰 1개) 전용.
 ' spellingsOut은 ScanCount의 keyDict 값과 같은 꼴(미발견이면 빈 문자열).
 Public Function ScanOne(ByVal key As String, ByRef spellingsOut As String) As Long
     Dim n As Long, i As Long, last As String

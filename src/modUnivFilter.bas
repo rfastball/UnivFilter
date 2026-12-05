@@ -48,7 +48,7 @@ Public Sub OpenFilterForm(ByVal targetCell As Range, Optional ByVal atCursor As 
     Dim frm As frmFilter01
     Set frm = PrepareFilterForm(targetCell)
     If frm Is Nothing Then
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup NoTargetMessage(targetCell), 2, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup NoTargetMessage(targetCell), 2
         Exit Sub
     End If
     If atCursor Then

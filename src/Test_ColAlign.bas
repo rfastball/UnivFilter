@@ -456,7 +456,7 @@ Public Sub Test_CA_RestoreCopy()
     LogShim.AssertEq "ca_copy_in_mode", "0", CStr(CLng(Application.CutCopyMode))
     LogShim.AssertEq "ca_copy_in_text", clip, ClipboardAPI.GetClipboardText()
 
-    ' 텍스트만 있던 클립보드(다른 프로그램, 압축 복사)
+    ' 텍스트만 있던 클립보드(다른 프로그램, 보이는 칸 복사)
     Set ws = Prep("plain")
     Set area = ws.Range("A1:E6")
     clip = "memo" & vbCrLf
@@ -486,7 +486,7 @@ Public Sub Test_CA_Handler()
     DropSheet
 End Sub
 
-' 열린 필터 창은 머리글 셀 Range를 쥐고 실행 때 대상을 다시 해석한다(frmFilter01.RunCurrentFilter).
+' 열린 행 거르기 설정 창은 머리글 셀 Range를 쥐고 실행 때 대상을 다시 해석한다(frmFilter01.RunCurrentFilter).
 ' @desc 쥐고 있던 머리글 셀 Range가 옮겨진 열을 따라가는지 검증함
 Public Sub Test_CA_RangeFollowsMove()
     Dim ws As Worksheet, hdr As Range

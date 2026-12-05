@@ -19,16 +19,16 @@ Public Sub CompactCopy()
     Application.EnableCancelKey = xlDisabled
     On Error GoTo Fail
     If TypeName(Selection) <> "Range" Then
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "셀을 선택한 뒤 실행해 주세요.", 1, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "셀을 선택한 뒤 실행해 주세요.", 1
         GoTo Done
     End If
     sText = CompactText(Selection, nRows, nCols)
     If nRows = 0 Then
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "복사할 보이는 셀이 없습니다.", 1, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "복사할 보이는 셀이 없습니다.", 1
     ElseIf ClipboardAPI.SetClipboardText(sText) Then
-        modReport.ShowStatusBar "압축 복사: " & nRows & "행 x " & nCols & "열"
+        modReport.ShowStatusBar "보이는 칸 복사: " & nRows & "행 x " & nCols & "열"
     Else
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "클립보드에 쓰지 못했습니다. 다시 시도해 주세요.", 2, "오류"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "클립보드에 쓰지 못했습니다. 다시 시도해 주세요.", 2
     End If
 Done:
     Application.EnableCancelKey = prevKey
@@ -36,7 +36,7 @@ Done:
 Fail:
     ' Esc 중단은 Excel 기본 동작처럼 조용히 끝낸다
     If Err.Number <> 18 Then
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "압축 복사에 실패했습니다: " & Err.Description, 3, "오류"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "보이는 칸 복사에 실패했습니다: " & Err.Description, 3
     End If
     Resume Done
 End Sub

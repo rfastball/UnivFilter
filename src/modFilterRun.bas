@@ -206,7 +206,7 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
             End If
         End If
     ElseIf vis >= 0 And vis <> expectedRows Then
-        result("SelfCheckNote") = "적용 결과(" & vis & "행)가 기대(" & _
+        result("SelfCheckNote") = "검증 경고: 적용 결과(" & vis & "행)가 기대(" & _
                                   expectedRows & "행)와 다릅니다."
         Log "RunFilter: 자가검증 불일치 vis=" & vis & " expected=" & expectedRows, lvlWarning
     End If
@@ -250,7 +250,12 @@ Fail:
         ' Esc 중단은 Excel 기본 동작처럼 알림 없이 끝낸다 - ErrMsg를 비워 호출부가 팝업을 띄우지 않는다
         Log "RunFilter: 사용자 중단", lvlInfo
     Else
-        result("ErrMsg") = "오류 " & Err.Number & ": " & Err.Description
+        ' 이 코드가 올린 오류(vbObjectError 기반)는 설명만 보인다. Excel이 낸 런타임 오류는 번호를 남긴다
+        If Err.Number >= vbObjectError And Err.Number < vbObjectError + 65536 Then
+            result("ErrMsg") = Err.Description
+        Else
+            result("ErrMsg") = "오류 " & Err.Number & ": " & Err.Description
+        End If
         Log "RunFilter: " & result("ErrMsg"), lvlError
     End If
     Resume Cleanup

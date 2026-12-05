@@ -19,8 +19,9 @@ Private Const MB_SETFOREGROUND As Long = &H10000
 ' ------------------------------------------------------------------------------
 ' [Utility] 자동 닫힘 메시지 팝업
 ' ------------------------------------------------------------------------------
+' 제목은 언제나 제품 이름 하나다 - 알림의 종류는 본문으로 가른다
 ' @desc 메시지를 지정한 초 뒤 저절로 닫히는 알림 창으로 띄움
-Public Sub AutoCloseMsgBox_Popup(msg As String, Optional sec As Long = 1, Optional title As String = "알림")
-    MessageBoxTimeout 0, msg, title, MB_ICONINFO + MB_TOPMOST + MB_SETFOREGROUND, 0, sec * 1000
+Public Sub AutoCloseMsgBox_Popup(msg As String, Optional sec As Long = 1)
+    MessageBoxTimeout 0, msg, "UnivFilter", MB_ICONINFO + MB_TOPMOST + MB_SETFOREGROUND, 0, sec * 1000
 End Sub
     

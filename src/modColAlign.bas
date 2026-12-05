@@ -63,13 +63,13 @@ Public Sub ColAlign()
         modReport.ShowStatusBar sMsg
         Application.OnUndo "열 맞춤 취소", Utilities.MacroRef("modColAlign.UndoAlign")
     Else
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 3, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 3
     End If
 Done:
     Application.EnableCancelKey = prevKey
     Exit Sub
 Fail:
-    AutoCloseMsgAPI.AutoCloseMsgBox_Popup "열 맞춤에 실패했습니다: " & Err.Description, 3, "오류"
+    AutoCloseMsgAPI.AutoCloseMsgBox_Popup "열 맞춤에 실패했습니다: " & Err.Description, 3
     Resume Done
 End Sub
 
@@ -320,7 +320,7 @@ Public Sub UndoAlign()
     If UndoCore(sMsg) Then
         modReport.ShowStatusBar sMsg
     ElseIf Len(sMsg) > 0 Then
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 3, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 3
     End If
 End Sub
 
@@ -357,7 +357,7 @@ Fail:
 End Function
 
 Private Sub Notify(ByVal sMsg As String)
-    AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 2, "UnivFilter 알림"
+    AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 2
 End Sub
 
 Private Sub AddName(ByVal out As Collection, ByVal v As Variant)

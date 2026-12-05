@@ -149,8 +149,8 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 커서는 변경하지 않는다. 회귀 소유자는 Test_PL_RestoresSettings이며 실제 키 및 재중단
 검증 기록은 [중단 복원 검증](docs/tasks/2026-10-22_interrupt_restore.md)에 있다.
 
-나머지 진입점도 같은 방식(xlErrorHandler -> 오류 18)이다. 보이는 행 붙여넣기(`PasteVisible`)는 중단되면
-스냅숏으로 되돌리고(스냅숏을 찍다 끊기면 되돌리지 않고 이전 실행 취소도 버린다), 압축 복사(`CompactText`)는
+나머지 진입점도 같은 방식(xlErrorHandler -> 오류 18)이다. 보이는 칸 붙여넣기(`PasteVisible`)는 중단되면
+스냅숏으로 되돌리고(스냅숏을 찍다 끊기면 되돌리지 않고 이전 실행 취소도 버린다), 보이는 칸 복사(`CompactText`)는
 복사 모드/화면 갱신을 정리한다(영역별 `Range.Copy`가 이미 클립보드를 덮었으므로 클립보드는 빈 채로 남는다).
 둘 다 Excel 기본 동작처럼 알림 없이 조용히 끝난다.
 두 단축키 핸들러는 그 앞뒤의 선택/알림 구간을 xlDisabled로 막는다. 폼 프리웜은 오류 18을 조용히 넘긴다.
@@ -173,8 +173,8 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/자동 필터 켜기/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_PasteOrder/G_OpenForms, 자동보정 설정 `ValueCorrection`(SaveSetting, 기본 켬) |
 | `modShortcuts` | 단축키 표(`KeyBindings`)와 키 여섯 문장 + U의 처리기 (대상/폼은 modUnivFilter 공용 진입점에 위임). 공용 몸통 `KeyFilter`(포함/제외, 새검색/결과내, 맞춰 보기만/순서를 인자 그대로 `RunFilter`에 넘김), 없는 값 복사 `MissingCopy` |
-| `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
-| `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
+| `modCompactCopy` | Ctrl+Shift+C 보이는 칸 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
+| `modVisiblePaste` | Ctrl+Shift+V 보이는 칸 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 | `modColAlign` | Ctrl+Shift+H 열 맞춤: 복사한 머리글 목록의 열만 보이게 하고 그 순서로 표 앞쪽에 잘라 끼워 넣음, 자체 실행 취소(OnUndo) 제공 |
 | `modCopySource` | 엑셀 복사 원본 공용 부품: 클립보드 Link가 가리키는 원본 범위(`LinkSource`), 원본의 보이는 행 x 열 값(`SourceGrid`), 복사 상태 되살리기(`OutsideSource`/`RestoreCopy`). 붙여넣기/열 맞춤/자동 필터 켜기/행 거르기 키가 함께 쓴다 |
 
@@ -191,7 +191,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 ### 값 레인 계약
 
 - **자동보정 옵션**: 설정은 `modUnivFilter.ValueCorrection`(`SaveSetting`/`GetSetting`, 사용자 레지스트리,
-  저장값이 없으면 켬). 전역 변수 없이 쓸 때마다 읽어 Excel을 닫아도, 새 판을 깔아도 남는다. 폼과 퀵 필터가 공유한다.
+  저장값이 없으면 켬). 전역 변수 없이 쓸 때마다 읽어 Excel을 닫아도, 새 판을 깔아도 남는다. 폼과 행 거르기 키가 공유한다.
   `Execute`/`RunFilter`의 `bValueCorrection` 인자 기본값은 False 그대로다. OFF는 표시키만 매칭한다.
   폼 하단 옵션 안의 숫자·날짜 자동보정은 기존 Label 체크 표시로 구현한다. 테스트가 설정을 바꾸면 저장값(없었으면 없음)으로 되돌린다.
   부분일치에서는 옵션을 비활성화하고 값 보정을 하지 않는다.
@@ -243,7 +243,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 - 실패는 창의 옵션이면 필터를 유지한 채 `WarningMessage`로, 키면 `NoApplyMessage`로 안내한다(정렬 시점에는 RunFilter가 중단 키를 막고 있다. 직접 호출 시의 오류 18만 호출부로 전파).
 - **실행 취소(Ctrl+Z, 키와 창 공통)**: 보조열의 키를 `순번 x (행 수 + 1) + 원래 자리`로 써서 행마다 키가 다르고, 정렬 뒤 보조열을 한 번 읽어 행마다 원래 자리를 기억한다(10만 행에서 눈금 16 ms 아래). `ShowResult`가 정렬했으면 마지막에 `Application.OnUndo "행 순서 맞춤 취소"`를 건다. 되돌리기(`modApply.UndoRowOrder`/`UndoRowOrderCore`)는 원래 자리를 보이는 행의 보조열에 써서 같은 길로 다시 정렬한다(실측: 숨은 행을 포함한 값, 수식, 색, 숨김이 전과 같다 - `docs/reference/2026-12-05_stack_probe_findings.md`). 정렬 직후와 견주어 대상 열의 값이나 보이는 행, 표나 본문에 걸친 자동 필터 범위의 주소(행을 더하면 바뀐다 - 기억한 주소로 되돌리면 표가 줄어든다)가 바뀌었으면 되돌리지 않고 `행 순서 맞춤 뒤에 표가 바뀌어 되돌리지 않았습니다.`로 알린다. 거절된 정렬은 표가 그대로라 앞의 되돌리기를 지우지 않는다(거절된 실행 뒤에도 엑셀의 실행 취소 목록에 `행 순서 맞춤 취소`가 남는다 - 실측). 엑셀의 실행 취소 목록은 실행 취소 단추(`CommandBars.FindControl(ID:=128)`)의 펼침 목록으로 헤드리스에서 읽는다(`Test_CM_MenuActionsRun`). 10만 행: 순서 맞춤(맞추기 포함) 범위 361 ms/표 482 ms/보이는 조각 2만 889 ms, 되돌리기 118/185/720 ms. 실제 Ctrl+Z 키 입력과 창에 포커스가 있는 채의 Ctrl+Z는 재지 못했다. 회귀 소유자: `Test_PasteOrder`, `Test_KS_RowOrderUndo`, `Test_KS_RowOrderGuards`.
 
-### 압축 복사 계약 (docs/tasks/2026-12-01_multiarea_copy_probe.md)
+### 보이는 칸 복사 계약 (docs/tasks/2026-12-01_multiarea_copy_probe.md)
 
 - Excel은 다중 영역 복사의 텍스트/HTML/Biff12를 감싸는 사각형 전체로 렌더하고(사이 행 포함), 엑셀 안 붙여넣기만
   내부 원본 참조로 압축한다. 렌더는 Excel 소유의 지연 렌더라 형식 일부만 고칠 수 없다.
@@ -256,7 +256,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   복사 300회 중 약 3%가 열기 실패했다. `ClipboardAPI`는 열기를 2초 재시도하고(0.5초를 넘긴 경우가 있었다), 엑셀 복사 중인데
   텍스트 형식이 없으면 0.5초까지 다시 읽고 실패로 돌려준다(`TryGetClipboardText` - 다른 프로세스가 잡은 뒤 텍스트 형식이 없는 채로
   2초 넘게 남는 경우가 있었다, 실측 2026-12-06). 복사 직후 거르기/순서 맞춤 400회: 고치기 전 목록 못 읽음 3/복사 모드 잃음 9/
-  텍스트 다름 2, 고친 뒤 4/0/4(고친 뒤의 4는 처리기 전에 이미 텍스트 형식이 없던 복사로, 읽지 못했다고 알리고 그대로 둔 것). 압축 복사는 `Range.Copy`가
+  텍스트 다름 2, 고친 뒤 4/0/4(고친 뒤의 4는 처리기 전에 이미 텍스트 형식이 없던 복사로, 읽지 못했다고 알리고 그대로 둔 것). 보이는 칸 복사는 `Range.Copy`가
   반영되지 않아 이전 영역 내용이 남는 경우를 막으려고 Link(`[통합문서]시트!R1C1`)가 이 영역을 가리킬 때까지
   1초 동안 다시 복사한다. Link를 텍스트보다 먼저 확인해야 텍스트도 이 복사의 것이다.
 - **Link의 이름은 ANSI(실측)**: Excel은 Link를 ANSI로 쓰고 CP949에 없는 글자를 비슷한 글자 대체 없이 `?`로 바꾼다
@@ -268,7 +268,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   빈 줄이 붙는다. 그래서 통째 복사는 Link가 범위 또는 보이는 사각형이고 텍스트가 보이는 행 x 열과 꼭 맞을 때만 쓰고,
   아니면 `SpecialCells(xlCellTypeVisible)`의 완전히 보이는 조각마다 복사한다(필터 연속 범위는 통째 1회로 끝남).
 
-### 보이는 행 붙여넣기 계약 (docs/tasks/2026-12-01_filtered_paste_probe.md)
+### 보이는 칸 붙여넣기 계약 (docs/tasks/2026-12-01_filtered_paste_probe.md)
 
 - Excel의 여러 행 붙여넣기는 필터/수동 숨김/표, 엑셀 복사/외부 텍스트 모두 숨은 행을 덮어쓴다. 한 값 붙여넣기와
   채우기만 필터를 존중하고 수동 숨김은 무시한다. `modVisiblePaste`는 숨김 이유와 무관하게 활성 셀부터 보이는 행/열에만 쓴다.
@@ -340,6 +340,7 @@ v1.2.0부터 정식 기능이다. 실제 Ctrl+Z 키 입력, Ctrl+Shift+H 충돌,
 ## Conventions specific to this codebase
 
 - 주석·로그·사용자 문자열은 전부 **한국어**.
+- 기능 이름은 여섯이다(설계 `docs/tasks/2026-12-05_join_surface_design.md`의 "정할 것" 1번): 행 거르기(창은 행 거르기 설정), 행 순서 맞춤, 없는 값 복사, 열 맞춤, 보이는 칸 복사, 보이는 칸 붙여넣기. 상태 표시줄과 실행 취소 문구가 이 이름을 쓴다. 알림 창 제목은 `UnivFilter` 하나(`AutoCloseMsgBox_Popup`이 고정)이고 종류는 본문으로 가른다. 스스로 올린 오류(vbObjectError 기반)는 번호 없이 설명만 보인다.
 - 모듈 헤더/프로시저 `@desc`는 상위 `VBA_Projects/CLAUDE.md` §2 스키마를 따른다.
 - em dash(U+2014)/이모지 등 CP949 밖 문자 소스 사용 금지 — `vbaloop push`가 거부. 원화 기호는 `ChrW(8361)`.
 - VBA `And`/`Or`는 단락평가가 없다 — Null/Nothing 가드는 중첩 If로.

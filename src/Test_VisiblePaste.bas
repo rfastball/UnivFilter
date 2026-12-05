@@ -1,7 +1,7 @@
 Attribute VB_Name = "Test_VisiblePaste"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 보이는 행 붙여넣기의 대상/원본/실행 취소 계약 테스트 담당
+' @desc 보이는 칸 붙여넣기의 대상/원본/실행 취소 계약 테스트 담당
 ' @depends modVisiblePaste, modCopySource, modUnivFilter, modReport, ClipboardAPI, LogShim
 Option Explicit
 
@@ -223,6 +223,7 @@ Public Sub Test_VP_Undo()
     LogShim.AssertEq "vp_undo_fmt", "General", ws.Range("C2").NumberFormat
     LogShim.AssertEq "vp_undo_formula", "=1+1", ws.Range("C3").Formula
     LogShim.AssertEq "vp_undo_textnum", "001", ws.Range("C4").Value2
+    LogShim.AssertEq "vp_undo_status", "보이는 칸 붙여넣기를 취소했습니다.", CStr(Application.StatusBar)
     modReport.ClearStatusBar ' 예약된 상태바 소거를 지운다 - 남으면 테스트 뒤 닫힌 통합 문서를 Excel이 다시 연다
     DropSheet
 End Sub
@@ -244,7 +245,7 @@ Public Sub Test_VP_LossyLinkName()
     twin.Name = "UF_" & ChrW(&HE9) & ChrW(&H8BA2) & ChrW(&H62A5)
     ws.Range("B2:B3").Copy
     LogShim.AssertEq "vp_lossy_ambiguous", True, modCopySource.LinkSource() Is Nothing
-    ' 원본을 가릴 수 없어도 자동 필터를 켤 때 클립보드 텍스트는 남는다(퀵 필터가 그 뒤에 읽는다)
+    ' 원본을 가릴 수 없어도 자동 필터를 켤 때 클립보드 텍스트는 남는다(행 거르기 키가 그 뒤에 읽는다)
     Dim clip As String
     clip = ClipboardAPI.GetClipboardText()
     modUnivFilter.SetAutoFilter ws.Range("A1:C9"), True
@@ -295,6 +296,8 @@ Public Sub Test_VP_Handler()
     LogShim.AssertEq "vp_handler_cancelkey", CLng(key), CLng(Application.EnableCancelKey)
     LogShim.AssertEq "vp_handler_cells", "h1,_,h2,_,_,_,_,_", DumpC(ws)
     LogShim.AssertEq "vp_handler_selection", "$C$2,$C$4", Selection.Address
+    ' 엑셀의 실행 취소 목록(실행 취소 단추의 펼침 목록)에 올라 있어야 Ctrl+Z가 닿는다
+    LogShim.AssertEq "vp_handler_undo", "보이는 칸 붙여넣기 취소", UndoTop()
     ClipboardAPI.SetClipboardText "s1" & vbCrLf
     ws.Range("C6").Select
     modVisiblePaste.VisiblePaste
@@ -302,6 +305,14 @@ Public Sub Test_VP_Handler()
     modReport.ClearStatusBar ' 예약된 상태바 소거를 지운다 - 남으면 테스트 뒤 닫힌 통합 문서를 Excel이 다시 연다
     DropSheet
 End Sub
+
+' 실행 취소 단추(ID 128)의 펼침 목록 맨 위 항목, 없으면 빈 문자열
+Private Function UndoTop() As String
+    Dim c As Object
+    Set c = Application.CommandBars.FindControl(ID:=128)
+    On Error Resume Next   ' 목록이 비면 ListCount부터 오류다(실측)
+    If c.ListCount > 0 Then UndoTop = c.List(1)
+End Function
 
 ' C2:C9 값을 콤마로 잇고 빈칸은 밑줄로 적는다
 Private Function DumpC(ByVal ws As Worksheet) As String

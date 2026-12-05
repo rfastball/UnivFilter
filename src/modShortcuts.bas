@@ -71,7 +71,7 @@ Public Function KeyFilter(ByVal cell As Range, ByVal bExclude As Boolean, ByVal 
     Dim sClip As String
     ' 읽지 못한 클립보드를 빈 목록으로 알리지 않는다(복사 중이면 텍스트가 있어야 한다)
     If Not ClipboardAPI.TryGetClipboardText(sClip, Application.CutCopyMode <> 0) Then
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "클립보드를 읽지 못했습니다. 다시 시도해 주세요.", 2, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "클립보드를 읽지 못했습니다. 다시 시도해 주세요.", 2
         Exit Function
     End If
     Dim rngBody As Range, rngArea As Range, lField As Long, sHeader As String, bAuto As Boolean
@@ -81,7 +81,7 @@ Public Function KeyFilter(ByVal cell As Range, ByVal bExclude As Boolean, ByVal 
         If bMatchOnly Then Set rngArea = modUnivFilter.AutoFilterCandidate(cell)
         If rngArea Is Nothing Then
             If bAuto Then modUnivFilter.SetAutoFilter cell, False
-            AutoCloseMsgAPI.AutoCloseMsgBox_Popup modUnivFilter.NoTargetMessage(cell), 2, "UnivFilter 알림"
+            AutoCloseMsgAPI.AutoCloseMsgBox_Popup modUnivFilter.NoTargetMessage(cell), 2
             Exit Function
         End If
         lField = cell.Column - rngArea.Column + 1
@@ -89,7 +89,7 @@ Public Function KeyFilter(ByVal cell As Range, ByVal bExclude As Boolean, ByVal 
     End If
     If Trim(sClip) = "" Then
         If bAuto Then modUnivFilter.SetAutoFilter cell, False
-        AutoCloseMsgBox_Popup "클립보드가 비어 있습니다.", 1, "알림"
+        AutoCloseMsgBox_Popup "클립보드가 비어 있습니다.", 1
         Exit Function
     End If
 
@@ -119,7 +119,7 @@ Public Function MissingCopy(ByVal cell As Range) As String
     ElseIf modReport.CopyMissing(vMissing) Then
         MissingCopy = "없는 값 복사: " & result("InputCount") & "개 중 " & n & "건"
     Else
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "클립보드에 쓰지 못했습니다. 다시 시도해 주세요.", 2, "오류"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup "클립보드에 쓰지 못했습니다. 다시 시도해 주세요.", 2
     End If
 End Function
 

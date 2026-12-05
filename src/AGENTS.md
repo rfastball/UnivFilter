@@ -114,8 +114,8 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
 | `modShortcuts` | 단축키 표(`KeyBindings`)와 키 여섯 문장 + U의 처리기. 공용 몸통 `KeyFilter`, 없는 값 복사 `MissingCopy` |
-| `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
-| `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
+| `modCompactCopy` | Ctrl+Shift+C 보이는 칸 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
+| `modVisiblePaste` | Ctrl+Shift+V 보이는 칸 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 
 인프라(불변): `LogShim`(vbaloop 관리), `modLogger`(기본 OFF), Win32 shim 3종, `Utilities.OptimizedMode`.
 
@@ -130,7 +130,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 ### 값 레인 계약
 
 - **자동보정 옵션**: 설정은 `modUnivFilter.ValueCorrection`(`SaveSetting`/`GetSetting`, 사용자 레지스트리,
-  저장값이 없으면 켬). 전역 변수 없이 쓸 때마다 읽어 Excel을 닫아도, 새 판을 깔아도 남는다. 폼과 퀵 필터가 공유한다.
+  저장값이 없으면 켬). 전역 변수 없이 쓸 때마다 읽어 Excel을 닫아도, 새 판을 깔아도 남는다. 폼과 행 거르기 키가 공유한다.
   `Execute`/`RunFilter`의 `bValueCorrection` 인자 기본값은 False 그대로다. OFF는 표시키만 매칭한다.
   폼 하단 옵션 안의 숫자·날짜 자동보정은 기존 Label 체크 표시로 구현한다. 테스트가 설정을 바꾸면 저장값(없었으면 없음)으로 되돌린다.
   부분일치에서는 옵션을 비활성화하고 값 보정을 하지 않는다.
@@ -170,6 +170,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 ## Conventions specific to this codebase
 
 - 주석·로그·사용자 문자열은 전부 **한국어**.
+- 기능 이름은 여섯이다(설계 `docs/tasks/2026-12-05_join_surface_design.md`의 "정할 것" 1번): 행 거르기(창은 행 거르기 설정), 행 순서 맞춤, 없는 값 복사, 열 맞춤, 보이는 칸 복사, 보이는 칸 붙여넣기. 상태 표시줄과 실행 취소 문구가 이 이름을 쓴다. 알림 창 제목은 `UnivFilter` 하나(`AutoCloseMsgBox_Popup`이 고정)이고 종류는 본문으로 가른다. 스스로 올린 오류(vbObjectError 기반)는 번호 없이 설명만 보인다.
 - 모듈 헤더/프로시저 `@desc`는 상위 `VBA_Projects/CLAUDE.md` §2 스키마를 따른다.
 - em dash(U+2014)/이모지 등 CP949 밖 문자 소스 사용 금지 — `vbaloop push`가 거부. 원화 기호는 `ChrW(8361)`.
 - VBA `And`/`Or`는 단락평가가 없다 — Null/Nothing 가드는 중첩 If로.

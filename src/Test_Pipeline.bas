@@ -88,6 +88,9 @@ Public Sub Test_PL_CorrectionAndMissing()
     LogShim.AssertEq "pl_corr_default_on", True, modUnivFilter.ValueCorrection
     modUnivFilter.ValueCorrection = False
     Set frm = New frmFilter01
+    LogShim.AssertEq "pl_form_caption", "행 거르기 설정", frm.Caption
+    LogShim.AssertEq "pl_form_partial_caption", "부분일치", frm.lblMatchText.Caption
+    LogShim.AssertEq "pl_form_partial_tip", True, InStr(frm.lblMatchText.ControlTipText, "대한상사") > 0
     Dim panel As MSForms.Frame, box As MSForms.Label, compactHeight As Single, inputTop As Single
     Set panel = frm.Controls("fraOptions")
     Set box = panel.Controls("lblCorrectionSwitch")
@@ -369,14 +372,15 @@ Public Sub Test_PL_QuickLongValues()
     raw = ws.Range("A2").Value & vbLf & ws.Range("A3").Value & vbLf & ws.Range("A4").Value
     Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, raw, False, False, False)
     LogShim.AssertEq "pl_long_not_ok", False, r("Ok")
-    LogShim.AssertEq "pl_long_reason", True, InStr(r("ErrMsg"), "기존 필터를 유지") > 0
+    ' 스스로 올린 오류는 번호 없이 설명만 보인다(W6)
+    LogShim.AssertEq "pl_long_reason", "255자 초과 값만 3개 이상이어서 적용할 수 없습니다. 기존 필터를 유지합니다.", CStr(r("ErrMsg"))
     LogShim.AssertEq "pl_long_filter_preserved", oldCriteria, CStr(ws.AutoFilter.Filters(1).Criteria1)
 
     Set r = modFilterRun.RunFilter(ws.Range("A2:A5"), ws.Range("A1:A5"), 1, _
                                   "keep" & vbLf & ws.Range("A2").Value, False, False, False)
     LogShim.AssertEq "pl_long_partial_ok", True, r("Ok")
     LogShim.AssertEq "pl_long_warning", True, Len(r("WarningMessage")) > 0
-    LogShim.AssertEq "pl_long_selfcheck", True, Len(r("SelfCheckNote")) > 0
+    LogShim.AssertEq "pl_long_selfcheck", 1, InStr(r("SelfCheckNote"), "검증 경고: ")
     LogShim.AssertEq "pl_long_partial_visible", CLng(1), modApply.CountVisibleRows(ws.Range("A1:A5"))
 Cleanup:
     DropSheet

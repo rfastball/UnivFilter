@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} frmFilter01
-   Caption         =   "필터설정"
+   Caption         =   "행 거르기 설정"
    ClientHeight    =   3536
    ClientLeft      =   88
    ClientTop       =   424
@@ -88,6 +88,10 @@ Private Sub UserForm_Initialize()
     pIsExcludeMode = G_LastExcludeMode
     pIsStackMode = G_LastStackMode
     pIsPartialMatch = False ' 초기 매칭 모드는 완전일치로 고정
+    ' 디자이너의 글자(텍스트 포함 검색)를 덮는다 - "포함"은 모드 하나만 가리킨다
+    lblMatchText.Caption = "부분일치"
+    lblMatchText.ControlTipText = "칸 안에 그 글자가 들어 있기만 해도 찾습니다(상사로 대한상사를 찾습니다). 끄면 완전일치입니다."
+    lblMatchSwitch.ControlTipText = lblMatchText.ControlTipText
 
     Log "UserForm_Initialize: 상태 복원 (Exclude: " & pIsExcludeMode & ", Stack: " & pIsStackMode & ")", lvlDebug
 
@@ -171,14 +175,14 @@ Private Sub btnApply_Click()
     ' 1. 유효성 검사 (View Validation)
     If m_rngBody Is Nothing Or m_rngFilterArea Is Nothing Then
         Log "btnApply_Click: 필수 객체 누락", lvlError
-        MsgBox "대상 정보가 누락되었습니다.", vbCritical: Unload Me: Exit Sub
+        MsgBox "대상 정보가 누락되었습니다.", vbCritical, "UnivFilter": Unload Me: Exit Sub
     End If
 
     ' 2. 입력값 수집 (View -> Data)
     Dim sInputTxt As String: sInputTxt = Trim(txtFilterValues.text)
 
     If sInputTxt = "" Then
-        AutoCloseMsgBox_Popup "검색할 내용을 입력해주세요!", 1, "알림"
+        AutoCloseMsgBox_Popup "검색할 내용을 입력해주세요!", 1
         txtFilterValues.SetFocus
         Exit Sub
     End If
@@ -194,7 +198,7 @@ Private Sub btnApply_Click()
 
     lblInfo.Caption = oldCaption
 
-    ' 5. 결과 알림 (퀵 필터와 공용). 오류 안내 뒤에는 폼을 남겨 다시 입력받는다.
+    ' 5. 결과 알림 (행 거르기 키와 공용). 오류 안내 뒤에는 폼을 남겨 다시 입력받는다.
     modReport.ShowResult result
     If result("Ok") Then
         Log "RunFilter 성공: " & result("StatusMessage"), lvlInfo
@@ -209,7 +213,7 @@ Private Sub btnApply_Click()
     Exit Sub
 
 ErrorHandler:
-    MsgBox "Critical Error: " & Err.Description, vbCritical
+    MsgBox "행 거르기에 실패했습니다: " & Err.Description, vbCritical, "UnivFilter"
 End Sub
 
 ' @desc 원래 대상 열의 현재 범위를 해석하고 폼 설정으로 필터를 실행함
@@ -226,7 +230,7 @@ InvalidTarget:
     Dim result As Object
     Set result = CreateObject("Scripting.Dictionary")
     result("Ok") = False
-    result("ErrMsg") = "대상 표가 없거나 비어 있습니다. 대상 열에서 필터 창을 다시 열어 주세요."
+    result("ErrMsg") = "대상 표가 없거나 비어 있습니다. 대상 열에서 행 거르기 설정 창을 다시 열어 주세요."
     Set RunCurrentFilter = result
 End Function
 
@@ -328,7 +332,7 @@ Private Sub BuildOptions()
     lblCorrectionText.Top = lblCorrectionSwitch.Top + lblMatchText.Top - lblMatchSwitch.Top
     lblCorrectionText.ControlTipText = _
         "입력과 표시가 다르면 열의 서식으로 다시 찾습니다(1000 → 1,000). " & _
-        "반올림으로 다른 값도 선택될 수 있습니다. 퀵 필터에도 적용됩니다."
+        "반올림으로 다른 값도 선택될 수 있습니다. 행 거르기 키에도 적용됩니다."
     lblCorrectionSwitch.ControlTipText = lblCorrectionText.ControlTipText
     Dim nextTop As Single
     nextTop = lblCorrectionSwitch.Top + lblCorrectionSwitch.Height + 6

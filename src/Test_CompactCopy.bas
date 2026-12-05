@@ -1,7 +1,7 @@
 Attribute VB_Name = "Test_CompactCopy"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 압축 복사의 선택 모양별 텍스트 계약 테스트 담당
+' @desc 보이는 칸 복사의 선택 모양별 텍스트 계약 테스트 담당
 ' @depends modCompactCopy, modReport, ClipboardAPI, LogShim
 Option Explicit
 
@@ -72,7 +72,7 @@ Public Sub Test_CC_ExcelRendering()
     DropSheet
 End Sub
 
-' @desc 단축키 진입점이 클립보드에 압축 텍스트를 쓰고 복사 모드를 끄는지 검증함
+' @desc 단축키 진입점이 클립보드에 보이는 칸 텍스트를 쓰고 복사 모드를 끄는지 검증함
 Public Sub Test_CC_HandlerClipboard()
     Dim ws As Worksheet: Set ws = PrepSheet()
     Dim key As XlEnableCancelKey: key = Application.EnableCancelKey
@@ -82,6 +82,7 @@ Public Sub Test_CC_HandlerClipboard()
     LogShim.AssertEq "cc_handler_cancelkey", CLng(key), CLng(Application.EnableCancelKey)
     LogShim.AssertEq "cc_handler_clip", "a2" & vbCrLf & "a5" & vbCrLf, ClipboardAPI.GetClipboardText()
     LogShim.AssertEq "cc_handler_cutcopy", 0, CLng(Application.CutCopyMode)
+    LogShim.AssertEq "cc_handler_status", "보이는 칸 복사: 2행 x 1열", CStr(Application.StatusBar)
     modReport.ClearStatusBar ' 예약된 상태바 소거를 지운다 - 남으면 테스트 뒤 닫힌 통합 문서를 Excel이 다시 연다
     DropSheet
 End Sub

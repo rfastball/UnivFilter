@@ -175,7 +175,7 @@ Public Sub UndoRowOrder()
     If UndoRowOrderCore(sMsg) Then
         modReport.ShowStatusBar sMsg
     ElseIf Len(sMsg) > 0 Then
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 3, "UnivFilter 알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 3
     End If
 End Sub
 

@@ -160,23 +160,23 @@ End Function
 Public Sub ShowResult(ByVal result As Object)
     If Not result("Ok") Then
         ' Esc 중단은 ErrMsg가 비어 있다 - 알림 없음
-        If Len(result("ErrMsg")) > 0 Then AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("ErrMsg"), 3, "알림"
+        If Len(result("ErrMsg")) > 0 Then AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("ErrMsg"), 3
         Exit Sub
     End If
     If Len(result("NoApplyMessage")) > 0 Then
         ' 남는 행이 없어 걸지 않았다: 필터/클립보드 전부 원상태
-        AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("NoApplyMessage"), 2, "알림"
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("NoApplyMessage"), 2
     Else
         ShowStatusBar StatusLine(result)
         If Len(result("WarningMessage")) > 0 Then
-            AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("WarningMessage"), 3, "경고"
+            AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("WarningMessage"), 3
         End If
         If Len(result("SelfCheckNote")) > 0 Then
-            AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("SelfCheckNote"), 3, "검증 경고"
+            AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("SelfCheckNote"), 3
         End If
     End If
-    ' 최초 저속 스캔은 0건이어도 사후 안내한다(퀵은 폼이 없어 무표정 멈춤이 된다)
-    If Len(result("ScanNote")) > 0 Then AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("ScanNote"), 3, "스캔 안내"
+    ' 최초 저속 스캔은 0건이어도 사후 안내한다(키는 폼이 없어 무표정 멈춤이 된다)
+    If Len(result("ScanNote")) > 0 Then AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("ScanNote"), 3
     If Len(result("NoApplyMessage")) = 0 Then
         If Len(result("MissingMessage")) > 0 Then AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("MissingMessage"), 2
     End If
