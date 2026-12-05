@@ -123,9 +123,14 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 ```
 
 - 퀵 모드(Ctrl+Shift+Q, `modShortcuts.KeyFilter`): 항상 즉시 실행(완전일치/포함/초기화 고정). 키의 뜻은 누른 키만으로 정한다: 창의 순서 정렬(`G_PasteOrder`)은 읽지 않고 자동보정만 따른다.
-- **남는 행이 없으면 걸지 않는다(B1, 키와 창 공통 - `RunFilter`)**: 맞는 값이 0건이면(포함/제외 모두), 또는 제외했을 때 남는 행이 없으면(열의 값이 모두 목록에 있고 빈칸 행도 없음) 아무것도 적용하지 않고 `NoApplyMessage`를 `ShowResult`의 팝업으로 알린다. 다른 열의 조건도 그대로다. 판정은 열 전체 기준이라, 결과내에서 다른 열의 조건 때문에 보이는 행이 0이 되는 경우는 아직 막지 않는다(결과내의 새 방법, 다음 단위). 회귀 소유자: `Test_PL_NoRowsLeft`.
+- **남는 행이 없으면 걸지 않는다(B1, 키와 창 공통 - `RunFilter`)**: 맞는 값이 0건이면(포함/제외 모두), 또는 제외했을 때 남는 행이 없으면(열의 값이 모두 목록에 있고 빈칸 행도 없음) 아무것도 적용하지 않고 `NoApplyMessage`를 `ShowResult`의 팝업으로 알린다. 다른 열의 조건도 그대로다. 새검색의 판정은 열 전체 기준이고, 결과내는 지금 보이는 행 기준이다(아래). 회귀 소유자: `Test_PL_NoRowsLeft`, `Test_ST_NoApplyRepro`.
+- **결과내는 지금 보이는 표 안에서 거른다**(`RunFilter`의 `bStack`, 키와 창 공통, 설계 `docs/tasks/2026-12-05_join_surface_design.md`의 같은 이름 절, 실측 `docs/reference/2026-12-05_stack_probe_findings.md`): 결과는 지금 보이는 표만 새 시트에 복사해 새검색으로 거른 것과 같다.
+  1. 열 전체에서 맞춘다(없는 값과 0건 판정은 열 전체 기준). 2. 보이는 행(`modApply.VisibleRowMask`, 보이는 조각마다 표시 - 행마다 셀을 읽지 않는다)만 남긴 자산(`clsColAsset.VisibleOnly`, 숨은 행은 빈 표기)으로 다시 맞춘다. 자동보정도 보이는 행 기준이라 기준(복사해 거름)과 같다. 3. 보이는 행 가운데 남길 행(포함은 맞은 행, 제외는 맞지 않은 행)의 표기만 이 열의 조건으로 건다. 다른 열의 조건은 그대로이고 행을 직접 숨기지 않는다. 이 열에 걸려 있던 조건은 값 목록으로 바뀐다.
+  4. 건 뒤 보이는 행이 기대보다 많으면 그대로 두고 경고한다(`WarningMessage`, 결과내는 자가검증을 하지 않아 두 번 뜨지 않는다). 이 열에 값 목록 아닌 조건이 있었으면 `이 열의 {종류}가 풀렸습니다.` / `한 열에 {종류}와 값 필터를 함께 걸 수 없어, 숨어 있던 N행이 함께 보입니다.`(종류는 걸기 전에 읽은 `Filter.Operator`: 색 필터, 아이콘 필터, 숫자 조건 필터, 날짜 필터 - 경고 문장에만 쓰고 결과를 내거나 되돌리는 데 쓰지 않는다), 값 목록이거나 조건이 없던 열이면 `손으로 숨겨 둔 N행이 함께 보입니다.`(엑셀은 이 열의 조건을 바꿀 때 손으로 숨긴 행을 다시 보여 준다 - 실측 T).
+  5. 보이는 행에 맞는 값이 없으면(포함과 제외 모두) `목록의 값이 지금 보이는 행에는 없습니다.` / `필터는 그대로 두었습니다.`, 제외해서 보이는 행이 남지 않으면 새검색과 같은 제외 문구로 걸지 않는다.
+  알림: 열에는 있지만 숨은 행에만 있는 값을 없는 값 앞에 `다음 N건은 지금 숨은 행에만 있습니다:`로 나열한다(제외도 같다). 상태 표시줄 `행 거르기: N건 찾음(M행), 숨은 행에만 N건, 없는 값 N건` - 찾음과 제외 수는 보이는 행 기준, 없는 값은 열 전체 기준, 괄호는 건 뒤 실제로 보이는 행 수. 255자 넘는 값과 65,536개 한도는 새검색과 같은 규칙이고 남길 표기가 보이는 표기라 열 전체보다 적다(거부되면 표는 그대로). 10만 행 비용: 지금보다 45~190 ms 더(2026-12-05 같은 세션 대조). 헤드리스로 재지 못한 것: 머리글 단추의 날짜 묶음. 회귀 소유자: `Test_Stack`.
 - **거르기는 클립보드를 바꾸지 않는다**: 없는 값은 알림에 나열만 한다(`modReport.CopyMissing`은 없는 값 복사 키의 부품). `RunFilter`(키와 창 공통)가 들어올 때 복사 중이면 복사 모드/Link 원본/텍스트를 읽어 두고 나갈 때 `modCopySource.RestoreCopy`로 되살린다(0건/거절/오류도 같다). 조건 적용뿐 아니라 `OptimizedMode`의 계산 모드 대입만으로도 복사 상태가 지워지기 때문이다. 텍스트만 있던 클립보드는 아무도 지우지 않는다(K7). 다시 복사한 텍스트가 원래와 다르면(같은 시트에서 대상과 행이 겹친 원본은 숨은 행이 빠진다, K6) 텍스트로 되살리고 복사 모드는 0이 된다(실측). 회귀 소유자: `Test_PL_KeyRestoresCopy`, `Test_PL_FormRestoresCopy`.
-- 상태 표시줄: `행 거르기: 3건 찾음(4행), 없는 값 1건`(괄호는 건 뒤 지금 보이는 행 수, 결과내는 다른 열 조건까지 걸린 뒤), 제외는 `행 거르기: 3건 제외, 없는 값 1건`, 순서 정렬을 했으면 `, 목록 순서로 정렬`. 회귀 소유자: `Test_PL_StatusText`.
+- 상태 표시줄: `행 거르기: 3건 찾음(4행), 없는 값 1건`(괄호는 건 뒤 지금 보이는 행 수, 결과내는 다른 열 조건까지 걸린 뒤, 결과내는 `숨은 행에만 N건`이 없는 값 앞에 붙는다), 제외는 `행 거르기: 3건 제외, 없는 값 1건`, 순서 정렬을 했으면 `, 목록 순서로 정렬`. 회귀 소유자: `Test_PL_StatusText`.
 - 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 걸지 않았거나(남는 행 없음)/오류/빈 클립보드면 켰던 필터를 끈다. 창은 그 창이 켠 필터를 걸린 조건 없이 닫으면 끈다(B2, 켠 표시는 `modUnivFilter.PrepareFilterForm`, 끄기는 `frmFilter01.ReleaseAutoFilter`). 같은 시트에 열린 다른 창이 있으면 끄지 않고 끄는 일을 그 창에 넘긴다(시트가 지워진 창은 건너뛴다)(회귀 소유자 `Test_PL_FormAutoFilterOff`). Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사하고, 원본을 못 찾으면 텍스트만 되살린다(`modCopySource.RestoreCopy`, 회귀 소유자 `Test_VP_LossyLinkName`). 보호된 시트는 `CurrentRegion`부터 1004라(실측) 켜지 않고 `NoTargetMessage`가 보호 해제를 안내한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
 - 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V/H + SetupContextMenu), 해제는 Workbook_BeforeClose.
@@ -158,10 +163,10 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modMatch` | 2레인 매칭: 완전일치는 멤버십 스캔(행계수 부산물. 평범한 글자는 렌더키 텍스트 비교, 그 밖은 매칭 키), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr + 매칭 키가 같은 표기 더하기 |
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
 | `modTextKey` | 키와 검색어의 가장자리 ASCII 공백 다듬기(`TrimSpaces`), 평범한 글자 판별(`IsPlain`), 매칭 키(`MatchKey`/`FillMatchKeys` - Windows 정렬 키) |
-| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 65,536개 한도 거부, 조건 풀기, 가시행 계수, 목록 순서 정렬 |
+| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 65,536개 한도 거부, 조건 풀기, 가시행 계수와 행별 보임 표시(`VisibleRowMask`, 결과내), 목록 순서 정렬 |
 | `modReport` | 상태/없는 값/보정/경고 메시지 구성 + 없는 값 클립보드 복사(없는 값 복사 키용) + 결과 알림(`ShowResult` - 폼/퀵 공용) + 상태바 표시와 소거 예약(전 기능 공용) |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
-| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount, 매칭 키 판 ScanKeys) + 지연 매칭 키 배열(IsPlain이 False인 열만, 프리웜은 WarmMatchKeys) + 매칭 키가 같은 표기 묶음(AddKeyTwins, 부분일치용) |
+| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount, 매칭 키 판 ScanKeys) + 지연 매칭 키 배열(IsPlain이 False인 열만, 프리웜은 WarmMatchKeys) + 매칭 키가 같은 표기 묶음(AddKeyTwins, 부분일치용) + 숨은 행을 비운 사본(VisibleOnly, 결과내) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/자동 필터 켜기/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_PasteOrder/G_OpenForms, 자동보정 설정 `ValueCorrection`(SaveSetting, 기본 켬) |

@@ -79,7 +79,8 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 ```
 
 - 퀵 모드(Ctrl+Shift+Q, `modShortcuts.KeyFilter`): 항상 즉시 실행(완전일치/포함/초기화 고정). 창의 순서 정렬은 읽지 않고 자동보정만 따른다. 복사 상태는 `RunFilter`(키와 창 공통)가 들어올 때 읽어 두고 나갈 때 되살린다(`modCopySource.RestoreCopy`, 다시 복사한 텍스트가 다르면 텍스트로).
-- **남는 행이 없으면 걸지 않는다(키와 창 공통)**: 맞는 값 0건(포함/제외), 또는 제외하면 남는 행이 없을 때 아무것도 적용하지 않고 알린다(열 전체 기준, 결과내에서 다른 열 조건 때문에 0행이 되는 경우는 다음 단위). 거르기는 없는 값을 클립보드에 쓰지 않는다.
+- **남는 행이 없으면 걸지 않는다(키와 창 공통)**: 맞는 값 0건(포함/제외), 또는 제외하면 남는 행이 없을 때 아무것도 적용하지 않고 알린다. 새검색은 열 전체 기준, 결과내는 지금 보이는 행 기준이다. 거르기는 없는 값을 클립보드에 쓰지 않는다.
+- **결과내는 지금 보이는 표 안에서 거른다**(`RunFilter`의 `bStack`): 보이는 행만 새 시트에 복사해 거른 것과 같다. 보이는 행에서 다시 맞추고(`clsColAsset.VisibleOnly`) 남길 행의 표기를 이 열의 조건으로 건다(다른 열 조건은 그대로, 행을 직접 숨기지 않는다). 건 뒤 전에 안 보이던 행이 나타나면 그대로 두고 경고한다(값 목록 아닌 조건이 풀림/손으로 숨긴 행). 열에는 있지만 숨은 행에만 있는 값은 없는 값과 따로 알린다. 회귀 소유자: `Test_Stack`.
 - 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 걸지 않았거나(남는 행 없음)/오류/빈 클립보드면 켰던 필터를 끈다. 창은 그 창이 켠 필터를 걸린 조건 없이 닫으면 끈다(B2, `PrepareFilterForm`/`ReleaseAutoFilter`). 같은 시트에 열린 다른 창이 있으면 그 창에 넘긴다(시트가 지워진 창은 건너뛴다). Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
 - 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V + SetupContextMenu), 해제는 Workbook_BeforeClose.
@@ -101,10 +102,10 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modInputParse` | 토큰화(개행/탭, 콤마는 구분자 아님) + 값 후보 해석(통화/괄호음수/%/날짜) |
 | `modMatch` | 2레인 매칭: 완전일치는 렌더키 멤버십 스캔(행계수 부산물), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr |
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
-| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 조건 풀기, 가시행 계수, 목록 순서 정렬 |
+| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 조건 풀기, 가시행 계수와 행별 보임 표시(결과내), 목록 순서 정렬 |
 | `modReport` | 상태/없는 값/보정/경고 메시지 구성 + 없는 값 클립보드 복사(없는 값 복사 키용) |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
-| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(Displays/ValueMap/RowCountByKey) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) |
+| `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(Displays/ValueMap/RowCountByKey) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) + 숨은 행을 비운 사본(VisibleOnly, 결과내) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |

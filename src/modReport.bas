@@ -26,6 +26,13 @@ Public Function BuildMessages(ByVal outcome As Object, ByVal bExclude As Boolean
     Dim nMissing As Long
     nMissing = ArrCount(vMissing)
 
+    ' 결과내만 낸다: 열에는 있지만 지금 숨은 행에만 있는 값
+    Dim vHidden As Variant, nHidden As Long
+    If outcome.exists("HiddenOnly") Then
+        vHidden = outcome("HiddenOnly")
+        nHidden = ArrCount(vHidden)
+    End If
+
     Dim corrections As Object
     Set corrections = outcome("Corrections")
 
@@ -37,26 +44,16 @@ Public Function BuildMessages(ByVal outcome As Object, ByVal bExclude As Boolean
         s = outcome("MatchedCount") & "건 찾음"
         If visibleRows >= 0 Then s = s & "(" & visibleRows & "행)"
     End If
+    If nHidden > 0 Then s = s & ", 숨은 행에만 " & nHidden & "건"
     If nMissing > 0 Then s = s & ", 없는 값 " & nMissing & "건"
     If corrections.Count > 0 Then s = s & ", 자동보정 " & corrections.Count & "건"
     msgs("StatusMessage") = s
 
-    ' 없는 값 메시지 (포함 모드 전용)
-    If nMissing > 0 And Not bExclude Then
-        Dim m As String, i As Long, shown As Long
-        m = "다음 " & nMissing & "건은 이 열에 없습니다:" & vbCrLf
-        For i = LBound(vMissing) To UBound(vMissing)
-            If shown >= MISSING_PREVIEW_MAX Then
-                m = m & "... 외 " & (nMissing - shown) & "건" & vbCrLf
-                Exit For
-            End If
-            m = m & "- " & CStr(vMissing(i)) & vbCrLf
-            shown = shown + 1
-        Next i
-        msgs("MissingMessage") = m
-    Else
-        msgs("MissingMessage") = ""
-    End If
+    ' 숨은 행에만 있는 값을 먼저 둔다(필터를 풀어 볼 수 있는 쪽). 없는 값은 포함 모드 전용
+    Dim m As String
+    If nHidden > 0 Then m = ValueList("다음 " & nHidden & "건은 지금 숨은 행에만 있습니다:", vHidden)
+    If nMissing > 0 And Not bExclude Then m = m & ValueList("다음 " & nMissing & "건은 이 열에 없습니다:", vMissing)
+    msgs("MissingMessage") = m
 
     Dim vKey As Variant
     ' 자동보정 인라인 요약 (상태바용 한 줄 - 보정은 결정론 동작이라 결과가 곧 피드백,
@@ -135,6 +132,20 @@ Private Function QuotedMissingList(ByVal vMissing As Variant) As String
         fields(i) = t
     Next i
     QuotedMissingList = Join(fields, vbCrLf)
+End Function
+
+Private Function ValueList(ByVal head As String, ByVal v As Variant) As String
+    Dim m As String, i As Long, shown As Long
+    m = head & vbCrLf
+    For i = LBound(v) To UBound(v)
+        If shown >= MISSING_PREVIEW_MAX Then
+            m = m & "... 외 " & (ArrCount(v) - shown) & "건" & vbCrLf
+            Exit For
+        End If
+        m = m & "- " & CStr(v(i)) & vbCrLf
+        shown = shown + 1
+    Next i
+    ValueList = m
 End Function
 
 Private Function ArrCount(ByVal v As Variant) As Long
