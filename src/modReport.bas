@@ -154,7 +154,7 @@ Private Function ArrCount(ByVal v As Variant) As Long
     If ArrCount < 0 Then ArrCount = 0
 End Function
 
-' 폼과 퀵 필터 공용. 팝업은 실행 가능 정보(오류/걸지 않음/경고/없는 값)만 띄운다.
+' 폼과 키 공용(행 거르기, 행 순서 맞춤). 팝업은 실행 가능 정보(오류/걸지 않음/경고/없는 값)만 띄운다.
 ' 자동보정은 결정론 동작이라 결과가 곧 피드백 - 상태바 한 줄로만 알린다.
 ' @desc 결과 딕셔너리 받아 상태바와 알림 창으로 결과를 알림
 Public Sub ShowResult(ByVal result As Object)
@@ -180,11 +180,13 @@ Public Sub ShowResult(ByVal result As Object)
     If Len(result("NoApplyMessage")) = 0 Then
         If Len(result("MissingMessage")) > 0 Then AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("MissingMessage"), 2
     End If
+    ' OnUndo는 매크로의 마지막 동작이어야 뒤의 동작에 덮이지 않는다 - 키와 창이 함께 거치는 마지막 자리
+    If result("Sorted") Then Application.OnUndo "행 순서 맞춤 취소", Utilities.MacroRef("modApply.UndoRowOrder")
 End Sub
 
 ' @desc 결과 딕셔너리 받아 상태바 요약 반환, 보정 있으면 인라인 병기
 Public Function StatusLine(ByVal result As Object) As String
-    StatusLine = "행 거르기: " & result("StatusMessage")
+    StatusLine = result("Verb") & ": " & result("StatusMessage")
     If Len(result("CorrectionInline")) > 0 Then
         StatusLine = StatusLine & " | 보정: " & result("CorrectionInline")
     End If

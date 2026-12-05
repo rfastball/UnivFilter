@@ -1,8 +1,8 @@
 Attribute VB_Name = "modApply"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 표시 키 집합의 AutoFilter 적용 담당
-' @depends clsColAsset, modLogger, Utilities
+' @desc 표시 키 집합의 AutoFilter 적용과 행 순서 정렬 담당
+' @depends clsColAsset, modReport, modLogger, AutoCloseMsgAPI, Utilities
 Option Explicit
 
 Private Const SAFE_MAX_AREAS As Long = 1000
@@ -19,6 +19,13 @@ Private Const SAFE_MAX_AREAS As Long = 1000
 Private Const MAX_ITEM_LEN As Long = 255
 Private Const MAX_ITEMS As Long = 65536
 Private Const UNRANKED As Long = 2147483647   ' 순번 없는 가시행(겹침 필터 등)은 맨 뒤
+
+' 마지막 순서 정렬의 실행 취소 상태: 본문 행마다 원래 자리(숨은 행은 Empty), 정렬 직후의 대상 열 값
+Private mHasSortUndo As Boolean
+Private mSortWs As Worksheet
+Private mSortArea As String, mSortBody As String
+Private mSortOrig() As Variant
+Private mSortAfter As Variant
 
 ' bNoDrop: 배열 경로에서 255자 초과 항목이 탈락하면 적용 전에 거부(제외 모드 전용)
 ' displayKeys: 키가 조건에 넣을 표기인 Dictionary(값은 쓰지 않는다)
@@ -126,18 +133,92 @@ End Function
 '    표는 lo.Resize로 빈 오른쪽 열을 잠시 편입했다 되돌린다(실 fixture 91k: 8ms, ListColumns.Add/Delete는
 '    86ms). 오른쪽 열이 차 있으면 셀을 밀어내는 ListColumns.Add/Delete로 대체한다.
 
+' 되돌리기(Ctrl+Z)는 원래 자리를 키로 보이는 행을 다시 정렬한다(실측: 숨은 행을 포함한 값, 수식, 색, 숨김이 전과 같다).
 ' @desc 필터 영역/본문/자산/키 순번 받아 가시행을 순번대로 정렬 후 안내문 반환, 성공 시 빈 문자열
 Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As Range, _
                                   ByVal asset As clsColAsset, ByVal keyRank As Object) As String
+    mHasSortUndo = False
     If Not asset.HasRendered Then Exit Function
     ' 표의 특정 칸이나 다른 행을 가리키는 수식은 정렬 뒤 다른 행의 값을 읽고 되돌릴 수도 없다(실측). 표 밖 수식은 보지 않는다.
     If Not SortSafeFormulas(Intersect(rngFilterArea, rngBody.EntireRow)) Then
         SortVisibleByRank = "정렬하면 값이 달라질 수 있는 수식이 표에 있어 목록 순서로 정렬하지 않았습니다."
         Exit Function
     End If
+    ' 순번 뒤에 원래 자리를 붙여 행마다 키가 다르다: 정렬 뒤 보조열을 읽으면 행마다 원래 자리가 나온다
+    Dim n As Long, m As Double, keys() As Variant, i As Long, k As String, rank As Double, after As Variant
+    n = rngBody.Rows.Count
+    m = n + 1
+    ReDim keys(1 To n)
+    For i = 1 To n
+        k = asset.RowKey(i)
+        If keyRank.exists(k) Then rank = keyRank(k) Else rank = UNRANKED
+        keys(i) = rank * m + i
+    Next i
+    SortVisibleByRank = SortByHelper(rngFilterArea, rngBody, keys, after)
+    If Len(SortVisibleByRank) > 0 Or n = 1 Then Exit Function
+    ReDim mSortOrig(1 To n)
+    For i = 1 To n
+        If Not IsEmpty(after(i, 1)) Then mSortOrig(i) = after(i, 1) - Int(after(i, 1) / m) * m
+    Next i
+    Set mSortWs = rngBody.Worksheet
+    mSortArea = rngFilterArea.Address
+    mSortBody = rngBody.Address
+    mSortAfter = rngBody.Value2
+    mHasSortUndo = True
+End Function
+
+' @desc 마지막 행 순서 맞춤을 원래 순서로 되돌림 (OnUndo 콜백)
+Public Sub UndoRowOrder()
+    Dim sMsg As String
+    If UndoRowOrderCore(sMsg) Then
+        modReport.ShowStatusBar sMsg
+    ElseIf Len(sMsg) > 0 Then
+        AutoCloseMsgAPI.AutoCloseMsgBox_Popup sMsg, 3, "UnivFilter 알림"
+    End If
+End Sub
+
+' 보이는 행이 그때와 다르면 기억한 자리가 다른 행이다 - 엉뚱한 순서로 섞지 않는다
+' @desc 마지막 행 순서 맞춤을 되돌리고 성공 여부 반환, 표가 바뀌었으면 되돌리지 않고 False 반환
+Public Function UndoRowOrderCore(ByRef sMsg As String) As Boolean
+    Dim prevKey As XlEnableCancelKey, area As Range, body As Range, vis() As Boolean, cur As Variant, i As Long
+    If Not mHasSortUndo Then Exit Function
+    mHasSortUndo = False
+    prevKey = Application.EnableCancelKey
+    Application.EnableCancelKey = xlDisabled
+    On Error GoTo Fail
+    Set area = mSortWs.Range(mSortArea)
+    Set body = mSortWs.Range(mSortBody)
+    VisibleRowMask area, body, vis
+    cur = body.Value2
+    sMsg = "행 순서 맞춤 뒤에 표가 바뀌어 되돌리지 않았습니다."
+    For i = 1 To UBound(mSortOrig)
+        If vis(i) = IsEmpty(mSortOrig(i)) Then GoTo Done
+        If CStr(cur(i, 1)) <> CStr(mSortAfter(i, 1)) Then GoTo Done
+    Next i
+    Utilities.OptimizedMode True
+    If Len(SortByHelper(area, body, mSortOrig, cur)) > 0 Then
+        sMsg = "행 순서 맞춤을 되돌리지 못했습니다."
+    Else
+        sMsg = "행 순서 맞춤을 취소했습니다."
+        UndoRowOrderCore = True
+    End If
+Done:
+    On Error Resume Next
+    Utilities.OptimizedMode False
+    On Error GoTo 0
+    Application.EnableCancelKey = prevKey
+    Exit Function
+Fail:
+    sMsg = "행 순서 맞춤을 되돌리지 못했습니다: " & Err.Description
+    Resume Done
+End Function
+
+' keys(본문 행 번호)를 보이는 행의 보조열에 쓰고 그 열로 정렬한다. after: 정렬 뒤 보조열(숨은 행은 빈 칸)
+Private Function SortByHelper(ByVal rngFilterArea As Range, ByVal rngBody As Range, _
+                              ByRef keys() As Variant, ByRef after As Variant) As String
     Dim ws As Worksheet, lo As ListObject, lc As ListColumn
     Dim helperCol As Long, owned As Boolean, nCols As Long, rightEmpty As Boolean, resized As Boolean
-    Dim errNum As Long, errDesc As String
+    Dim errNum As Long, errDesc As String, bodyHelper As Range
     Set ws = rngFilterArea.Parent
     Set lo = rngFilterArea.ListObject
     On Error GoTo Fail
@@ -149,7 +230,7 @@ Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As
     End If
     If lo Is Nothing Then
         If Not rightEmpty Then
-            SortVisibleByRank = "필터 범위 바로 오른쪽 열이 비어 있지 않아 목록 순서로 정렬하지 못했습니다."
+            SortByHelper = "필터 범위 바로 오른쪽 열이 비어 있지 않아 목록 순서로 정렬하지 못했습니다."
             Exit Function
         End If
     ElseIf rightEmpty Then
@@ -161,9 +242,8 @@ Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As
     End If
     owned = True
 
-    WriteVisibleRanks ws.Range(ws.Cells(rngBody.Row, helperCol), _
-                               ws.Cells(rngBody.Row + rngBody.Rows.Count - 1, helperCol)), _
-                      asset, keyRank
+    Set bodyHelper = ws.Range(ws.Cells(rngBody.Row, helperCol), ws.Cells(rngBody.Row + rngBody.Rows.Count - 1, helperCol))
+    WriteVisible bodyHelper, keys
     If lo Is Nothing Then
         ' 생략한 인수는 시트에 기억된 마지막 정렬 설정을 따른다 - 좌우 정렬이 남아 있으면 행이 정렬되지 않는다(실측)
         rngFilterArea.Resize(, rngFilterArea.Columns.Count + 1).Sort _
@@ -172,14 +252,13 @@ Public Function SortVisibleByRank(ByVal rngFilterArea As Range, ByVal rngBody As
     Else
         With lo.Sort
             .SortFields.Clear
-            .SortFields.Add Key:=ws.Range(ws.Cells(rngBody.Row, helperCol), _
-                                          ws.Cells(rngBody.Row + rngBody.Rows.Count - 1, helperCol)), _
-                            SortOn:=xlSortOnValues, Order:=xlAscending
+            .SortFields.Add Key:=bodyHelper, SortOn:=xlSortOnValues, Order:=xlAscending
             .Header = xlYes
             .Apply
             .SortFields.Clear
         End With
     End If
+    after = bodyHelper.Value2
     GoTo Cleanup
 Fail:
     errNum = Err.Number
@@ -199,8 +278,8 @@ Cleanup:
     On Error GoTo 0
     If errNum = 18 Then Err.Raise 18          ' Esc 중단은 RunFilter가 보고한다
     If errNum <> 0 Then
-        SortVisibleByRank = "목록 순서로 정렬하지 못했습니다(오류 " & errNum & ": " & errDesc & ")."
-        Log "SortVisibleByRank: " & SortVisibleByRank, lvlWarning
+        SortByHelper = "목록 순서로 정렬하지 못했습니다(오류 " & errNum & ": " & errDesc & ")."
+        Log "SortByHelper: " & SortByHelper, lvlWarning
     End If
 End Function
 
@@ -256,10 +335,9 @@ Private Function RowSafe(ByVal sR1C1 As String) As Boolean
     RowSafe = True
 End Function
 
-' 가시 Area마다 그 행들의 순번 조각만 쓴다. 단일 셀 SpecialCells는 시트 전체로 확장되므로 따로 처리.
-Private Sub WriteVisibleRanks(ByVal bodyHelper As Range, ByVal asset As clsColAsset, _
-                              ByVal keyRank As Object)
-    Dim vis As Range, ar As Range, sl() As Variant, i As Long, off As Long, k As String
+' 가시 Area마다 그 행들의 키 조각만 쓴다. 단일 셀 SpecialCells는 시트 전체로 확장되므로 따로 처리.
+Private Sub WriteVisible(ByVal bodyHelper As Range, ByRef keys() As Variant)
+    Dim vis As Range, ar As Range, sl() As Variant, i As Long, off As Long
     If bodyHelper.Cells.Count = 1 Then
         If bodyHelper.EntireRow.Hidden Then Exit Sub
         Set vis = bodyHelper
@@ -273,8 +351,7 @@ Private Sub WriteVisibleRanks(ByVal bodyHelper As Range, ByVal asset As clsColAs
         off = ar.Row - bodyHelper.Row
         ReDim sl(1 To ar.Rows.Count, 1 To 1)
         For i = 1 To ar.Rows.Count
-            k = asset.RowKey(off + i)
-            If keyRank.exists(k) Then sl(i, 1) = keyRank(k) Else sl(i, 1) = UNRANKED
+            sl(i, 1) = keys(off + i)
         Next i
         ar.Value2 = sl
     Next ar

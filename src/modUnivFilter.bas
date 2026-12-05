@@ -343,11 +343,16 @@ End Sub
 ' ==============================================================================
 ' [Context Menu] 우클릭 메뉴 관리
 ' ==============================================================================
-' @desc 셀/표 우클릭 메뉴에 실행과 열 맞춤 버튼을 다시 붙임
+' 메뉴에 동작이 다 있고 창은 거르기의 설정을 다 가진다. 키는 지름길이다.
+' @desc 셀/표 우클릭 메뉴에 거르기 창과 행 순서/열 맞춤, 없는 값 복사 버튼을 다시 붙임
 Public Sub SetupContextMenu()
     RemoveContextMenu
-    Dim cBar As CommandBar, menuName As Variant
-    Dim btnRun As CommandBarButton
+    Dim cBar As CommandBar, menuName As Variant, items As Variant, i As Long
+    items = Array( _
+        Array("값 목록으로 행 거르기...", "modUnivFilter.CallFilterFromMenu"), _
+        Array("복사한 목록대로 행 순서 맞추기", "modShortcuts.UnivFilter_RowOrderHandler"), _
+        Array("복사한 머리글대로 열 맞추기", "modColAlign.ColAlign"), _
+        Array("목록에서 이 열에 없는 값만 복사", "modShortcuts.UnivFilter_MissingCopyHandler"))
 
     For Each menuName In Array("Cell", "List Range Popup")
         On Error Resume Next
@@ -355,24 +360,16 @@ Public Sub SetupContextMenu()
         On Error GoTo 0
 
         If Not cBar Is Nothing Then
-            ' 열 맞춤 버튼 - 먼저 넣어 실행 버튼 아래(둘째)에 오게 한다
-            With cBar.Controls.Add(Type:=msoControlButton, Before:=1, Temporary:=True)
-                .Caption = "복사한 머리글대로 열 맞추기"
-                .OnAction = Utilities.MacroRef("modColAlign.ColAlign")
-                .tag = "UniversalFilterContext"
-                .BeginGroup = True
-            End With
-
-            ' 실행 버튼
-            Set btnRun = cBar.Controls.Add(Type:=msoControlButton, Before:=1, Temporary:=True)
-            With btnRun
-                .Caption = "UnivFilter 실행"
-                .FaceId = 25
-                .OnAction = Utilities.MacroRef("modUnivFilter.CallFilterFromMenu")
-                .tag = "UniversalFilterContext"
-                .BeginGroup = True
-            End With
-            
+            ' 맨 위에 끼워 넣으므로 아래 줄부터 넣는다. 창을 여는 줄과 바로 하는 줄 사이에 구분선
+            For i = UBound(items) To 0 Step -1
+                With cBar.Controls.Add(Type:=msoControlButton, Before:=1, Temporary:=True)
+                    .Caption = items(i)(0)
+                    .OnAction = Utilities.MacroRef(items(i)(1))
+                    .tag = "UniversalFilterContext"
+                    .BeginGroup = (i <= 1)
+                    If i = 0 Then .FaceId = 25
+                End With
+            Next i
         End If
     Next menuName
 End Sub

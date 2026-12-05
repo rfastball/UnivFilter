@@ -10,16 +10,20 @@ Private Const SCAN_SLOW_MS As Long = 800
 
 ' 거른 결과에 남는 행이 없으면 아무것도 걸지 않고 NoApplyMessage에 까닭을 담는다(포함/제외, 키/창 모두).
 ' 엑셀의 복사 상태는 들어올 때와 같게 두고 나간다: 다음 누름(행 순서 맞춤 등)이 같은 목록을 읽어야 한다.
+' bMatchOnly: 맞춰 보기만 하고 조건을 적용하지 않는다(행 순서 맞춤, 없는 값 복사). bPasteOrder와 함께면 보이는 행을 목록 순서로 놓는다.
 ' @desc 입력 받아 매칭-적용-리포트 실행 후 결과 딕셔너리 반환, 실패 시 Ok=False
 Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, _
                           ByVal lField As Long, ByVal sRawText As String, _
                           ByVal bExclude As Boolean, ByVal bStack As Boolean, _
                           ByVal bPartial As Boolean, _
                           Optional ByVal bValueCorrection As Boolean = False, _
-                          Optional ByVal bPasteOrder As Boolean = False) As Object
+                          Optional ByVal bPasteOrder As Boolean = False, _
+                          Optional ByVal bMatchOnly As Boolean = False) As Object
     Dim result As Object
     Set result = CreateObject("Scripting.Dictionary")
     result("Ok") = False
+    result("Verb") = "행 거르기"
+    result("Sorted") = False
     result("NoApplyMessage") = ""
     result("ErrMsg") = ""
     result("MatchedCount") = 0&
@@ -70,9 +74,42 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     Set matched = outcome("Matched")
     result("MatchedCount") = outcome("MatchedCount")
     result("Missing") = outcome("Missing")
+    result("InputCount") = outcome("InputCount")
     ' 스캔 경로는 매칭 행수를 부산물로 반환(-1이면 인덱스 경로 - ExpectedRows로 대체)
     Dim matchedRows As Long
     matchedRows = outcome("MatchedRows")
+
+    Dim visible() As Boolean, i As Long, k As String, vOutcome As Object, msgs As Object, sortNote As String
+    Dim expectedRows As Long
+    If bMatchOnly Then
+        If bPasteOrder Then
+            ' 행 순서 맞춤: 찾음은 보이는 행 기준, 없는 값은 열 전체 기준. 숨은 행에만 있는 값은 따로 세지 않는다
+            result("Verb") = "행 순서 맞춤"
+            modApply.VisibleRowMask rngFilterArea, rngBody, visible
+            Set vOutcome = modMatch.Execute(tokens, asset.VisibleOnly(visible), False, bValueCorrection)
+            vOutcome("Missing") = outcome("Missing")
+            result("MatchedCount") = vOutcome("MatchedCount")
+            If vOutcome("Matched").Count = 0 Then
+                result("NoApplyMessage") = "목록의 값이 지금 보이는 행에는 없습니다."
+            Else
+                Application.EnableCancelKey = xlDisabled
+                ' 정렬을 거절하면 표는 그대로다 - 걸지 않은 거르기처럼 알린다
+                result("NoApplyMessage") = modApply.SortVisibleByRank(rngFilterArea, rngBody, asset, vOutcome("KeyRank"))
+                result("Sorted") = (Len(result("NoApplyMessage")) = 0)
+                Set msgs = modReport.BuildMessages(vOutcome, False, NoDrop(), vOutcome("MatchedRows"))
+                For i = 1 To asset.RowCount
+                    If visible(i) Then expectedRows = expectedRows + 1
+                Next i
+                expectedRows = expectedRows - vOutcome("MatchedRows")      ' 목록에 없는 보이는 행
+                result("StatusMessage") = msgs("StatusMessage")
+                If expectedRows > 0 Then result("StatusMessage") = result("StatusMessage") & ", 목록에 없는 " & expectedRows & "행은 뒤에"
+                result("CorrectionInline") = msgs("CorrectionInline")
+                result("WarningMessage") = ""
+            End If
+        End If
+        result("Ok") = True
+        GoTo Cleanup
+    End If
 
     ' 4. 남는 행 판정: 맞는 값이 없거나 제외하면 남는 행이 없으면 표를 그대로 둔다(B1)
     If matched.Count = 0 Then
@@ -80,15 +117,13 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
         result("Ok") = True
         GoTo Cleanup
     End If
-    Dim keep As Object, vKey As Variant, bBlanks As Boolean, expectedRows As Long, kind As String
+    Dim keep As Object, vKey As Variant, bBlanks As Boolean, kind As String
     Const NO_ROWS_LEFT As String = "목록이 이 열의 값을 모두 담고 있습니다." & vbCrLf & _
                                    "제외하면 남는 행이 없어 필터는 그대로 두었습니다."
     If bStack Then
         ' 결과내는 지금 보이는 표만 새 시트에 복사해 거른 것과 같다: 보이는 행에서 다시 맞추고(자동보정도),
         ' 없는 값만 열 전체 기준으로 둔다. 두 결과의 차이가 숨은 행에만 있는 값이다.
-        Dim visible() As Boolean, i As Long, k As String
         modApply.VisibleRowMask rngFilterArea, rngBody, visible
-        Dim vOutcome As Object
         Set vOutcome = modMatch.Execute(tokens, asset.VisibleOnly(visible), bPartial, bValueCorrection)
         vOutcome("HiddenOnly") = Subtract(vOutcome("Missing"), outcome("Missing"))
         vOutcome("Missing") = outcome("Missing")
@@ -138,7 +173,7 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     ' 5. 적용
     ' 여기까지는 시트를 바꾸지 않았다. 여기부터는 중단 키를 막아 Esc가 "전혀 안 바뀜" 아니면
     ' "끝까지 적용" 둘 중 하나만 되게 한다(반쯤 적용된 필터 없음). 조건을 읽어 두었다 되돌리는
-    ' 방식은 읽지 못하는 조건 종류가 있고 정렬은 되돌릴 수 없어 쓰지 않는다.
+    ' 방식은 읽지 못하는 조건 종류가 있어 쓰지 않는다.
     Application.EnableCancelKey = xlDisabled
     Dim applyInfo As Object
     Set applyInfo = modApply.ApplyDisplays(rngFilterArea, lField, keep, bBlanks, bStack, bNoDrop:=bExclude)
@@ -178,17 +213,15 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
 
     ' 6b. 목록 순서 정렬: 포함/완전일치로 실제 적용된 가시행만 대상 (P18)
     ' 부분일치는 키 하나에 여러 토큰이 걸려 순번이 모호하고, 제외의 가시행은 목록의 값이 아니다.
-    Dim sortNote As String, sorted As Boolean
     If bPasteOrder And Not bExclude And Not bPartial Then
         sortNote = modApply.SortVisibleByRank(rngFilterArea, rngBody, asset, outcome("KeyRank"))
-        sorted = (Len(sortNote) = 0)
+        result("Sorted") = (Len(sortNote) = 0)
     End If
 
     ' 7. 리포트 구성 (없는 값은 알리기만 하고 클립보드에 쓰지 않는다 - 클립보드는 다음 누름의 목록이다)
-    Dim msgs As Object
     Set msgs = modReport.BuildMessages(outcome, bExclude, applyInfo, vis)
     result("StatusMessage") = msgs("StatusMessage")
-    If sorted Then result("StatusMessage") = result("StatusMessage") & ", 목록 순서로 정렬"
+    If result("Sorted") Then result("StatusMessage") = result("StatusMessage") & ", 목록 순서로 정렬"
     result("MissingMessage") = msgs("MissingMessage")
     result("CorrectionInline") = msgs("CorrectionInline")
     result("WarningMessage") = JoinLines(JoinLines(msgs("WarningMessage"), stackNote), sortNote)
@@ -221,6 +254,14 @@ Fail:
         Log "RunFilter: " & result("ErrMsg"), lvlError
     End If
     Resume Cleanup
+End Function
+
+' 적용하지 않은 결과의 BuildMessages 인자(255자 탈락 없음)
+Private Function NoDrop() As Object
+    Dim d As Object
+    Set d = CreateObject("Scripting.Dictionary")
+    d("DroppedLong") = Array()
+    Set NoDrop = d
 End Function
 
 Private Function JoinLines(ByVal a As String, ByVal b As String) As String

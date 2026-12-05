@@ -336,7 +336,7 @@ Private Sub BuildOptions()
     Set lblPasteOrderText = AddOptionLabel("lblPasteOrderText", "목록 순서로 정렬", textLeft, _
         nextTop + lblMatchText.Top - lblMatchSwitch.Top, fraOptions.Width - textLeft)
     lblPasteOrderText.ControlTipText = "필터 결과 행을 목록 순서대로 정렬합니다. 행 순서가 실제로 바뀌며 " & _
-        "되돌릴 수 없습니다. 정렬하면 값이 달라질 수 있는 수식이 있으면 정렬하지 않습니다. 포함·완전일치에서만 동작합니다."
+        "Ctrl+Z로 되돌립니다. 정렬하면 값이 달라질 수 있는 수식이 있으면 정렬하지 않습니다. 포함·완전일치에서만 동작합니다."
     lblPasteOrderSwitch.ControlTipText = lblPasteOrderText.ControlTipText
     fraOptions.Height = lblPasteOrderText.Top + lblPasteOrderText.Height + 4
     Set lblOptions = Me.Controls.Add("Forms.Label.1", "lblOptions", True)

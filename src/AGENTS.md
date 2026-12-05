@@ -64,26 +64,30 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 ### Two entry paths share one pipeline
 
 ```
-[Context menu]        [Ctrl+Shift+Q / Ctrl+Shift+U]
-   modUnivFilter.CallFilterFromMenu      modShortcuts.UnivFilter_*Handler
-              │                                       │
-              └──────────────► frmFilter01 ◄──────────┘
-                  (UI만: Range 주입/토글/위임 - 자산 미보유)
-                                    │
-                                    ▼
-                     modFilterRun.RunFilter (폼/키 공용)
+[Context menu]                          [Ctrl+Shift+U]     [Ctrl+Shift+Q/W, Ctrl+Alt+Shift+Q/W, A, E]
+   modUnivFilter.CallFilterFromMenu      UnivFilter_UIHandler   modShortcuts.UnivFilter_*Handler -> KeyFilter
+              │                                │                              │
+              └──────────► frmFilter01 ◄───────┘                              │
+                  (UI만: Range 주입/토글/위임 - 자산 미보유)                    │
+                                    │                                         │
+                                    ▼                                         ▼
+                     modFilterRun.RunFilter (폼/키 공용, bMatchOnly: 맞춰 보기만 - 행 순서 맞춤/없는 값 복사)
                       │           │           │          │
                       ▼           ▼           ▼          ▼
                  modCache    modInputParse  modMatch   modApply -> modReport
               (지문검증+재빌드)  (토큰/값해석)   (2레인)    (xlFilterValues)
 ```
 
-- 퀵 모드(Ctrl+Shift+Q, `modShortcuts.KeyFilter`): 항상 즉시 실행(완전일치/포함/초기화 고정). 창의 순서 정렬은 읽지 않고 자동보정만 따른다. 복사 상태는 `RunFilter`(키와 창 공통)가 들어올 때 읽어 두고 나갈 때 되살린다(`modCopySource.RestoreCopy`, 다시 복사한 텍스트가 다르면 텍스트로).
+- 키 여섯 문장: 거르기 넷 Ctrl+Shift+Q(포함, 새검색)/W(제외, 새검색), Ctrl+Alt+Shift+Q(포함, 결과내)/W(제외, 결과내), 행 순서 맞춤 Ctrl+Shift+A, 없는 값 복사 Ctrl+Shift+E. 얇은 처리기가 `modShortcuts.KeyFilter`에 인자를 글자 그대로 넘긴다. 완전일치 고정, 창의 모드와 순서 정렬 값은 읽지도 바꾸지도 않고 자동보정만 따른다(`Test_KS_IsolationAndCopy`).
+- 행 순서 맞춤(`RunFilter`의 `bMatchOnly`+`bPasteOrder`): 필터는 그대로 두고 보이는 행을 목록 순서로 놓는다(목록에 없는 행은 원래 순서로 뒤). 필터 없는 일반 범위에서도 되고 필터를 켜지 않는다. 상태 표시줄 `행 순서 맞춤: 3건 찾음(4행), 없는 값 1건, 목록에 없는 96행은 뒤에`. 보이는 행에 맞는 값이 없거나 정렬을 거절하면 표는 그대로다(`Test_KS_RowOrder`).
+- 없는 값 복사(`modShortcuts.MissingCopy`): 목록에만 있는 값(열 전체 기준)을 클립보드에 넣는다. 표는 건드리지 않고, 0건이면 클립보드를 그대로 둔다. 알림은 상태 표시줄뿐(`Test_KS_MissingSame`).
+- 복사 상태는 `RunFilter`(키와 창 공통)가 들어올 때 읽어 두고 나갈 때 되살린다(`modCopySource.RestoreCopy`, 다시 복사한 텍스트가 다르면 텍스트로).
 - **남는 행이 없으면 걸지 않는다(키와 창 공통)**: 맞는 값 0건(포함/제외), 또는 제외하면 남는 행이 없을 때 아무것도 적용하지 않고 알린다. 새검색은 열 전체 기준, 결과내는 지금 보이는 행 기준이다. 거르기는 없는 값을 클립보드에 쓰지 않는다.
 - **결과내는 지금 보이는 표 안에서 거른다**(`RunFilter`의 `bStack`): 보이는 행만 새 시트에 복사해 거른 것과 같다. 보이는 행에서 다시 맞추고(`clsColAsset.VisibleOnly`) 남길 행의 표기를 이 열의 조건으로 건다(다른 열 조건은 그대로, 행을 직접 숨기지 않는다). 건 뒤 전에 안 보이던 행이 나타나면 그대로 두고 경고한다(값 목록 아닌 조건이 풀림/손으로 숨긴 행). 열에는 있지만 숨은 행에만 있는 값은 없는 값과 따로 알린다. 회귀 소유자: `Test_Stack`.
 - 자동 필터 켜기(`modUnivFilter.EnsureAutoFilter`): 표 밖이고 시트에 자동 필터가 없으면 폼/퀵 진입 시 `CurrentRegion`(2행 이상)에 켠다. 다른 범위에 필터가 있으면 켜지 않는다(시트당 1개 - 기존 조건 보존). 퀵이 걸지 않았거나(남는 행 없음)/오류/빈 클립보드면 켰던 필터를 끈다. 창은 그 창이 켠 필터를 걸린 조건 없이 닫으면 끈다(B2, `PrepareFilterForm`/`ReleaseAutoFilter`). 같은 시트에 열린 다른 창이 있으면 그 창에 넘긴다(시트가 지워진 창은 건너뛴다). Excel은 필터를 켤 때 복사 모드와 클립보드를 비우므로 `SetAutoFilter`가 복사 중이면 Link 원본을 다시 복사한다. 회귀 소유자: `Test_PL_EnsureAutoFilter`.
 - 타입 잠금(HYBRID/ROUNDED/DATE)은 **제거됨** — 표시 키 매칭에서는 어떤 열이든 완전일치가 안전하다(실측 P5/P6). 부활시키지 말 것.
-- 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`(OnKey Q/U/C/V + SetupContextMenu), 해제는 Workbook_BeforeClose.
+- 단축키/메뉴 바인딩: `현재_통합_문서.Workbook_Open`이 `modShortcuts.KeyBindings`의 열 키를 걸고 SetupContextMenu, 해제는 Workbook_BeforeClose(같은 표).
+  우클릭 메뉴는 네 줄: `값 목록으로 행 거르기...`(창) / `복사한 목록대로 행 순서 맞추기` / `복사한 머리글대로 열 맞추기` / `목록에서 이 열에 없는 값만 복사`.
   열린 통합 문서를 모두 닫으면 Excel이 VBA로 붙인 우클릭 메뉴를 지우므로(실측), `AppEvents_WorkbookActivate`가 매번 SetupContextMenu로 다시 붙인다(중복 없음은 Test_ContextMenu).
 
 ### 실행 중단과 설정 복원
@@ -102,14 +106,14 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `modInputParse` | 토큰화(개행/탭, 콤마는 구분자 아님) + 값 후보 해석(통화/괄호음수/%/날짜) |
 | `modMatch` | 2레인 매칭: 완전일치는 렌더키 멤버십 스캔(행계수 부산물), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr |
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
-| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 조건 풀기, 가시행 계수와 행별 보임 표시(결과내), 목록 순서 정렬 |
+| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 조건 풀기, 가시행 계수와 행별 보임 표시(결과내), 목록 순서 정렬과 그 실행 취소(OnUndo) |
 | `modReport` | 상태/없는 값/보정/경고 메시지 구성 + 없는 값 클립보드 복사(없는 값 복사 키용) |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
 | `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(Displays/ValueMap/RowCountByKey) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount) + 숨은 행을 비운 사본(VisibleOnly, 결과내) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `modUnivFilter` | 셀 기준 대상 해석/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_OpenForms |
-| `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임). 거르기 키 공용 몸통 `KeyFilter` |
+| `modShortcuts` | 단축키 표(`KeyBindings`)와 키 여섯 문장 + U의 처리기. 공용 몸통 `KeyFilter`, 없는 값 복사 `MissingCopy` |
 | `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 
@@ -149,7 +153,7 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
 
 ### 목록 순서 정렬 계약 (AutoFilterTest P18)
 
-- **옵션**: `G_PasteOrder` 세션 기본 OFF, 창의 옵션 전용 - 키는 읽지 않는다. **포함 + 완전일치**에서만
+- **두 길이 같은 코드**: 창의 옵션 `G_PasteOrder`(세션 기본 OFF, 키는 읽지 않는다)는 거른 뒤에, 행 순서 맞춤 키는 거르지 않고 `SortVisibleByRank`를 부른다. 창의 옵션은 **포함 + 완전일치**에서만
   동작(부분일치는 키 하나에 여러 토큰이 걸려 순번이 모호, 제외의 가시행은 목록의 값이 아님).
 - **순번**: `modMatch.ExecuteScan`이 `KeyRank`(표시키 -> 그 키를 처음 매칭한 토큰의 붙여넣기 순번,
   보정 후보키 포함, vbTextCompare)를 반환. 같은 순번 행은 원래 순서 유지(정렬 안정성 실측).
@@ -160,8 +164,8 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   오른쪽 열이 차 있는 표만 `ListColumns.Add/Delete`(실 fixture 86ms 대 Resize 8ms). `CustomOrder`/`AddCustomList`는
   콤마 분해/등록 한도로 기각. 실 fixture 91k행 추가 비용: 일반 범위 붙여넣기 20/200/2000개 12/18/82ms, 표 17/48/113ms,
   가시 8.2만행이 3천 Area로 흩어진 최악 437ms. 많은 행이 옮겨지면 다음 필터 1회가 재스캔(+80ms).
-- 실패는 필터를 유지한 채 `WarningMessage`로 안내하고, Esc(오류 18)만 RunFilter 중단으로 전파한다.
-  VBA 정렬이라 Ctrl+Z로 되돌릴 수 없다. 회귀 소유자: `Test_PasteOrder`.
+- 실패는 창의 옵션이면 필터를 유지한 채 `WarningMessage`로, 키면 `NoApplyMessage`로 안내하고, Esc(오류 18)만 RunFilter 중단으로 전파한다.
+- **실행 취소(Ctrl+Z, 키와 창 공통)**: 보조열 키에 원래 자리를 붙여 정렬 뒤 한 번 읽어 기억하고, `ShowResult`가 마지막에 `Application.OnUndo "행 순서 맞춤 취소"`를 건다. 되돌리기(`modApply.UndoRowOrder`)는 원래 자리로 다시 정렬한다. 정렬 직후와 대상 열의 값이나 보이는 행이 다르면 되돌리지 않고 알린다. 회귀 소유자: `Test_PasteOrder`, `Test_KS_RowOrderUndo`.
 
 ## Conventions specific to this codebase
 
