@@ -8,6 +8,8 @@ Option Explicit
 ' 키의 뜻은 누른 키만으로 정한다: 완전일치 고정, 창의 모드와 순서 정렬의 세션 값은 읽지 않는다(자동보정만 따른다).
 ' 거르기 넷은 남는 행이 없으면 아무것도 적용하지 않고 알림만. 폼 미사용: 대상 해석은 ResolveFilterTarget.
 
+Private Const HEADER_UNSURE As String = "첫 줄에 빈 칸이 있어 머리글 줄을 정하지 못했습니다. 머리글 줄에 필터를 켠 뒤 다시 눌러 주세요."
+
 ' @desc 단축키와 매크로 이름 쌍의 배열 반환 (Workbook_Open이 걸고 BeforeClose가 푼다)
 Public Function KeyBindings() As Variant
     KeyBindings = Array( _
@@ -83,6 +85,13 @@ Public Function KeyFilter(ByVal cell As Range, ByVal bExclude As Boolean, ByVal 
             If bAuto Then modUnivFilter.SetAutoFilter cell, False
             AutoCloseMsgAPI.AutoCloseMsgBox_Popup modUnivFilter.NoTargetMessage(cell), 2
             Exit Function
+        End If
+        ' 필터 없는 범위의 머리글은 첫 줄이라는 짐작이다 - 빈 칸이 있으면 제목 줄일 수 있어 행을 옮기지 않는다
+        If bOrder Then
+            If Application.WorksheetFunction.CountBlank(rngArea.Rows(1)) > 0 Then
+                AutoCloseMsgAPI.AutoCloseMsgBox_Popup HEADER_UNSURE, 3
+                Exit Function
+            End If
         End If
         lField = cell.Column - rngArea.Column + 1
         Set rngBody = rngArea.Columns(lField).Offset(1).Resize(rngArea.Rows.Count - 1)

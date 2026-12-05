@@ -230,6 +230,41 @@ Fail:
     Resume Cleanup
 End Sub
 
+' @desc 필터 없는 범위의 첫 줄에 빈 칸이 있으면 행 순서 맞춤이 행을 옮기지 않고, 머리글 줄에 필터를 켜면 그 줄 아래만 놓는지 검증함
+Public Sub Test_KS_RowOrderTitle()
+    Dim ws As Worksheet, r As Object
+    On Error GoTo Fail
+    ' 병합된 제목 줄 아래 머리글: 병합으로 가려진 칸이 빈 칸이다
+    Set ws = NewSheet("")
+    ws.Range("A1").Value2 = "거래 내역"
+    ws.Range("A1:B1").Merge
+    ws.Range("A2:A7").Value2 = Application.Transpose(Array("K", "c", "a", "b", "a", "d"))
+    ws.Range("B2:B7").Value2 = Application.Transpose(Array("N", 1, 2, 3, 4, 5))
+    ClipboardAPI.SetClipboardText "b" & vbLf & "a"
+    Set r = modShortcuts.KeyFilter(ws.Range("A3"), False, False, True, True)
+    LogShim.AssertEq "ks_title_refused", True, r Is Nothing
+    LogShim.AssertEq "ks_title_order", "K,c,a,b,a,d", Shown(ws, 7)
+    LogShim.AssertEq "ks_title_filter_off", False, ws.AutoFilterMode
+
+    ' 없는 값 복사는 행을 옮기지 않으므로 그대로 맞춰 본다
+    Set r = modShortcuts.KeyFilter(ws.Range("A3"), False, False, True)
+    LogShim.AssertEq "ks_title_missing_runs", False, r Is Nothing
+
+    ' 안내대로 머리글 줄에 필터를 켜면 그 줄이 머리글이다
+    ws.Range("A2:B2").AutoFilter
+    LogShim.AssertEq "ks_title_filter_range", "$A$2:$B$7", ws.AutoFilter.Range.Address
+    ClipboardAPI.SetClipboardText "b" & vbLf & "a"
+    Set r = modShortcuts.KeyFilter(ws.Range("A3"), False, False, True, True)
+    LogShim.AssertEq "ks_title_sorted", "K,b,a,a,c,d", Shown(ws, 7)
+    LogShim.AssertEq "ks_title_kept", "거래 내역", CStr(ws.Range("A1").Value2)
+Cleanup:
+    DropAll
+    Exit Sub
+Fail:
+    LogShim.AssertEq "ks_title_error", "", Err.Description
+    Resume Cleanup
+End Sub
+
 ' @desc 행 순서 맞춤과 창 옵션의 정렬을 되돌리면 숨은 행을 포함한 값/수식/색/숨김이 전과 같고, 표가 바뀐 뒤에는 되돌리지 않는지 검증함
 Public Sub Test_KS_RowOrderUndo()
     Dim ws As Worksheet, lo As ListObject, r As Object, s0 As String, sMsg As String, mode As Long
