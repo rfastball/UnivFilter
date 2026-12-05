@@ -77,10 +77,14 @@ Public Sub Test_PL_CorrectionAndMissing()
     Set ws = PrepSheet()
     PutNumberCol ws
 
-    Dim priorCorrection As Boolean, frm As frmFilter01
-    priorCorrection = modUnivFilter.G_ValueCorrection
+    ' 자동보정은 사용자 레지스트리에 남는 설정이다 - 끝에서 저장값(없었으면 없음)으로 되돌린다
+    Dim priorCorrection As String, frm As frmFilter01
+    priorCorrection = GetSetting("UnivFilter", "Options", "ValueCorrection", "")
+    On Error Resume Next
+    DeleteSetting "UnivFilter", "Options", "ValueCorrection"
     On Error GoTo Fail
-    modUnivFilter.G_ValueCorrection = False
+    LogShim.AssertEq "pl_corr_default_on", True, modUnivFilter.ValueCorrection
+    modUnivFilter.ValueCorrection = False
     Set frm = New frmFilter01
     Dim panel As MSForms.Frame, box As MSForms.Label, compactHeight As Single, inputTop As Single
     Set panel = frm.Controls("fraOptions")
@@ -104,9 +108,9 @@ Public Sub Test_PL_CorrectionAndMissing()
     LogShim.AssertEq "pl_corr_off_report", "", CStr(offResult("CorrectionInline"))
     frm.ToggleValueCorrection
     LogShim.AssertEq "pl_corr_ui_checked", ChrW(&H2714), box.Caption
-    LogShim.AssertEq "pl_corr_ui_shared", True, modUnivFilter.G_ValueCorrection
+    LogShim.AssertEq "pl_corr_ui_shared", True, modUnivFilter.ValueCorrection
     Set offResult = modFilterRun.RunQuickFilter(Body(ws), Area(ws), 1, "1000", _
-                                                bValueCorrection:=modUnivFilter.G_ValueCorrection)
+                                                bValueCorrection:=modUnivFilter.ValueCorrection)
     LogShim.AssertEq "pl_corr_quick_on", CLng(1), offResult("MatchedCount")
 
     ' 숫자 보정과 함께 누락된 일반 값과 여러 줄 셀을 다시 복사한다.
@@ -128,7 +132,13 @@ Cleanup:
     Set box = Nothing: Set panel = Nothing
     If Not frm Is Nothing Then Unload frm
     Set frm = Nothing
-    modUnivFilter.G_ValueCorrection = priorCorrection
+    If Len(priorCorrection) > 0 Then
+        SaveSetting "UnivFilter", "Options", "ValueCorrection", priorCorrection
+    Else
+        On Error Resume Next
+        DeleteSetting "UnivFilter", "Options", "ValueCorrection"
+        On Error GoTo 0
+    End If
     DropSheet
     Exit Sub
 Fail:

@@ -190,7 +190,7 @@ Public Function RunCurrentFilter(ByVal inputText As String) As Object
                                              InjectRelativeCol, InjectHeaderName) Then GoTo InvalidTarget
     On Error GoTo 0
     Set RunCurrentFilter = modFilterRun.RunFilter(m_rngBody, m_rngFilterArea, InjectRelativeCol, _
-        inputText, pIsExcludeMode, pIsStackMode, pIsPartialMatch, bValueCorrection:=G_ValueCorrection, _
+        inputText, pIsExcludeMode, pIsStackMode, pIsPartialMatch, bValueCorrection:=modUnivFilter.ValueCorrection, _
         bPasteOrder:=G_PasteOrder)
     Exit Function
 InvalidTarget:
@@ -240,14 +240,14 @@ Private Sub UpdateUI()
 
     ' Label의 표시만 바꾸므로 값 변경 이벤트가 재진입하지 않는다.
     SetCheckStyle lblMatchSwitch, lblMatchText, pIsPartialMatch, True
-    SetCheckStyle lblCorrectionSwitch, lblCorrectionText, G_ValueCorrection, Not pIsPartialMatch
+    SetCheckStyle lblCorrectionSwitch, lblCorrectionText, modUnivFilter.ValueCorrection, Not pIsPartialMatch
     SetCheckStyle lblPasteOrderSwitch, lblPasteOrderText, G_PasteOrder, Not pIsExcludeMode And Not pIsPartialMatch
     If fraOptions.Visible Then
         lblOptions.Caption = "옵션 " & ChrW(&H25B4)
     Else
         lblOptions.Caption = "옵션 " & ChrW(&H25BE)
         Dim nOn As Long, onName As String
-        If G_ValueCorrection Then nOn = nOn + 1: onName = "보정 켜짐"
+        If modUnivFilter.ValueCorrection Then nOn = nOn + 1: onName = "보정 켜짐"
         If G_PasteOrder Then nOn = nOn + 1: onName = "순서 정렬"
         If nOn > 1 Then
             lblOptions.Caption = lblOptions.Caption & " (" & nOn & "개 켜짐)"
@@ -378,7 +378,7 @@ End Sub
 ' @desc 완전일치에서 자동보정 옵션을 전환하고 공통 설정에 반영함
 Public Sub ToggleValueCorrection()
     If pIsPartialMatch Then Exit Sub
-    G_ValueCorrection = Not G_ValueCorrection
+    modUnivFilter.ValueCorrection = Not modUnivFilter.ValueCorrection
     UpdateUI
 End Sub
 

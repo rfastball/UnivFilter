@@ -26,9 +26,19 @@ Private Const LOGPIXELSY As Long = 90
 ' ==============================================================================
 Public G_LastExcludeMode As Boolean     ' 마지막 제외 모드 상태
 Public G_LastStackMode As Boolean       ' 마지막 누적 모드 상태
-Public G_ValueCorrection As Boolean     ' 폼/퀵 공통 숫자·날짜 보정, 세션 기본 OFF
 Public G_PasteOrder As Boolean          ' 폼/퀵 공통 붙여넣은 순서 정렬, 세션 기본 OFF
 Public G_OpenForms As Collection        ' 폼 중복 실행 방지용 컬렉션
+
+' 자동보정은 전역 변수 없이 쓸 때마다 읽는다 - 초기화 코드가 없고 VBE 재설정과 새 판 설치에도 남는다
+' @desc 저장된 숫자·날짜 자동보정 설정 반환, 저장값 없으면 켬 반환
+Public Property Get ValueCorrection() As Boolean
+    ValueCorrection = (GetSetting("UnivFilter", "Options", "ValueCorrection", "1") <> "0")
+End Property
+
+' @desc 숫자·날짜 자동보정 설정을 사용자 레지스트리에 저장함
+Public Property Let ValueCorrection(ByVal bOn As Boolean)
+    SaveSetting "UnivFilter", "Options", "ValueCorrection", IIf(bOn, "1", "0")
+End Property
 
 ' ==============================================================================
 ' [Main] 유니버설 필터 진입점

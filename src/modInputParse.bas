@@ -91,148 +91,179 @@ Public Function SplitGrid(ByVal sRaw As String, ByVal unquote As Boolean) As Col
     Set SplitGrid = lines
 End Function
 
-' @desc 토큰 받아 값 후보 Double 배열 반환, 해석 불가 시 빈 배열 반환
-' 후보는 최대 5개(직접/통화/%/날짜 x2)라 값당 Dictionary 대신 고정 배열 + 수동 dedup.
-' CreateObject("Scripting.Dictionary")가 호출마다 late-bind COM 생성(~0.1-0.3ms)이라
-' 미스 토큰 전부에 걸려 대량 붙여넣기 미스 경로를 지배했다(modPerfProbe.RunValueLaneProbe 실측).
-Public Function TryParseValues(ByVal sToken As String) As Variant
-    Dim t As String
-    t = Trim$(sToken)
-    If Len(t) = 0 Then TryParseValues = Array(): Exit Function
-
-    Dim vals(0 To 7) As Double
-    Dim cnt As Long
-    Dim d As Double
-
-    ' 1. 직접 숫자 ("1000", "1,234", "3.14")
-    If TryCDbl(t, d) Then PushVal vals, cnt, d
-
-    ' 2. 통화기호/공백/괄호음수 제거 후 숫자 (해당 문자가 있을 때만 - Replace 6회 회피)
-    Dim c As String
-    c = t
-    If HasCurrencyShape(t) Then c = StripCurrency(t)
-    If c <> t Then
-        If TryCDbl(c, d) Then PushVal vals, cnt, d
-    End If
-
-    ' 3. 백분율 ("50%" -> 0.5)
-    If Right$(t, 1) = "%" Then
-        Dim inner As String
-        inner = StripCurrency(Left$(t, Len(t) - 1))
-        If TryCDbl(inner, d) Then PushVal vals, cnt, d / 100#
-    End If
-
-    ' 4. 날짜/시간 (구분자 형태가 있는 토큰만 시도)
-    If HasDateShape(t) Then
-        Dim dt As Date
-        If TryCDate(t, dt) Then PushVal vals, cnt, CDbl(dt)
-        Dim nrm As String
-        nrm = NormalizeHangulDate(t)
-        If nrm <> t Then
-            If TryCDate(nrm, dt) Then PushVal vals, cnt, CDbl(dt)
-        End If
-    End If
-
-    If cnt = 0 Then
-        TryParseValues = Array()
-    Else
-        Dim out() As Variant
-        ReDim out(0 To cnt - 1)
-        Dim i As Long
-        For i = 0 To cnt - 1
-            out(i) = vals(i)
-        Next i
-        TryParseValues = out
-    End If
-End Function
-
-' 후보 값을 중복 없이 고정 배열에 담는다(cnt<=5라 선형 dedup, Dictionary 회피).
-Private Sub PushVal(ByRef vals() As Double, ByRef cnt As Long, ByVal d As Double)
-    Dim i As Long
-    For i = 0 To cnt - 1
-        If vals(i) = d Then Exit Sub          ' 이미 존재(수치 동일 = CStr 동일 dedup과 등가)
-    Next i
-    If cnt > UBound(vals) Then Exit Sub        ' 상한 방어(도달 불가)
-    vals(cnt) = d
-    cnt = cnt + 1
-End Sub
-
-' CDbl 변환을 오류 없이 시도한다. IsNumeric 비던짐 선검사로 텍스트 토큰의 예외 비용을
-' 소멸시킨다(미스율 높은 대량 붙여넣기 핫스팟 - modPerfProbe.RunValueLaneProbe 실측:
-' text_miss 2000토큰 ~1.1s가 던지는 CDbl에 지배됨). CDbl의 On Error는 IsNumeric True인데
-' 오버플로 등으로 실패하는 잔여 경우의 백스톱으로 유지.
-' IsNumeric은 1D2(지수)/&H1F(16진)/1E3도 숫자로 본다(실측) - 품목 코드가 값으로 읽히지 않게
-' 숫자/부호/구분자 밖의 글자를 거른다. Excel이 그리는 지수 표기(1.2E+11)만 통과.
-Private Function TryCDbl(ByVal s As String, ByRef d As Double) As Boolean
-    Dim t As String
-    t = Trim$(s)
+' 표기 목록(설계 2026-12-05_join_surface_design.md "자동보정의 범위")에 든 모양만 값으로 읽는다.
+' 열의 표시를 되읽을 때도 같은 함수를 쓴다 - 서식 문자열은 해석하지 않는다.
+' @desc 글자 받아 표기 종류(0 없음, 1 숫자, 2 날짜, 3 시간)와 값 반환, 목록 밖 표기 시 0 반환
+Public Function ReadNotation(ByVal sToken As String, ByRef d As Double) As Long
+    Dim t As String, p As Long, dd As Double, tt As Double
+    t = modTextKey.TrimSpaces(sToken)
     If Len(t) = 0 Then Exit Function
-    If Not IsNumeric(t) Then Exit Function
-    If t Like "*[!0-9.,+-]*" Then
-        If Not t Like "*#E[+-]#*" Then Exit Function
-        If Replace(t, "E", "", 1, 1) Like "*[!0-9.,+-]*" Then Exit Function
+    If ReadNumber(t, d) Then ReadNotation = 1: Exit Function
+    If ReadDay(t, d) Then ReadNotation = 2: Exit Function
+    If ReadTime(t, d) Then ReadNotation = 3: Exit Function
+    ' 날짜 + 공백 + 시간
+    p = InStr(t, " ")
+    Do While p > 0
+        If ReadDay(Left$(t, p - 1), dd) Then
+            If ReadTime(Mid$(t, p + 1), tt) Then
+                d = dd + tt
+                ReadNotation = 2
+                Exit Function
+            End If
+        End If
+        p = InStr(p + 1, t, " ")
+    Loop
+End Function
+
+' 숫자 표기: 맨숫자, 천 단위 쉼표, 소수, 음수(-, 괄호, 세모), 통화 기호, 백분율, 원 접미
+Private Function ReadNumber(ByVal t As String, ByRef d As Double) As Boolean
+    Dim s As String, neg As Boolean, pct As Boolean, won As Boolean, i As Long
+    Dim ip As String, fp As String, dot As Long, g() As String
+    s = t
+    If Right$(s, 1) = "원" Then
+        won = True
+        s = Left$(s, Len(s) - 1)
+        If Right$(s, 1) = " " Then s = Left$(s, Len(s) - 1)
     End If
-    On Error GoTo Fail
-    d = CDbl(t)
-    TryCDbl = True
-Fail:
-End Function
-
-' CDate 변환을 오류 없이 시도한다. 순수 숫자 문자열은 배제(CDate의 수치 해석 방지).
-Private Function TryCDate(ByVal s As String, ByRef dt As Date) As Boolean
-    On Error GoTo Fail
-    ' TryCDbl이 아니라 IsNumeric: TryCDbl이 거른 1D-3도 CDate는 수치(0.001)로 읽는다
-    If IsNumeric(s) Then Exit Function
-    dt = CDate(s)
-    TryCDate = True
-Fail:
-End Function
-
-' StripCurrency가 손댈 문자($/공백/괄호/원화/NBSP)가 있는지 값싸게 확인한다
-' (없으면 Replace 6회를 건너뜀 - 대량 붙여넣기 미스 경로 고정비 감량).
-Private Function HasCurrencyShape(ByVal s As String) As Boolean
-    HasCurrencyShape = (InStr(s, "$") > 0) Or (InStr(s, " ") > 0) _
-        Or (InStr(s, "(") > 0) Or (InStr(s, ChrW(8361)) > 0) _
-        Or (InStr(s, ChrW(65510)) > 0) Or (InStr(s, ChrW(160)) > 0)
-End Function
-
-' 통화기호(원/달러)/공백/NBSP를 제거하고 괄호 음수를 마이너스로 바꾼다.
-Private Function StripCurrency(ByVal s As String) As String
-    Dim t As String
-    t = Trim$(s)
-
-    ' 괄호 음수: (500) -> -500
-    If Len(t) >= 2 Then
-        If Left$(t, 1) = "(" And Right$(t, 1) = ")" Then
-            t = "-" & Mid$(t, 2, Len(t) - 2)
+    If Len(s) > 2 Then
+        If Left$(s, 1) = "(" And Right$(s, 1) = ")" Then
+            neg = True
+            s = Mid$(s, 2, Len(s) - 2)
         End If
     End If
-
-    t = Replace(t, ChrW(8361), "")   ' 원화 기호
-    t = Replace(t, ChrW(65510), "")  ' 전각 원화 기호
-    t = Replace(t, "$", "")
-    t = Replace(t, ChrW(160), "")    ' NBSP
-    t = Replace(t, " ", "")
-
-    ' "--500" 같은 이중 음수 방지
-    If Left$(t, 2) = "--" Then t = Mid$(t, 2)
-
-    StripCurrency = t
+    If Right$(s, 1) = "%" Then
+        If won Then Exit Function
+        pct = True
+        s = Left$(s, Len(s) - 1)
+    End If
+    If InStr("-" & ChrW(&H25B3) & ChrW(&H25B2), Left$(s & " ", 1)) > 0 Then
+        If neg Then Exit Function
+        neg = True
+        s = Mid$(s, 2)
+    End If
+    If Len(s) > 0 Then
+        If InStr(ChrW(8361) & ChrW(65510) & "$", Left$(s, 1)) > 0 Then
+            If won Then Exit Function
+            s = LTrim$(Mid$(s, 2))     ' 회계 서식은 기호와 숫자 사이를 띄운다
+            If Left$(s, 1) = "-" Then
+                If neg Then Exit Function
+                neg = True
+                s = Mid$(s, 2)
+            End If
+        End If
+    End If
+    If Len(s) = 0 Then Exit Function
+    If s Like "*[!0-9.,]*" Then Exit Function
+    dot = InStr(s, ".")
+    If dot > 0 Then
+        ip = Left$(s, dot - 1)
+        fp = Mid$(s, dot + 1)
+        If Len(fp) = 0 Then Exit Function
+        If fp Like "*[!0-9]*" Then Exit Function
+    Else
+        ip = s
+    End If
+    If Len(ip) = 0 Then Exit Function
+    If InStr(ip, ",") > 0 Then
+        g = Split(ip, ",")
+        If Len(g(0)) < 1 Or Len(g(0)) > 3 Then Exit Function
+        If Left$(g(0), 1) = "0" Then Exit Function
+        For i = 1 To UBound(g)
+            If Len(g(i)) <> 3 Then Exit Function
+        Next i
+        ip = Replace(ip, ",", "")
+    ElseIf Len(ip) > 1 Then
+        If Left$(ip, 1) = "0" Then Exit Function      ' 앞에 0이 붙은 것은 코드다
+    End If
+    If Len(ip) > 15 Then Exit Function                ' 15자리를 넘으면 값이 뭉개진다
+    If dot > 0 Then d = Val(ip & "." & fp) Else d = Val(ip)
+    If pct Then d = d / 100#
+    If neg Then d = -d
+    ReadNumber = True
 End Function
 
-' 날짜/시간으로 해석해볼 만한 구분자가 있는지 확인한다.
-Private Function HasDateShape(ByVal s As String) As Boolean
-    HasDateShape = (InStr(s, "-") > 0) Or (InStr(s, "/") > 0) Or (InStr(s, ":") > 0) _
-                   Or (InStr(s, ChrW(&HB144)) > 0)
+' 날짜 표기 뒤에 한글 요일이 붙을 수 있다(한 글자, 요일까지, 괄호). 요일이 날짜와 맞는지는 보지 않는다.
+Private Function ReadDay(ByVal t As String, ByRef d As Double) As Boolean
+    Dim s As String
+    If ReadDate(t, d) Then ReadDay = True: Exit Function
+    s = t
+    If Right$(s, 1) = ")" Then
+        s = Left$(s, Len(s) - 1)
+        If Right$(s, 2) = "요일" Then s = Left$(s, Len(s) - 2)
+        If Not IsWeekday(Right$(s, 1)) Then Exit Function
+        s = Left$(s, Len(s) - 1)
+        If Right$(s, 1) <> "(" Then Exit Function
+        s = Left$(s, Len(s) - 1)
+        If Right$(s, 1) = " " Then s = Left$(s, Len(s) - 1)
+    Else
+        If Right$(s, 2) = "요일" Then s = Left$(s, Len(s) - 2)
+        If Not IsWeekday(Right$(s, 1)) Then Exit Function
+        s = Left$(s, Len(s) - 1)
+        ' 괄호 없는 요일은 띄어 쓴 것만 - "2024년 1월 5일"의 끝 글자 일과 가르려고
+        If Right$(s, 1) <> " " Then Exit Function
+        s = Left$(s, Len(s) - 1)
+    End If
+    ReadDay = ReadDate(s, d)
 End Function
 
-' 한글 날짜 표기를 CDate가 읽는 형태로 바꾼다 ("2024년 1월 3일" -> "2024-1-3").
-Private Function NormalizeHangulDate(ByVal s As String) As String
-    Dim t As String
-    t = s
-    t = Replace(t, ChrW(&HB144), "-")   ' 년
-    t = Replace(t, ChrW(&HC6D4), "-")   ' 월
-    t = Replace(t, ChrW(&HC77C), "")    ' 일
-    t = Replace(t, " ", "")
-    NormalizeHangulDate = t
+Private Function IsWeekday(ByVal c As String) As Boolean
+    If Len(c) = 1 Then IsWeekday = InStr("월화수목금토일", c) > 0
+End Function
+
+' 날짜 표기: 연도 네 자리가 있는 연-월-일. 구분은 -, /, 마침표, 년월일
+Private Function ReadDate(ByVal t As String, ByRef d As Double) As Boolean
+    Dim s As String, p() As String, y As Long, m As Long, dy As Long, dt As Date
+    s = t
+    If InStr(s, "년") > 0 Then
+        s = Replace(s, " ", "")
+        If Right$(s, 1) <> "일" Then Exit Function
+        s = Left$(s, Len(s) - 1)
+        s = Replace(Replace(s, "년", "-", 1, 1), "월", "-", 1, 1)
+    ElseIf InStr(s, ".") > 0 Then
+        s = Replace(s, " ", "")
+        If Right$(s, 1) = "." Then s = Left$(s, Len(s) - 1)
+        If s Like "*[!0-9.]*" Then Exit Function
+        s = Replace(s, ".", "-")
+    ElseIf InStr(s, "/") > 0 Then
+        If InStr(s, "-") > 0 Then Exit Function
+        s = Replace(s, "/", "-")
+    End If
+    If Not (s Like "####-#-#" Or s Like "####-##-#" Or s Like "####-#-##" Or s Like "####-##-##") Then Exit Function
+    p = Split(s, "-")
+    y = CLng(p(0)): m = CLng(p(1)): dy = CLng(p(2))
+    If y < 1900 Or m < 1 Or m > 12 Or dy < 1 Or dy > 31 Then Exit Function
+    dt = DateSerial(y, m, dy)
+    If Month(dt) <> m Then Exit Function
+    ' shortcut: 1900년 1~2월은 엑셀의 일련번호와 하루 어긋난다, 그 날짜가 필요해지면 고친다
+    d = CDbl(dt)
+    ReadDate = True
+End Function
+
+' 시간 표기: 시:분, 시:분:초. 오전/오후, AM/PM은 앞이나 뒤에 붙는다
+Private Function ReadTime(ByVal t As String, ByRef d As Double) As Boolean
+    Dim s As String, ap As Long, p() As String, h As Long, mi As Long, sec As Long
+    s = t
+    If Left$(s, 3) = "오전 " Or UCase$(Left$(s, 3)) = "AM " Then
+        ap = 1: s = Mid$(s, 4)
+    ElseIf Left$(s, 3) = "오후 " Or UCase$(Left$(s, 3)) = "PM " Then
+        ap = 2: s = Mid$(s, 4)
+    ElseIf UCase$(Right$(s, 3)) = " AM" Then
+        ap = 1: s = Left$(s, Len(s) - 3)
+    ElseIf UCase$(Right$(s, 3)) = " PM" Then
+        ap = 2: s = Left$(s, Len(s) - 3)
+    End If
+    If Not (s Like "#:##" Or s Like "##:##" Or s Like "#:##:##" Or s Like "##:##:##") Then Exit Function
+    p = Split(s, ":")
+    h = CLng(p(0)): mi = CLng(p(1))
+    If UBound(p) = 2 Then sec = CLng(p(2))
+    If mi > 59 Or sec > 59 Then Exit Function
+    If ap = 0 Then
+        If h > 23 Then Exit Function
+    Else
+        If h < 1 Or h > 12 Then Exit Function
+        If h = 12 Then h = 0
+        If ap = 2 Then h = h + 12
+    End If
+    d = (h * 3600# + mi * 60# + sec) / 86400#
+    ReadTime = True
 End Function

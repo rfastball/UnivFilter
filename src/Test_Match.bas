@@ -170,6 +170,86 @@ Public Sub Test_MT_ExcludeComplement()
     LogShim.AssertEq "mt_comp_kept", False, r("Matched").exists("1,000")
 End Sub
 
+' 설계 "자동보정의 범위"의 "현재와 견준 결과" 표: 줄마다 단언 하나(실측 N3과 같은 열).
+' @desc 표기 목록 밖의 보정은 사라지고 목록 안의 보정은 남는지 열 서식별로 검증함
+Public Sub Test_MT_NotationList()
+    Dim ws As Worksheet, won As String, yr As Long
+    Set ws = PrepSheet()
+    On Error GoTo Fail
+    won = ChrW(8361)
+    yr = Year(Date)
+    ws.Range("B2:B9").NumberFormat = "@"
+    ws.Range("C2:C9").NumberFormat = "0.0"
+    ws.Range("D2:D9").NumberFormat = "yyyy-mm-dd"
+    ws.Range("E2:E9").NumberFormat = "#,##0"
+    ws.Range("F2:F9").NumberFormatLocal = "_-" & won & "* #,##0_-;-" & won & "* #,##0_-;_-" & won & "* ""-""_-;_-@_-"
+    ws.Range("G2:G9").NumberFormat = "0%"
+    ws.Range("H2:H9").NumberFormatLocal = "#,##0""원"""
+    ws.Range("I2:I9").NumberFormat = "00000"
+    ws.Range("J2:J9").NumberFormatLocal = "yyyy""년"" m""월"" d""일"""
+    ws.Range("K2:K9").NumberFormat = "hh:mm"
+    ws.Range("L2:L9").NumberFormatLocal = "yyyy-mm-dd (aaa)"
+    ws.Range("A2:A9").Value = Application.Transpose(Array(1, 12, 123, 1000, -5, 0.03, 1.41, 45296))
+    ws.Range("B2:B6").Value = Application.Transpose(Array("1", "001", "123", "1000", "1E3"))
+    ws.Range("C2:C4").Value = Application.Transpose(Array(1.41, 2.55, 1000))
+    ws.Range("D2:D4").Value = Application.Transpose(Array(DateSerial(2024, 1, 5), DateSerial(yr, 12, 1), DateSerial(yr, 1, 2)))
+    ws.Range("E2:E6").Value = Application.Transpose(Array(1000, 12, 123, 45296, -1234))
+    ws.Range("F2:F5").Value = Application.Transpose(Array(1000, -1234, 0, 123))
+    ws.Range("G2:G4").Value = Application.Transpose(Array(0.5, 0.03, 1))
+    ws.Range("H2:H3").Value = Application.Transpose(Array(1000, 123))
+    ws.Range("I2:I3").Value = Application.Transpose(Array(123, 1))
+    ws.Range("J2").Value = DateSerial(2024, 1, 5)
+    ws.Range("K2").Value = TimeSerial(8, 9, 0)
+    ws.Range("L2").Value = DateSerial(2024, 1, 5)
+
+    ' 사라지는 보정 (보정이 없으면 빈 문자열)
+    LogShim.AssertEq "nt_gone_leading_zero", "|||", Join(Array(Corrected(ws, 1, "0123"), Corrected(ws, 2, "0123"), _
+        Corrected(ws, 5, "0123"), Corrected(ws, 6, "0123")), "|")
+    LogShim.AssertEq "nt_gone_short_comma", "|", Join(Array(Corrected(ws, 1, "1,2"), Corrected(ws, 5, "1,2")), "|")
+    LogShim.AssertEq "nt_gone_yearless", "|", Join(Array(Corrected(ws, 4, "12-01"), Corrected(ws, 4, "1/2")), "|")
+    LogShim.AssertEq "nt_gone_date_on_number", "||", Join(Array(Corrected(ws, 1, "2024-1-5"), _
+        Corrected(ws, 5, "2024/01/05"), Corrected(ws, 1, "2024년 1월 5일")), "|")
+    LogShim.AssertEq "nt_gone_serial_on_date", "|", Join(Array(Corrected(ws, 4, "45296"), Corrected(ws, 10, "45296")), "|")
+    LogShim.AssertEq "nt_gone_001_percent", "", Corrected(ws, 7, "001")
+    LogShim.AssertEq "nt_gone_zero_fill", "||", Join(Array(Corrected(ws, 9, "1.44"), Corrected(ws, 9, "50%"), _
+        Corrected(ws, 9, "0.5")), "|")
+    LogShim.AssertEq "nt_gone_zero_fill_acct_zero", "|", Join(Array(Corrected(ws, 9, "123"), Corrected(ws, 6, "0")), "|")
+
+    ' 남는 보정
+    LogShim.AssertEq "nt_keep_grouped", "1,000|" & won & "1,000", Join(Array(Corrected(ws, 5, "1000"), _
+        Corrected(ws, 6, "1000")), "|")
+    LogShim.AssertEq "nt_keep_to_plain", "1000|1000|1000|1000", Join(Array(Corrected(ws, 1, "1,000"), _
+        Corrected(ws, 1, won & "1,000"), Corrected(ws, 2, "1,000"), Corrected(ws, 2, won & "1,000")), "|")
+    LogShim.AssertEq "nt_keep_dates", "2024-01-05|2024-01-05|2024년 1월 5일|2024년 1월 5일", _
+        Join(Array(Corrected(ws, 4, "2024-1-5"), Corrected(ws, 4, "2024/01/05"), _
+                   Corrected(ws, 10, "2024-1-5"), Corrected(ws, 10, "2024/01/05")), "|")
+    LogShim.AssertEq "nt_keep_pct_paren", "0.03|50%|-5", Join(Array(Corrected(ws, 1, "3%"), _
+        Corrected(ws, 7, "0.5"), Corrected(ws, 1, "(5)")), "|")
+    LogShim.AssertEq "nt_keep_serial_grouped", "45,296", Corrected(ws, 5, "45296")
+    LogShim.AssertEq "nt_keep_rounding", "1.4|1.4", Join(Array(Corrected(ws, 3, "1.44"), Corrected(ws, 3, "1.41")), "|")
+    LogShim.AssertEq "nt_keep_time", "08:09", Corrected(ws, 11, "8:09")
+
+    ' 확정하며 더한 표기와 새로 생기는 마침표 날짜
+    LogShim.AssertEq "nt_won_suffix", "1,000원", Corrected(ws, 8, "1000")
+    LogShim.AssertEq "nt_weekday", "2024-01-05 (금)|2024-01-05", Join(Array(Corrected(ws, 12, "2024-1-5"), _
+        Corrected(ws, 4, "2024-01-05 (금)")), "|")
+    LogShim.AssertEq "nt_dot_date", "2024-01-05", Corrected(ws, 4, "2024.1.5")
+Cleanup:
+    DropSheet
+    Exit Sub
+Fail:
+    LogShim.AssertEq "nt_error", "", Err.Description
+    Resume Cleanup
+End Sub
+
+' 열 c(2~9행)에 목록 값 하나를 자동보정으로 맞춰 보정된 표시를 돌려준다(보정이 없으면 빈 문자열).
+Private Function Corrected(ByVal ws As Worksheet, ByVal c As Long, ByVal token As String) As String
+    Dim r As Object
+    Set r = modMatch.Execute(Array(token), _
+        modColumnScan.BuildAsset(ws.Range(ws.Cells(2, c), ws.Cells(9, c)), "NT" & c), False, True)
+    If r("Corrections").exists(token) Then Corrected = r("Corrections")(token)
+End Function
+
 ' 공용 테스트 자산을 만든다.
 Private Function BuildTestAsset() As clsColAsset
     Dim rbk As Object

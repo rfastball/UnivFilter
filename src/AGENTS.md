@@ -123,13 +123,15 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 
 ### 값 레인 계약
 
-- **자동보정 옵션**: `bValueCorrection` 기본 False. OFF는 표시키만 매칭한다.
-  폼 하단 옵션 안의 숫자·날짜 자동보정은 기존 Label 체크 표시로 구현한다.
-  옵션은 기본 접힘이며 접어도 `G_ValueCorrection` 선택은 세션 중 기억하고 퀵 필터와 공유한다.
+- **자동보정 옵션**: 설정은 `modUnivFilter.ValueCorrection`(`SaveSetting`/`GetSetting`, 사용자 레지스트리,
+  저장값이 없으면 켬). 전역 변수 없이 쓸 때마다 읽어 Excel을 닫아도, 새 판을 깔아도 남는다. 폼과 퀵 필터가 공유한다.
+  `Execute`/`RunFilter`의 `bValueCorrection` 인자 기본값은 False 그대로다. OFF는 표시키만 매칭한다.
+  폼 하단 옵션 안의 숫자·날짜 자동보정은 기존 Label 체크 표시로 구현한다. 테스트가 설정을 바꾸면 저장값(없었으면 없음)으로 되돌린다.
   부분일치에서는 옵션을 비활성화하고 값 보정을 하지 않는다.
 - **완전일치 보정 ON 계약**: 원문 토큰이 표시키에 있으면 그 표시만 선택한다. 없으면 입력
-  파싱값 v(`modInputParse.TryParseValues`)를 열에서 관측한 각 서식 f로
-  `RenderValueKey(v, f)` 렌더링하고, 열 전체 표시키에 존재하는 후보를 선택한다.
+  표기 목록으로 읽은 값 v(`modInputParse.ReadNotation`, 설계 `docs/tasks/2026-12-05_join_surface_design.md`의
+  "자동보정의 범위")를 열에서 관측한 각 서식 f로 `RenderValueKey(v, f)` 렌더링하고, 그 표시도 `ReadNotation`으로
+  읽혀 종류(숫자/날짜/시간)가 같을 때만 후보로 삼아 열 전체 표시키에 존재하는 후보를 선택한다. 서식 문자열은 해석하지 않는다.
   원시 숫자값의 존재는 요구하지 않는다. 예: 값 1.41 / 서식 0.0 / 입력 "1.44"는
   표시키 "1.4"로 자동보정한다. 후보가 없으면 누락, 표시 적중이면 보정하지 않는다.
 - **벌크/셀별 폴백 공통**: 둘 다 RenderedVec 자산을 만들고 ExecuteScan을 사용한다.

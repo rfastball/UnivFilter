@@ -12,9 +12,9 @@ Option Explicit
 '  - 그 밖: 행별 매칭 키 배열 1패스 멤버십(clsColAsset.ScanKeys, 키 배열은 지연 구축). 텍스트 비교는
 '    이 범위에서 엑셀보다 느슨하거나 깐깐하다(modTextKey 머리말). 렌더 배열이 없는 Init 자산
 '    (빈 범위/테스트)은 인덱스의 표기마다 매칭 키를 만들어 견준다(IndexKeys).
-' 값 레인은 "파싱값이 블록 서식으로 렌더되면 우주에 어떤 키인가"(RenderValueKey) 후보의
-' 멤버십 - 셀별 폴백도 같은 경로를 사용한다(렌더 자산 전용). 부분일치는 지연 인덱스 경로
-' (구축 1회, MatchedRows=-1).
+' 값 레인은 "표기 목록으로 읽은 값이 블록 서식으로 렌더되면 우주에 어떤 키인가"(RenderValueKey) 후보의
+' 멤버십 - 후보 표시도 표기 목록의 같은 종류여야 한다. 셀별 폴백도 같은 경로를 사용한다(렌더 자산 전용).
+' 부분일치는 지연 인덱스 경로(구축 1회, MatchedRows=-1).
 '
 ' Matched는 조건 배열에 그대로 넘길 표기의 집합(이진 Dictionary)이다. 판정(텍스트 비교)이 같다고 본
 ' 열의 표기를 전부 담는다 - AutoFilter는 전각/반각을 구분해 검색어가 아니라 열의 표기를 넘겨야 한다(실측).
@@ -126,18 +126,20 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     Dim candsByTok As Object                  ' 토큰 -> 후보키 vbNullChar 연결
     Set candsByTok = CreateObject("Scripting.Dictionary")
 
-    Dim cands As Variant, fmts As Collection
-    Dim j As Long, f As Long, ck As String, jc As String, lst As String
+    Dim fmts As Collection, kind As Long, v As Double, dk As Double
+    Dim f As Long, ck As String, jc As String, lst As String
     If bValueCorrection Then
         Set fmts = BlockFormats(asset)
         For i = LBound(vTokens) To UBound(vTokens)
             t = CStr(vTokens(i))
             If Len(tokDict(jks(i))) = 0 And Not candsByTok.exists(t) Then
-                cands = modInputParse.TryParseValues(t)
+                kind = modInputParse.ReadNotation(t, v)
                 lst = ""
-                For j = LBound(cands) To UBound(cands)
+                If kind > 0 Then
                     For f = 1 To fmts.Count
-                        ck = modColumnScan.RenderValueKey(CDbl(cands(j)), CStr(fmts(f)))
+                        ck = modColumnScan.RenderValueKey(v, CStr(fmts(f)))
+                        ' 열의 표시도 표기 목록의 같은 종류일 때만 보정한다
+                        If modInputParse.ReadNotation(ck, dk) <> kind Then ck = vbNullString
                         If Len(ck) > 0 Then
                             jc = JudgeKey(ck, useKeys)
                             If Not tokDict.exists(jc) Then
@@ -150,7 +152,7 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
                             End If
                         End If
                     Next f
-                Next j
+                End If
                 If Len(lst) > 0 Then candsByTok(t) = lst
             End If
         Next i

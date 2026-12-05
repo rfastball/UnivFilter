@@ -33,7 +33,7 @@ Public Sub UnivFilter_QuickHandler()
     ' 2. 즉시 실행 (완전일치/포함/초기화 고정)
     Dim result As Object
     Set result = modFilterRun.RunQuickFilter(rngBody, rngArea, lField, sClip, _
-                                             modUnivFilter.G_ValueCorrection, modUnivFilter.G_PasteOrder)
+                                             modUnivFilter.ValueCorrection, modUnivFilter.G_PasteOrder)
     ' 0건/오류면 이번에 켠 자동 필터도 끈다 - 퀵 0건 원상태 계약
     If bAuto Then
         If (Not result("Ok")) Or result("QuickNoMatch") Then modUnivFilter.SetAutoFilter ActiveCell, False

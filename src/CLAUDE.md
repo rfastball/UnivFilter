@@ -151,7 +151,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | 모듈 | 역할 |
 |---|---|
 | `modFilterRun` | 파이프라인 오케스트레이션 (폼/퀵 공용 진입점, 자가검증 포함) |
-| `modInputParse` | 토큰화(개행/탭, 콤마는 구분자 아님) + 값 후보 해석(통화/괄호음수/%/날짜) |
+| `modInputParse` | 토큰화(개행/탭, 콤마는 구분자 아님) + 표기 목록 읽기(`ReadNotation`: 숫자/날짜/시간, 목록 밖은 읽지 않음) |
 | `modMatch` | 2레인 매칭: 완전일치는 멤버십 스캔(행계수 부산물. 평범한 글자는 렌더키 텍스트 비교, 그 밖은 매칭 키), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr + 매칭 키가 같은 표기 더하기 |
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
 | `modTextKey` | 키와 검색어의 가장자리 ASCII 공백 다듬기(`TrimSpaces`), 평범한 글자 판별(`IsPlain`), 매칭 키(`MatchKey`/`FillMatchKeys` - Windows 정렬 키) |
@@ -161,7 +161,7 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 | `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount, 매칭 키 판 ScanKeys) + 지연 매칭 키 배열(IsPlain이 False인 열만, 프리웜은 WarmMatchKeys) + 매칭 키가 같은 표기 묶음(AddKeyTwins, 부분일치용) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
-| `modUnivFilter` | 셀 기준 대상 해석/자동 필터 켜기/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_ValueCorrection/G_PasteOrder/G_OpenForms |
+| `modUnivFilter` | 셀 기준 대상 해석/자동 필터 켜기/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_PasteOrder/G_OpenForms, 자동보정 설정 `ValueCorrection`(SaveSetting, 기본 켬) |
 | `modShortcuts` | Q/U 핸들러 (대상/폼은 modUnivFilter 공용 진입점에 위임, 퀵은 세션 옵션 전역을 읽어 `RunQuickFilter`에 인자로 넘김) |
 | `modCompactCopy` | Ctrl+Shift+C 압축 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 행 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
@@ -180,13 +180,15 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 
 ### 값 레인 계약
 
-- **자동보정 옵션**: `bValueCorrection` 기본 False. OFF는 표시키만 매칭한다.
-  폼 하단 옵션 안의 숫자·날짜 자동보정은 기존 Label 체크 표시로 구현한다.
-  옵션은 기본 접힘이며 접어도 `G_ValueCorrection` 선택은 세션 중 기억하고 퀵 필터와 공유한다.
+- **자동보정 옵션**: 설정은 `modUnivFilter.ValueCorrection`(`SaveSetting`/`GetSetting`, 사용자 레지스트리,
+  저장값이 없으면 켬). 전역 변수 없이 쓸 때마다 읽어 Excel을 닫아도, 새 판을 깔아도 남는다. 폼과 퀵 필터가 공유한다.
+  `Execute`/`RunFilter`의 `bValueCorrection` 인자 기본값은 False 그대로다. OFF는 표시키만 매칭한다.
+  폼 하단 옵션 안의 숫자·날짜 자동보정은 기존 Label 체크 표시로 구현한다. 테스트가 설정을 바꾸면 저장값(없었으면 없음)으로 되돌린다.
   부분일치에서는 옵션을 비활성화하고 값 보정을 하지 않는다.
 - **완전일치 보정 ON 계약**: 원문 토큰이 표시키에 있으면 그 표시만 선택한다. 없으면 입력
-  파싱값 v(`modInputParse.TryParseValues`)를 열에서 관측한 각 서식 f로
-  `RenderValueKey(v, f)` 렌더링하고, 열 전체 표시키에 존재하는 후보를 선택한다.
+  표기 목록으로 읽은 값 v(`modInputParse.ReadNotation`, 설계 `docs/tasks/2026-12-05_join_surface_design.md`의
+  "자동보정의 범위")를 열에서 관측한 각 서식 f로 `RenderValueKey(v, f)` 렌더링하고, 그 표시도 `ReadNotation`으로
+  읽혀 종류(숫자/날짜/시간)가 같을 때만 후보로 삼아 열 전체 표시키에 존재하는 후보를 선택한다. 서식 문자열은 해석하지 않는다.
   원시 숫자값의 존재는 요구하지 않는다. 예: 값 1.41 / 서식 0.0 / 입력 "1.44"는
   표시키 "1.4"로 자동보정한다. 후보가 없으면 누락, 표시 적중이면 보정하지 않는다.
 - **벌크/셀별 폴백 공통**: 둘 다 RenderedVec 자산을 만들고 ExecuteScan을 사용한다.

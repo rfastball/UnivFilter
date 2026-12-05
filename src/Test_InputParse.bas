@@ -53,64 +53,88 @@ Public Sub Test_IP_SplitGridTrailingTab()
     LogShim.AssertEq "grid_newline_end_fields", CLng(2), CLng(lines(1).Count)
 End Sub
 
-' @desc 숫자/콤마/통화/괄호음수 값 해석을 검증함
+' @desc 숫자 표기(쉼표/통화/음수 세 가지/원 접미)의 값 해석을 검증함
 Public Sub Test_IP_ParseNumber()
-    LogShim.AssertEq "parse_plain", True, HasVal("1000", 1000#)
-    LogShim.AssertEq "parse_comma", True, HasVal("1,234", 1234#)
-    LogShim.AssertEq "parse_decimal", True, HasVal("3.14", 3.14)
-    LogShim.AssertEq "parse_negative", True, HasVal("-500", -500#)
-    LogShim.AssertEq "parse_won", True, HasVal(ChrW(8361) & "1,234", 1234#)
-    LogShim.AssertEq "parse_dollar", True, HasVal("$5,678", 5678#)
-    LogShim.AssertEq "parse_paren_neg", True, HasVal("(500)", -500#)
-    LogShim.AssertEq "parse_won_paren", True, HasVal("(" & ChrW(8361) & "1,234)", -1234#)
-    LogShim.AssertEq "parse_excel_sci", True, HasVal("1.5E+3", 1500#)
+    Dim won As String, tri As String
+    won = ChrW(8361)
+    tri = ChrW(&H25B3)
+    LogShim.AssertEq "parse_plain", "1:1000", Notation("1000")
+    LogShim.AssertEq "parse_comma", "1:1234567.89", Notation("1,234,567.89")
+    LogShim.AssertEq "parse_decimal", "1:1.5", Notation("1.50")
+    LogShim.AssertEq "parse_zero_point", "1:0.5", Notation("0.5")
+    LogShim.AssertEq "parse_negative", "1:-500", Notation("-500")
+    LogShim.AssertEq "parse_won", "1:1234", Notation(won & "1,234")
+    LogShim.AssertEq "parse_won_space", "1:1234", Notation(won & " 1,234")
+    LogShim.AssertEq "parse_won_wide", "1:100", Notation(ChrW(&HFFE6) & "100")
+    LogShim.AssertEq "parse_dollar", "1:5678", Notation("$5,678")
+    LogShim.AssertEq "parse_paren_neg", "1:-500", Notation("(500)")
+    LogShim.AssertEq "parse_won_paren", "1:-1234", Notation("(" & won & "1,234)")
+    LogShim.AssertEq "parse_minus_won", "1:-1235", Notation("-" & won & "1,235")
+    LogShim.AssertEq "parse_triangle", "1:-1234", Notation(tri & "1,234")
+    LogShim.AssertEq "parse_triangle_filled", "1:-5", Notation(ChrW(&H25B2) & "5")
+    LogShim.AssertEq "parse_won_suffix", "1:1000", Notation("1,000원")
+    LogShim.AssertEq "parse_won_suffix_space", "1:1000", Notation("1,000 원")
+    LogShim.AssertEq "parse_won_suffix_short", "1:3", Notation("3원")
+    LogShim.AssertEq "parse_won_suffix_neg", "1:-1235", Notation("-1,235원")
 End Sub
 
-' @desc 코드형 토큰(지수 D/E, 16진)이 숫자 후보로 읽히지 않는지 검증함
-Public Sub Test_IP_ParseCodeLike()
+' @desc 표기 목록 밖의 모양이 값으로 읽히지 않는지 검증함
+Public Sub Test_IP_ParseOutside()
     Dim t As Variant
-    For Each t In Array("1D2", "1E3", "&H1F", "1D-3")
-        LogShim.AssertEq "parse_code_" & t, CLng(0), CandCount(modInputParse.TryParseValues(CStr(t)))
+    For Each t In Array("1D2", "1E3", "&H1F", "1D-3", "0123", "007", "01.5", "1,2", "1,2345", "1234,567", _
+                        "10 20", "010 1234 5678", "5-", "1+", "+5", ".5", "5.", "- 500", "5 %", "1.5E+3", _
+                        "1234567890123456", "12-01", "1/2", "31-12", "24-01-05", "12-25-2024", "2024-1", _
+                        "2024년 1월", "8:9", "25:00", "1:60", "2024-02-30", "1,000  원", "50%원", "1000원원")
+        LogShim.AssertEq "parse_outside_" & t, "0", Notation(CStr(t))
     Next t
+    ' 통화 기호와 원 접미를 함께 쓰면 읽지 않는다
+    LogShim.AssertEq "parse_outside_won_both", "0", Notation(ChrW(8361) & "1,000원")
+    ' 괄호 없는 요일은 띄어 쓴 것만 읽는다
+    LogShim.AssertEq "parse_outside_weekday_glued", "0", Notation("2024-03-05화")
 End Sub
 
 ' @desc 백분율 값 해석(1/100 스케일)을 검증함
 Public Sub Test_IP_ParsePercent()
-    LogShim.AssertEq "parse_pct_int", True, HasVal("50%", 0.5)
-    LogShim.AssertEq "parse_pct_dec", True, HasVal("12.5%", 0.125)
+    LogShim.AssertEq "parse_pct_int", "1:0.5", Notation("50%")
+    LogShim.AssertEq "parse_pct_dec", "1:0.125", Notation("12.5%")
 End Sub
 
-' @desc 날짜/시간/한글날짜 값 해석을 검증함
+' @desc 날짜/요일 붙은 날짜/날짜와 시간/시간 표기의 해석을 검증함
 Public Sub Test_IP_ParseDate()
-    LogShim.AssertEq "parse_date_iso", True, HasVal("2024-01-03", CDbl(DateSerial(2024, 1, 3)))
-    LogShim.AssertEq "parse_date_slash", True, HasVal("2024/01/03", CDbl(DateSerial(2024, 1, 3)))
-    LogShim.AssertEq "parse_date_hangul", True, _
-        HasVal("2024" & ChrW(&HB144) & " 1" & ChrW(&HC6D4) & " 3" & ChrW(&HC77C), _
-               CDbl(DateSerial(2024, 1, 3)))
-    LogShim.AssertEq "parse_time", True, HasVal("08:09", CDbl(TimeSerial(8, 9, 0)))
-    LogShim.AssertEq "parse_datetime", True, _
-        HasVal("2024-01-03 08:09", CDbl(DateSerial(2024, 1, 3) + TimeSerial(8, 9, 0)))
+    Dim d As String, dt As String
+    d = "2:" & CDbl(DateSerial(2024, 3, 5))
+    dt = "2:" & CDbl(DateSerial(2024, 3, 5) + TimeSerial(8, 9, 0))
+    LogShim.AssertEq "parse_date_iso", d, Notation("2024-03-05")
+    LogShim.AssertEq "parse_date_slash", d, Notation("2024/3/5")
+    LogShim.AssertEq "parse_date_dot", d, Notation("2024. 3. 5.")
+    LogShim.AssertEq "parse_date_dot_tight", d, Notation("2024.03.05")
+    LogShim.AssertEq "parse_date_hangul", d, Notation("2024년 3월 5일")
+    LogShim.AssertEq "parse_weekday", d, Notation("2024-03-05 화")
+    LogShim.AssertEq "parse_weekday_paren", d, Notation("2024-03-05 (화)")
+    LogShim.AssertEq "parse_weekday_full", d, Notation("2024-03-05 화요일")
+    LogShim.AssertEq "parse_weekday_hangul", d, Notation("2024년 3월 5일 화요일")
+    ' 요일이 날짜와 맞는지는 보지 않는다
+    LogShim.AssertEq "parse_weekday_unchecked", d, Notation("2024-03-05 일")
+    ' 구현할 때 잴 것: 괄호 요일은 붙여 써도 읽고, 요일 뒤의 시간도 날짜와 시간으로 읽는다
+    LogShim.AssertEq "parse_weekday_paren_glued", d, Notation("2024-03-05(화)")
+    LogShim.AssertEq "parse_datetime", dt, Notation("2024-03-05 08:09")
+    LogShim.AssertEq "parse_datetime_weekday", dt, Notation("2024-03-05 화 08:09")
+    LogShim.AssertEq "parse_datetime_pm", "2:" & CDbl(DateSerial(2024, 3, 5) + TimeSerial(15, 4, 0)), _
+        Notation("2024-03-05 오후 3:04")
+    LogShim.AssertEq "parse_time", "3:" & CDbl(TimeSerial(8, 9, 0)), Notation("08:09")
+    LogShim.AssertEq "parse_time_pm", "3:" & CDbl(TimeSerial(15, 4, 5)), Notation("오후 3:04:05")
+    LogShim.AssertEq "parse_time_am", "3:" & CDbl(TimeSerial(8, 9, 0)), Notation("AM 8:09")
 End Sub
 
-' @desc 해석 불가 토큰이 빈 후보를 반환하는지 검증함
+' @desc 해석 불가 토큰이 종류 0을 반환하는지 검증함
 Public Sub Test_IP_ParseNone()
-    Dim arr As Variant
-    arr = modInputParse.TryParseValues("Apple")
-    LogShim.AssertEq "parse_text_none", CLng(0), CandCount(arr)
-    arr = modInputParse.TryParseValues("")
-    LogShim.AssertEq "parse_empty_none", CLng(0), CandCount(arr)
+    LogShim.AssertEq "parse_text_none", "0", Notation("Apple")
+    LogShim.AssertEq "parse_empty_none", "0", Notation("")
 End Sub
 
-' 후보 배열에 특정 값이 있는지 확인한다.
-Private Function HasVal(ByVal sToken As String, ByVal d As Double) As Boolean
-    Dim arr As Variant, i As Long
-    arr = modInputParse.TryParseValues(sToken)
-    For i = LBound(arr) To UBound(arr)
-        If Abs(CDbl(arr(i)) - d) < 0.0000001 Then HasVal = True: Exit Function
-    Next i
-End Function
-
-Private Function CandCount(ByVal arr As Variant) As Long
-    CandCount = UBound(arr) - LBound(arr) + 1
-    If CandCount < 0 Then CandCount = 0
+' 표기 종류와 값을 "종류:값"으로 돌려준다(목록 밖이면 "0").
+Private Function Notation(ByVal sToken As String) As String
+    Dim d As Double, k As Long
+    k = modInputParse.ReadNotation(sToken, d)
+    If k = 0 Then Notation = "0" Else Notation = k & ":" & CDbl(d)
 End Function
