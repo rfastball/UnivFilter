@@ -120,15 +120,12 @@ Private Function ReadNumber(ByVal t As String, ByRef d As Double) As Boolean
     Dim s As String, neg As Boolean, pct As Boolean, won As Boolean, i As Long
     Dim ip As String, fp As String, dot As Long, g() As String
     s = t
-    If Right$(s, 1) = "원" Then
-        won = True
-        s = Left$(s, Len(s) - 1)
-        If Right$(s, 1) = " " Then s = Left$(s, Len(s) - 1)
-    End If
+    won = CutWon(s)
     If Len(s) > 2 Then
         If Left$(s, 1) = "(" And Right$(s, 1) = ")" Then
             neg = True
             s = Mid$(s, 2, Len(s) - 2)
+            If Not won Then won = CutWon(s)     ' 괄호 음수 서식의 (1,000원)
         End If
     End If
     If Right$(s, 1) = "%" Then
@@ -143,7 +140,7 @@ Private Function ReadNumber(ByVal t As String, ByRef d As Double) As Boolean
     End If
     If Len(s) > 0 Then
         If InStr(ChrW(8361) & ChrW(65510) & "$", Left$(s, 1)) > 0 Then
-            If won Then Exit Function
+            If won Or pct Then Exit Function
             s = LTrim$(Mid$(s, 2))     ' 회계 서식은 기호와 숫자 사이를 띄운다
             If Left$(s, 1) = "-" Then
                 If neg Then Exit Function
@@ -182,6 +179,14 @@ Private Function ReadNumber(ByVal t As String, ByRef d As Double) As Boolean
     ReadNumber = True
 End Function
 
+' 끝의 원 접미(바로 붙거나 한 칸 띄운 것)를 떼고 뗐는지 돌려준다
+Private Function CutWon(ByRef s As String) As Boolean
+    If Right$(s, 1) <> "원" Then Exit Function
+    s = Left$(s, Len(s) - 1)
+    If Right$(s, 1) = " " Then s = Left$(s, Len(s) - 1)
+    CutWon = True
+End Function
+
 ' 날짜 표기 뒤에 한글 요일이 붙을 수 있다(한 글자, 요일까지, 괄호). 요일이 날짜와 맞는지는 보지 않는다.
 Private Function ReadDay(ByVal t As String, ByRef d As Double) As Boolean
     Dim s As String
@@ -214,13 +219,15 @@ End Function
 Private Function ReadDate(ByVal t As String, ByRef d As Double) As Boolean
     Dim s As String, p() As String, y As Long, m As Long, dy As Long, dt As Date
     s = t
+    ' 공백은 구분자 바로 뒤의 하나만 받는다
     If InStr(s, "년") > 0 Then
-        s = Replace(s, " ", "")
+        s = Replace(Replace(s, "년 ", "년"), "월 ", "월")
         If Right$(s, 1) <> "일" Then Exit Function
         s = Left$(s, Len(s) - 1)
+        If s Like "*[!0-9년월]*" Then Exit Function
         s = Replace(Replace(s, "년", "-", 1, 1), "월", "-", 1, 1)
     ElseIf InStr(s, ".") > 0 Then
-        s = Replace(s, " ", "")
+        s = Replace(s, ". ", ".")
         If Right$(s, 1) = "." Then s = Left$(s, Len(s) - 1)
         If s Like "*[!0-9.]*" Then Exit Function
         s = Replace(s, ".", "-")
@@ -228,14 +235,18 @@ Private Function ReadDate(ByVal t As String, ByRef d As Double) As Boolean
         If InStr(s, "-") > 0 Then Exit Function
         s = Replace(s, "/", "-")
     End If
-    If Not (s Like "####-#-#" Or s Like "####-##-#" Or s Like "####-#-##" Or s Like "####-##-##") Then Exit Function
+    ' Like의 #는 전각 숫자에도 맞는다 - [0-9]만 쓴다
+    If s Like "*[!0-9-]*" Then Exit Function
     p = Split(s, "-")
+    If UBound(p) <> 2 Then Exit Function
+    If Len(p(0)) <> 4 Or Len(p(1)) < 1 Or Len(p(1)) > 2 Or Len(p(2)) < 1 Or Len(p(2)) > 2 Then Exit Function
     y = CLng(p(0)): m = CLng(p(1)): dy = CLng(p(2))
     If y < 1900 Or m < 1 Or m > 12 Or dy < 1 Or dy > 31 Then Exit Function
     dt = DateSerial(y, m, dy)
     If Month(dt) <> m Then Exit Function
-    ' shortcut: 1900년 1~2월은 엑셀의 일련번호와 하루 어긋난다, 그 날짜가 필요해지면 고친다
     d = CDbl(dt)
+    ' 엑셀 일련번호는 없는 1900-02-29를 60으로 세어 그 앞 날짜가 VBA보다 하루 작다
+    If d <= 60 Then d = d - 1
     ReadDate = True
 End Function
 
@@ -247,12 +258,13 @@ Private Function ReadTime(ByVal t As String, ByRef d As Double) As Boolean
         ap = 1: s = Mid$(s, 4)
     ElseIf Left$(s, 3) = "오후 " Or UCase$(Left$(s, 3)) = "PM " Then
         ap = 2: s = Mid$(s, 4)
-    ElseIf UCase$(Right$(s, 3)) = " AM" Then
+    ElseIf Right$(s, 3) = " 오전" Or UCase$(Right$(s, 3)) = " AM" Then
         ap = 1: s = Left$(s, Len(s) - 3)
-    ElseIf UCase$(Right$(s, 3)) = " PM" Then
+    ElseIf Right$(s, 3) = " 오후" Or UCase$(Right$(s, 3)) = " PM" Then
         ap = 2: s = Left$(s, Len(s) - 3)
     End If
-    If Not (s Like "#:##" Or s Like "##:##" Or s Like "#:##:##" Or s Like "##:##:##") Then Exit Function
+    If Not (s Like "[0-9]:[0-9][0-9]" Or s Like "[0-9][0-9]:[0-9][0-9]" Or _
+            s Like "[0-9]:[0-9][0-9]:[0-9][0-9]" Or s Like "[0-9][0-9]:[0-9][0-9]:[0-9][0-9]") Then Exit Function
     p = Split(s, ":")
     h = CLng(p(0)): mi = CLng(p(1))
     If UBound(p) = 2 Then sec = CLng(p(2))

@@ -76,6 +76,8 @@ Public Sub Test_IP_ParseNumber()
     LogShim.AssertEq "parse_won_suffix_space", "1:1000", Notation("1,000 원")
     LogShim.AssertEq "parse_won_suffix_short", "1:3", Notation("3원")
     LogShim.AssertEq "parse_won_suffix_neg", "1:-1235", Notation("-1,235원")
+    ' 괄호 음수 서식은 원 접미를 괄호 안에 그린다
+    LogShim.AssertEq "parse_won_suffix_paren", "1:-1000|1:-1000", Notation("(1,000원)") & "|" & Notation("(1,000)원")
 End Sub
 
 ' @desc 표기 목록 밖의 모양이 값으로 읽히지 않는지 검증함
@@ -84,11 +86,16 @@ Public Sub Test_IP_ParseOutside()
     For Each t In Array("1D2", "1E3", "&H1F", "1D-3", "0123", "007", "01.5", "1,2", "1,2345", "1234,567", _
                         "10 20", "010 1234 5678", "5-", "1+", "+5", ".5", "5.", "- 500", "5 %", "1.5E+3", _
                         "1234567890123456", "12-01", "1/2", "31-12", "24-01-05", "12-25-2024", "2024-1", _
-                        "2024년 1월", "8:9", "25:00", "1:60", "2024-02-30", "1,000  원", "50%원", "1000원원")
+                        "2024년 1월", "8:9", "25:00", "1:60", "2024-02-30", "1,000  원", "50%원", "1000원원", _
+                        "2024. 1 2. 5", "20 24. 12. 5", "2024년 12-5일", "2024.1-5", "2024. 1.  5", "$5%")
         LogShim.AssertEq "parse_outside_" & t, "0", Notation(CStr(t))
     Next t
     ' 통화 기호와 원 접미를 함께 쓰면 읽지 않는다
     LogShim.AssertEq "parse_outside_won_both", "0", Notation(ChrW(8361) & "1,000원")
+    LogShim.AssertEq "parse_outside_won_percent", "0", Notation(ChrW(8361) & "50%")
+    ' 전각 숫자는 어느 종류로도 읽지 않는다(실측 N1)
+    LogShim.AssertEq "parse_outside_wide_digits", "0|0|0", Notation(ChrW(&HFF11) & "000") & "|" & _
+        Notation(ChrW(&HFF12) & "024-03-05") & "|" & Notation(ChrW(&HFF10) & "8:09")
     ' 괄호 없는 요일은 띄어 쓴 것만 읽는다
     LogShim.AssertEq "parse_outside_weekday_glued", "0", Notation("2024-03-05화")
 End Sub
@@ -109,6 +116,11 @@ Public Sub Test_IP_ParseDate()
     LogShim.AssertEq "parse_date_dot", d, Notation("2024. 3. 5.")
     LogShim.AssertEq "parse_date_dot_tight", d, Notation("2024.03.05")
     LogShim.AssertEq "parse_date_hangul", d, Notation("2024년 3월 5일")
+    LogShim.AssertEq "parse_date_hangul_tight", d, Notation("2024년3월5일")
+    LogShim.AssertEq "parse_date_dot_plain", d, Notation("2024.3.5")
+    ' 엑셀 일련번호는 1900-02-29(60)를 세므로 그 앞은 VBA 날짜보다 하루 작다
+    LogShim.AssertEq "parse_date_1900", "2:1|2:59|2:61", Notation("1900-01-01") & "|" & _
+        Notation("1900/2/28") & "|" & Notation("1900-03-01")
     LogShim.AssertEq "parse_weekday", d, Notation("2024-03-05 화")
     LogShim.AssertEq "parse_weekday_paren", d, Notation("2024-03-05 (화)")
     LogShim.AssertEq "parse_weekday_full", d, Notation("2024-03-05 화요일")
@@ -124,6 +136,8 @@ Public Sub Test_IP_ParseDate()
     LogShim.AssertEq "parse_time", "3:" & CDbl(TimeSerial(8, 9, 0)), Notation("08:09")
     LogShim.AssertEq "parse_time_pm", "3:" & CDbl(TimeSerial(15, 4, 5)), Notation("오후 3:04:05")
     LogShim.AssertEq "parse_time_am", "3:" & CDbl(TimeSerial(8, 9, 0)), Notation("AM 8:09")
+    ' 서식 [$-412]h:mm AM/PM은 오전/오후를 뒤에 그린다
+    LogShim.AssertEq "parse_time_pm_after", "3:" & CDbl(TimeSerial(15, 4, 0)), Notation("3:04 오후")
 End Sub
 
 ' @desc 해석 불가 토큰이 종류 0을 반환하는지 검증함
