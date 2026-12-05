@@ -2,7 +2,7 @@ Attribute VB_Name = "modColAlign"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 복사한 머리글 순서로 열을 앞에 모으고 나머지 숨기기 담당
-' @depends modUnivFilter, modCopySource, modInputParse, modColumnScan, modReport, ClipboardAPI, AutoCloseMsgAPI, Utilities
+' @depends modUnivFilter, modCopySource, modInputParse, modColumnScan, modTextKey, modReport, ClipboardAPI, AutoCloseMsgAPI, Utilities
 Option Explicit
 
 ' 정렬이 아니라 범위 부분의 열을 잘라내어 끼워 넣는다(docs/tasks/2026-12-03_col_align_design.md,
@@ -130,10 +130,10 @@ Public Function HeaderNames(ByVal src As Range, ByVal sClip As String) As Collec
     Set HeaderNames = out
 End Function
 
-' 같은 이름의 머리글이 여럿이면 모두 가져오고 원래 순서를 지킨다. 비교는 앞뒤 공백/대소문자/줄바꿈 무시.
+' 같은 이름의 머리글이 여럿이면 모두 가져오고 원래 순서를 지킨다. 비교는 행 거르기와 같은 매칭 키(NormKey).
 ' @desc 대상 범위와 머리글 이름 받아 이동 계획 Dictionary 반환, 맞는 열 없으면 Count 0 반환
 Public Function PlanAlign(ByVal area As Range, ByVal names As Collection) As Object
-    Dim plan As Object, n As Long, c As Long, m As Long, k As Long, v As Variant
+    Dim plan As Object, n As Long, c As Long, m As Long, k As Long, v As Variant, s As String
     Dim key1() As String, key2() As String, label() As String, taken() As Boolean, order() As Long
     Set plan = CreateObject("Scripting.Dictionary")
     n = area.Columns.Count
@@ -146,32 +146,35 @@ Public Function PlanAlign(ByVal area As Range, ByVal names As Collection) As Obj
             ' 숫자/날짜 머리글은 보이는 글자로도 맞춘다(텍스트로 온 목록은 표시 문자열).
             ' 숨긴 열의 .Text는 빈 문자열이라(P5) 값과 서식으로 렌더한다
             If VarType(v) = vbDouble Then
-                key2(c) = NormKey(modColumnScan.RenderValueKey(v, area.Cells(1, c).NumberFormatLocal))
-                If Len(key2(c)) > 0 Then label(c) = key2(c)
+                s = modColumnScan.RenderValueKey(v, area.Cells(1, c).NumberFormatLocal)
+                key2(c) = NormKey(s)
+                If Len(key2(c)) > 0 Then label(c) = s
             End If
         End If
     Next c
 
-    Dim seen As Object, nm As Variant, key As String, hit As Boolean
-    Dim shown As New Collection, missing As New Collection
+    Dim seen As Object, nm As Variant, key As String, hits As Long
+    Dim shown As New Collection, missing As New Collection, dups As New Collection
     Set seen = CreateObject("Scripting.Dictionary")
     For Each nm In names
         key = NormKey(nm)
         If Len(key) > 0 And Not seen.Exists(key) Then
             seen(key) = True
-            hit = False
+            hits = 0
             For c = 1 To n
                 If Not taken(c) Then
                     If key1(c) = key Or key2(c) = key Then
                         m = m + 1
                         order(m) = c
                         taken(c) = True
-                        hit = True
+                        hits = hits + 1
                         shown.Add label(c)
                     End If
                 End If
             Next c
-            If Not hit Then missing.Add CStr(nm)
+            If hits = 0 Then missing.Add CStr(nm)
+            ' 보이는 열이 목록보다 많아져 붙여넣기가 한 열씩 밀린다 - 확인 창에 이름(첫 열의 머리글)과 열 수를 적는다
+            If hits > 1 Then dups.Add shown(shown.Count - hits + 1) & "(" & hits & "열)"
         End If
     Next nm
 
@@ -191,6 +194,7 @@ Public Function PlanAlign(ByVal area As Range, ByVal names As Collection) As Obj
     plan("Order") = order
     Set plan("Shown") = shown
     Set plan("Missing") = missing
+    Set plan("Dups") = dups
     plan("NeedMove") = needMove
     plan("Aligned") = aligned
     ' 숨김만으로 끝나면 조건을 건드리지 않는다
@@ -211,6 +215,7 @@ Public Function ConfirmText(ByVal plan As Object) As String
     s = "복사한 머리글대로 열을 맞춥니다." & vbCrLf & vbCrLf & _
         "  맞는 열: " & plan("Count") & "개 (" & Preview(plan("Shown")) & ")" & vbCrLf & _
         "  숨길 열: " & plan("Hide") & "개"
+    If plan("Dups").Count > 0 Then s = s & vbCrLf & "  같은 이름의 머리글: " & Preview(plan("Dups"))
     If plan("Missing").Count > 0 Then s = s & vbCrLf & "  이 표에 없는 머리글: " & Preview(plan("Missing"))
     If plan("ClearsFilter") Then s = s & vbCrLf & "  필터 조건이 해제됩니다."
     ConfirmText = s
@@ -360,9 +365,10 @@ Private Sub AddName(ByVal out As Collection, ByVal v As Variant)
     If Len(Trim$(CStr(v))) > 0 Then out.Add CStr(v)
 End Sub
 
+' 칸 안 줄바꿈(LF)은 공백 하나로 본다. CR과 LF를 따로 바꾸므로 CRLF가 든 머리글은 공백 둘이 된다(그대로 둔다)
 Private Function NormKey(ByVal v As Variant) As String
     If IsError(v) Then Exit Function
-    NormKey = LCase$(Trim$(Replace(Replace(CStr(v), vbCr, " "), vbLf, " ")))
+    NormKey = modTextKey.MatchKey(Replace(Replace(CStr(v), vbCr, " "), vbLf, " "))
 End Function
 
 Private Function HeadKey(ByVal area As Range) As String

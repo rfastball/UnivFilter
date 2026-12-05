@@ -310,6 +310,68 @@ Public Sub Test_CA_DateHeader()
     LogShim.AssertEq "ca_date_label", "2024-01", Join1(plan("Shown"))
     LogShim.AssertEq "ca_date_value", "1", _
         CStr(modColAlign.PlanAlign(area, L(CStr(CDbl(DateSerial(2024, 1, 1)))))("Count"))
+    ' 표시 문자열 경로도 매칭 키: 전각 숫자로 온 목록이 맞는다
+    LogShim.AssertEq "ca_date_wide", "1", CStr(modColAlign.PlanAlign(area, L(ChrW(&HFF12) & ChrW(&HFF10) & _
+        ChrW(&HFF12) & ChrW(&HFF14) & "-" & ChrW(&HFF10) & ChrW(&HFF11)))("Count"))
+    ' 확인 창에 적는 이름은 보이는 글자 그대로다(대소문자를 접지 않는다)
+    ws.Range("D1").Value2 = 5
+    ws.Range("D1").NumberFormat = """Q""0"
+    LogShim.AssertEq "ca_date_label_case", "Q5", Join1(modColAlign.PlanAlign(area, L("q5"))("Shown"))
+    DropSheet
+End Sub
+
+' 실측 16쌍(docs/reference/2026-12-05_stack_probe_findings.md "머리글의 같음 판정"): 이름, 머리글, 목록, 맞는 열 수
+' @desc 머리글과 목록 이름의 같음 판정이 매칭 키의 실측 16쌍과 같은지 검증함
+Public Sub Test_CA_PairTable()
+    Dim ws As Worksheet, pairs As Variant, i As Long
+    Set ws = Prep("plain")
+    pairs = Array( _
+        "paren", "금액(원)", "금액" & ChrW(&HFF08) & "원" & ChrW(&HFF09), 1, _
+        "alpha", "ABC코드", ChrW(&HFF21) & ChrW(&HFF22) & ChrW(&HFF23) & "코드", 1, _
+        "paren_alpha", "수량(EA)", "수량" & ChrW(&HFF08) & ChrW(&HFF25) & ChrW(&HFF21) & ChrW(&HFF09), 1, _
+        "kana", ChrW(&HFF76) & ChrW(&HFF85), ChrW(&H30AB) & ChrW(&H30CA), 1, _
+        "unit", ChrW(&H338F), "kg", 1, _
+        "won", "단가" & ChrW(&H20A9), "단가\", 1, _
+        "lf_space", "단가" & vbLf & "(원)", "단가 (원)", 1, _
+        "edge_space", " 고객명 ", "고객명", 1, _
+        "edge_wide_space", ChrW(&H3000) & "고객명", "고객명", 1, _
+        "case", "Code", "code", 1, _
+        "lf_glued", "단가" & vbLf & "(원)", "단가(원)", 0, _
+        "nbsp", "고객명" & ChrW(&HA0), "고객명", 0, _
+        "inner_space", "고객 명", "고객명", 0, _
+        "circled", ChrW(&H2460) & "번", "1번", 0, _
+        "zwsp", "고객명" & ChrW(&H200B), "고객명", 0, _
+        "crlf", "비고" & vbCrLf & "(선택)", "비고 (선택)", 0)
+    For i = 0 To UBound(pairs) Step 4
+        ws.Range("J1").Value2 = pairs(i + 1)
+        LogShim.AssertEq "ca_pair_" & pairs(i), CStr(pairs(i + 3)), _
+            CStr(modColAlign.PlanAlign(ws.Range("J1"), L(pairs(i + 2)))("Count"))
+    Next i
+    DropSheet
+End Sub
+
+' @desc 폭만 다른 머리글이 맞춰지고, 둘이면 둘 다 오며, 되돌리기가 폭만 다른 머리글 편집을 막지 않는지 검증함
+Public Sub Test_CA_WidthVariants()
+    Dim ws As Worksheet, plan As Object, msg As String
+    Set ws = Prep("plain")
+    ws.Range("C1").Value2 = "금액(원)"
+    LogShim.AssertEq "ca_wide_ok", True, Align(ws.Range("A1:E6"), L("금액" & ChrW(&HFF08) & "원" & ChrW(&HFF09)))
+    LogShim.AssertEq "ca_wide_heads", "금액(원)|name|dept|memo|calc", Heads(ws)
+    LogShim.AssertEq "ca_wide_hidden", ".HHHH", Hid(ws)
+    ' 되돌리기 가드도 같은 판정이다: 폭만 바꾼 머리글은 같은 열로 보고 되돌린다(값은 그대로)
+    ws.Range("A1").Value2 = "금액" & ChrW(&HFF08) & "원" & ChrW(&HFF09)
+    LogShim.AssertEq "ca_wide_undo", True, modColAlign.UndoCore(msg)
+    LogShim.AssertEq "ca_wide_undo_heads", "name|dept|금액" & ChrW(&HFF08) & "원" & ChrW(&HFF09) & "|memo|calc", Heads(ws)
+    LogShim.AssertEq "ca_wide_undo_hidden", ".....", Hid(ws)
+
+    ' 폭만 다른 같은 이름의 머리글 두 열은 둘 다 딸려 온다
+    Set ws = Prep("plain")
+    ws.Range("D1").Value2 = ChrW(&HFF30) & ChrW(&HFF21) & ChrW(&HFF39)
+    Set plan = modColAlign.PlanAlign(ws.Range("A1:E6"), L("pay"))
+    LogShim.AssertEq "ca_wide_dup_count", "2", CStr(plan("Count"))
+    LogShim.AssertEq "ca_wide_dup_line", "pay(2열)", Join1(plan("Dups"))
+    LogShim.AssertEq "ca_wide_dup_ok", True, modColAlign.ApplyAlign(ws.Range("A1:E6"), plan, False, msg)
+    LogShim.AssertEq "ca_wide_dup_heads", "pay|" & ChrW(&HFF30) & ChrW(&HFF21) & ChrW(&HFF39) & "|name|dept|calc", Heads(ws)
     DropSheet
 End Sub
 
@@ -342,6 +404,20 @@ Public Sub Test_CA_ConfirmText()
     LogShim.AssertEq "ca_confirm_preview", "복사한 머리글대로 열을 맞춥니다." & vbCrLf & vbCrLf & _
         "  맞는 열: 1개 (name)" & vbCrLf & "  숨길 열: 4개" & vbCrLf & _
         "  이 표에 없는 머리글: u1, u2, u3, u4, u5 외 2개", modColAlign.ConfirmText(plan)
+
+    ' 같은 이름의 머리글이 둘 이상 맞으면 숨길 열 아래에 이름(첫 열의 머리글)과 열 수, 여럿이면 한 줄에 잇는다
+    Set ws = Prep("plain")
+    ws.Range("D1").Value2 = "Pay"
+    Set plan = modColAlign.PlanAlign(ws.Range("A1:E6"), L("pay"))
+    LogShim.AssertEq "ca_confirm_dup", "복사한 머리글대로 열을 맞춥니다." & vbCrLf & vbCrLf & _
+        "  맞는 열: 2개 (pay, Pay)" & vbCrLf & "  숨길 열: 3개" & vbCrLf & _
+        "  같은 이름의 머리글: pay(2열)", modColAlign.ConfirmText(plan)
+    ws.Range("E1").Value2 = "NAME"
+    Set plan = modColAlign.PlanAlign(ws.Range("A1:E6"), L("pay", "name", "zzz"))
+    LogShim.AssertEq "ca_confirm_dups", "복사한 머리글대로 열을 맞춥니다." & vbCrLf & vbCrLf & _
+        "  맞는 열: 4개 (pay, Pay, name, NAME)" & vbCrLf & "  숨길 열: 1개" & vbCrLf & _
+        "  같은 이름의 머리글: pay(2열), name(2열)" & vbCrLf & _
+        "  이 표에 없는 머리글: zzz", modColAlign.ConfirmText(plan)
     DropSheet
 End Sub
 

@@ -58,9 +58,10 @@ Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef 
         grid = TextGrid(lines, nR, nC)
     End If
 
-    Dim ws As Worksheet, rowNos() As Long, colNos() As Long
+    Dim ws As Worksheet, rowNos() As Long, colNos() As Long, limit As Long, rest As Long
     Set ws = start.Worksheet
-    If Not VisibleRun(ws, start.Row, nR, RowLimit(start), True, rowNos) Then
+    limit = RowLimit(start)
+    If Not VisibleRun(ws, start.Row, nR, IIf(limit = 0, ws.Rows.Count, limit), True, rowNos) Then
         sMsg = "붙여넣을 " & nR & "행이 남은 보이는 행보다 많아 붙여넣지 않았습니다."
         GoTo Done
     End If
@@ -68,6 +69,8 @@ Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef 
         sMsg = "붙여넣을 " & nC & "열이 시트 끝을 넘어 붙여넣지 않았습니다."
         GoTo Done
     End If
+    ' 키가 겹친 행이 있으면 거절 없이 한 행씩 밀려 들어간다(D1, D4) - 필터 범위에 남은 보이는 행을 알린다
+    If limit > 0 Then rest = VisibleCount(ws, colNos(1), rowNos(nR) + 1, limit)
 
     Application.ScreenUpdating = False
     SaveUndo ws, rowNos, colNos
@@ -79,7 +82,8 @@ Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef 
     Application.EnableCancelKey = xlDisabled
     Application.Calculation = prevCalc
     Application.CutCopyMode = False
-    sMsg = "보이는 행 붙여넣기: " & nR & "행 x " & nC & "열"
+    sMsg = "보이는 칸 붙여넣기: " & nR & "행 x " & nC & "열"
+    If rest > 0 Then sMsg = sMsg & ", 아래에 보이는 행 " & rest & "개 남음"
     PasteVisible = True
 Done:
     Application.ScreenUpdating = prevScreen
@@ -156,11 +160,10 @@ Private Function TextGrid(ByVal lines As Collection, ByVal nR As Long, ByVal nC 
     TextGrid = g
 End Function
 
-' 표 안이면 표 본문 끝, 자동 필터 범위 안이면 그 끝, 아니면 시트 끝이 마지막 행
+' 필터 범위의 마지막 행: 표 안이면 표 본문 끝, 자동 필터 범위 안이면 그 끝, 아니면 0(시트 끝까지)
 Private Function RowLimit(ByVal start As Range) As Long
     Dim ws As Worksheet, lo As ListObject, area As Range
     Set ws = start.Worksheet
-    RowLimit = ws.Rows.Count
     On Error Resume Next
     Set lo = start.ListObject
     On Error GoTo 0
@@ -185,6 +188,22 @@ Private Function VisibleRun(ByVal ws As Worksheet, ByVal first As Long, ByVal ne
         i = i + 1
     Loop
     VisibleRun = True
+End Function
+
+' first부터 limit까지 보이는 행 수(col은 보이는 열). 행마다 숨김을 읽으면 10만 행에 250 ms라 보이는 칸으로 센다(실측)
+Private Function VisibleCount(ByVal ws As Worksheet, ByVal col As Long, ByVal first As Long, ByVal limit As Long) As Long
+    Dim i As Long, rng As Range
+    If first > limit Then Exit Function
+    Set rng = ws.Range(ws.Cells(first, col), ws.Cells(limit, col))
+    ' 한 칸이면 SpecialCells가 시트로 번지고, 보호된 시트는 1004라 행마다 읽는다
+    If rng.CountLarge > 1 And Not ws.ProtectContents Then
+        On Error Resume Next
+        VisibleCount = rng.SpecialCells(xlCellTypeVisible).CountLarge  ' 보이는 칸이 없으면 1004 - 0으로 둔다
+        Exit Function
+    End If
+    For i = first To limit
+        If Not ws.Rows(i).Hidden Then VisibleCount = VisibleCount + 1
+    Next i
 End Function
 
 ' 연속 번호 묶음마다 Array(시작 인덱스, 길이)

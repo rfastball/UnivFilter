@@ -15,7 +15,7 @@ Public Sub Test_VP_HiddenModes()
         Set ws = PrepSheet(CStr(mode))
         LogShim.AssertEq "vp_" & mode & "_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), X4, msg)
         LogShim.AssertEq "vp_" & mode & "_cells", "x1,_,x2,_,x3,_,x4,_", DumpC(ws)
-        LogShim.AssertEq "vp_" & mode & "_msg", "보이는 행 붙여넣기: 4행 x 1열", msg
+        LogShim.AssertEq "vp_" & mode & "_msg", "보이는 칸 붙여넣기: 4행 x 1열", msg
     Next mode
     DropSheet
 End Sub
@@ -27,6 +27,48 @@ Public Sub Test_VP_Overflow()
     LogShim.AssertEq "vp_over_ok", False, modVisiblePaste.PasteVisible(ws.Range("C4"), X4, msg)
     LogShim.AssertEq "vp_over_cells", "_,_,_,_,_,_,_,_", DumpC(ws)
     LogShim.AssertEq "vp_over_msg", True, InStr(msg, "보이는 행보다 많아") > 0
+    DropSheet
+End Sub
+
+' 설계 D1: 키 A, B, C, B, D를 A, B, D로 거르면 보이는 행은 2(A), 3(B), 5(B), 6(D)이고 7~9행은 숨는다.
+' @desc 붙인 뒤 필터 범위에 남은 보이는 행만 알리고 필터 범위 밖에서는 알리지 않는지 검증함
+Public Sub Test_VP_RowsLeft()
+    Dim ws As Worksheet, msg As String, mode As Variant
+    Const V2 As String = "10" & vbCrLf & "20" & vbCrLf
+    Const V3 As String = V2 & "40" & vbCrLf
+    For Each mode In Array("filter", "table")
+        Set ws = PrepSheet("none")
+        ws.Range("A2:A9").Value2 = Application.Transpose(Array("A", "B", "C", "B", "D", "E", "F", "G"))
+        If mode = "filter" Then
+            ws.Range("A1:C9").AutoFilter Field:=1, Criteria1:=Array("A", "B", "D"), Operator:=xlFilterValues
+        Else
+            ws.ListObjects.Add(xlSrcRange, ws.Range("A1:C9"), , xlYes).Range.AutoFilter _
+                Field:=1, Criteria1:=Array("A", "B", "D"), Operator:=xlFilterValues
+        End If
+        LogShim.AssertEq "vp_left_" & mode & "_d1", True, modVisiblePaste.PasteVisible(ws.Range("C2"), V3, msg)
+        LogShim.AssertEq "vp_left_" & mode & "_d1_cells", "10,20,_,40,_,_,_,_", DumpC(ws)
+        LogShim.AssertEq "vp_left_" & mode & "_d1_msg", "보이는 칸 붙여넣기: 3행 x 1열, 아래에 보이는 행 1개 남음", msg
+        LogShim.AssertEq "vp_left_" & mode & "_fit", True, modVisiblePaste.PasteVisible(ws.Range("C2"), V3 & "50" & vbCrLf, msg)
+        LogShim.AssertEq "vp_left_" & mode & "_fit_msg", "보이는 칸 붙여넣기: 4행 x 1열", msg
+        LogShim.AssertEq "vp_left_" & mode & "_mid", True, modVisiblePaste.PasteVisible(ws.Range("C3"), V2, msg)
+        LogShim.AssertEq "vp_left_" & mode & "_mid_msg", "보이는 칸 붙여넣기: 2행 x 1열, 아래에 보이는 행 1개 남음", msg
+        LogShim.AssertEq "vp_left_" & mode & "_mid_fit", True, modVisiblePaste.PasteVisible(ws.Range("C5"), V2, msg)
+        LogShim.AssertEq "vp_left_" & mode & "_mid_fit_msg", "보이는 칸 붙여넣기: 2행 x 1열", msg
+    Next mode
+
+    ' 보호된 시트(풀어 둔 칸에 한 값)는 보이는 칸으로 세지 못해 행마다 읽는다
+    ws.Range("C:C").Locked = False
+    ws.Protect
+    LogShim.AssertEq "vp_left_protected", True, modVisiblePaste.PasteVisible(ws.Range("C2"), "7" & vbCrLf, msg)
+    LogShim.AssertEq "vp_left_protected_msg", "보이는 칸 붙여넣기: 1행 x 1열, 아래에 보이는 행 3개 남음", msg
+    ws.Unprotect
+
+    ' 필터 범위 밖(같은 시트의 오른쪽 열, 손으로 숨긴 행만 있는 범위)은 시트 끝까지라 남은 행을 세지 않는다
+    LogShim.AssertEq "vp_left_outside", True, modVisiblePaste.PasteVisible(ws.Range("E2"), V2, msg)
+    LogShim.AssertEq "vp_left_outside_msg", "보이는 칸 붙여넣기: 2행 x 1열", msg
+    Set ws = PrepSheet("hidden")
+    LogShim.AssertEq "vp_left_hidden", True, modVisiblePaste.PasteVisible(ws.Range("C2"), V2, msg)
+    LogShim.AssertEq "vp_left_hidden_msg", "보이는 칸 붙여넣기: 2행 x 1열", msg
     DropSheet
 End Sub
 
@@ -93,7 +135,7 @@ Public Sub Test_VP_SourceLeadingHiddenCol()
     ws.Range("A2:B4").Copy
     LogShim.AssertEq "vp_leadcol_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), ClipboardAPI.GetClipboardText(), msg)
     LogShim.AssertEq "vp_leadcol_cells", "b2,b3,b4,_,_,_,_,_", DumpC(ws)
-    LogShim.AssertEq "vp_leadcol_msg", "보이는 행 붙여넣기: 3행 x 1열", msg
+    LogShim.AssertEq "vp_leadcol_msg", "보이는 칸 붙여넣기: 3행 x 1열", msg
     DropSheet
 End Sub
 
@@ -105,7 +147,7 @@ Public Sub Test_VP_SourceWholeColumn()
     ws.Range("B2").NumberFormat = "0.0"
     ws.Columns(2).Copy
     LogShim.AssertEq "vp_wholecol_ok", True, modVisiblePaste.PasteVisible(ws.Range("C1"), ClipboardAPI.GetClipboardText(), msg)
-    LogShim.AssertEq "vp_wholecol_msg", "보이는 행 붙여넣기: 9행 x 1열", msg
+    LogShim.AssertEq "vp_wholecol_msg", "보이는 칸 붙여넣기: 9행 x 1열", msg
     LogShim.AssertEq "vp_wholecol_head", "val", CStr(ws.Range("C1").Value2)
     LogShim.AssertEq "vp_wholecol_cells", "1.41,b3,b4,b5,b6,b7,b8,b9", DumpC(ws)
     DropSheet
