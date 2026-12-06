@@ -239,10 +239,11 @@ End Sub
 Private Sub EnsureTwins()
     If Not mTwins Is Nothing Then Exit Sub
     Dim keys As Variant, k As Long, src() As String, mk() As String
-    Dim byKey As Object, multi As Object, v As Variant, parts() As String
+    Dim byKey As Object, multi As Object, v As Variant, parts() As String, tw As Object
     EnsureIndexes
-    Set mTwins = CreateObject("Scripting.Dictionary")
-    If mRowCountByKey.Count < 2 Then Exit Sub
+    ' 다 채운 뒤에 mTwins로 넘긴다 - 도중에 멈추면 다음 실행이 다시 만든다
+    Set tw = CreateObject("Scripting.Dictionary")
+    If mRowCountByKey.Count < 2 Then Set mTwins = tw: Exit Sub
     keys = mRowCountByKey.Keys
     ReDim src(0 To UBound(keys))
     ReDim mk(0 To UBound(keys))
@@ -265,9 +266,10 @@ Private Sub EnsureTwins()
     For Each v In multi.Keys
         parts = Split(byKey(v), vbNullChar)
         For k = 0 To UBound(parts)
-            mTwins(parts(k)) = byKey(v)
+            tw(parts(k)) = byKey(v)
         Next k
     Next v
+    Set mTwins = tw
 End Sub
 
 ' @desc 매칭 키 딕셔너리 받아 키 배열 1패스 멤버십 표시 후 매칭 행수 반환

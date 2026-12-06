@@ -117,7 +117,7 @@ Public Function ApplyDisplays(ByVal rngFilterArea As Range, ByVal lField As Long
         result("Mode") = "array"
         result("Applied") = n
         If nLong > 0 Then
-            result("DroppedLong") = ToArray(longItems)
+            result("DroppedLong") = Utilities.ToArray(longItems)
             Log "ApplyDisplays: 255자 초과 항목 " & nLong & "건 탈락", lvlWarning
         End If
     End If
@@ -330,7 +330,8 @@ Public Function SortSafeFormulas(ByVal body As Range) As Boolean
             If part Is Nothing Then Set first = Nothing Else Set first = part.Areas(1).Cells(1)
         End If
         If Not first Is Nothing Then
-            If Not RowSafe(first.FormulaR1C1, first.Column, body.Column, body.Column + body.Columns.Count - 1) Then Exit Function
+            If Not RowSafe(first.FormulaR1C1, first.Column, body.Column, body.Column + body.Columns.Count - 1, _
+                           body.Worksheet.Name) Then Exit Function
             Set diff = Nothing
             On Error Resume Next
             Set diff = col.ColumnDifferences(first)     ' 다른 칸이 없으면 1004
@@ -349,9 +350,13 @@ End Function
 ' ROW()로 행 번호를 계산해 다른 행을 읽는 수식(=INDEX(C:C,ROW()-1))은 글자로 구분되지 않아 ROW( 자체를 막는다.
 ' 연번 수식 =ROW()-1도 함께 막힌다(사용자 결정). 상대 참조로 정의한 이름은 글자에 이름만 보여 놓친다.
 ' 같은 행 참조는 lCol(수식 칸의 열) 기준으로 열을 셈해 lFirst..lLast 밖이면 거절한다. ! 바로 뒤(다른 시트)는 받는다.
+' 자기 시트 이름이 붙은 같은 행 참조(=Sheet1!B2)는 정렬해도 주소가 그대로라 다른 행을 읽는다(실측: 8행 중 5행) - 거절한다.
+' 이름이 sSheet로 끝나는 다른 시트도 함께 거절된다.
 ' 이름이나 글자의 일부인지 가려낼 수 없으면(앞뒤에 글자가 붙음) 거절 쪽으로 둔다 - 안전한 수식을 거절하는 편이 낫다.
-Private Function RowSafe(ByVal sR1C1 As String, ByVal lCol As Long, ByVal lFirst As Long, ByVal lLast As Long) As Boolean
-    Dim i As Long, j As Long, k As Long, c As Long, sPrev As String, sNum As String
+Private Function RowSafe(ByVal sR1C1 As String, ByVal lCol As Long, ByVal lFirst As Long, ByVal lLast As Long, _
+                         ByVal sSheet As String) As Boolean
+    Dim i As Long, j As Long, k As Long, c As Long, sPrev As String, sNum As String, sHead As String, sQuoted As String
+    sQuoted = "'" & Replace(sSheet, "'", "''") & "'"
     If sR1C1 Like "*R[[]*" Then Exit Function
     If sR1C1 Like "*R#*" Then Exit Function
     If InStr(1, sR1C1, "OFFSET(", vbTextCompare) > 0 Then Exit Function
@@ -361,7 +366,11 @@ Private Function RowSafe(ByVal sR1C1 As String, ByVal lCol As Long, ByVal lFirst
     Do While i > 0
         If i > 1 Then sPrev = Mid$(sR1C1, i - 1, 1) Else sPrev = ""
         ' 영문자나 숫자 뒤의 RC는 함수 이름의 일부다(SEARCH)
-        If sPrev <> "!" And Not sPrev Like "[A-Za-z0-9_.]" Then
+        If sPrev = "!" Then
+            sHead = Left$(sR1C1, i - 2)
+            If StrComp(Right$(sHead, Len(sSheet)), sSheet, vbTextCompare) = 0 Then Exit Function
+            If StrComp(Right$(sHead, Len(sQuoted)), sQuoted, vbTextCompare) = 0 Then Exit Function
+        ElseIf Not sPrev Like "[A-Za-z0-9_.]" Then
             j = i + 2
             If Mid$(sR1C1, j, 1) = "[" Then
                 k = InStr(j, sR1C1, "]")
@@ -515,14 +524,4 @@ Private Function EscapeWildcards(ByVal text As String) As String
     text = Replace(text, "~", "~~")
     text = Replace(text, "*", "~*")
     EscapeWildcards = Replace(text, "?", "~?")
-End Function
-
-Private Function ToArray(ByVal col As Collection) As Variant
-    Dim arr() As Variant
-    ReDim arr(0 To col.Count - 1)
-    Dim i As Long
-    For i = 1 To col.Count
-        arr(i - 1) = col(i)
-    Next i
-    ToArray = arr
 End Function

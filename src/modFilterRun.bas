@@ -62,7 +62,7 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     ' 2. 토큰화
     Dim tokens As Variant
     tokens = modInputParse.Tokenize(sRawText)
-    If ArrCount(tokens) = 0 Then
+    If Utilities.ArrCount(tokens) = 0 Then
         result("ErrMsg") = "검색할 내용이 없습니다."
         GoTo Cleanup
     End If
@@ -277,12 +277,12 @@ End Function
 Private Function Subtract(ByVal a As Variant, ByVal b As Variant) As Variant
     Dim inB As Object, out() As Variant, n As Long, v As Variant
     Subtract = Array()
-    If ArrCount(a) = 0 Then Exit Function
+    If Utilities.ArrCount(a) = 0 Then Exit Function
     Set inB = CreateObject("Scripting.Dictionary")
     For Each v In b
         inB(v) = Empty
     Next v
-    ReDim out(0 To ArrCount(a) - 1)
+    ReDim out(0 To Utilities.ArrCount(a) - 1)
     For Each v In a
         If Not inB.exists(v) Then
             out(n) = v
@@ -329,10 +329,4 @@ Private Function FilterKind(ByVal rngFilterArea As Range, ByVal lField As Long) 
         End If
     End Select
 Done:
-End Function
-
-Private Function ArrCount(ByVal v As Variant) As Long
-    If Not IsArray(v) Then Exit Function
-    ArrCount = UBound(v) - LBound(v) + 1
-    If ArrCount < 0 Then ArrCount = 0
 End Function

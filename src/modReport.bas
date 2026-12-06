@@ -24,13 +24,13 @@ Public Function BuildMessages(ByVal outcome As Object, ByVal bExclude As Boolean
     Dim vMissing As Variant
     vMissing = outcome("Missing")
     Dim nMissing As Long
-    nMissing = ArrCount(vMissing)
+    nMissing = Utilities.ArrCount(vMissing)
 
     ' 결과내만 낸다: 열에는 있지만 지금 숨은 행에만 있는 값
     Dim vHidden As Variant, nHidden As Long
     If outcome.exists("HiddenOnly") Then
         vHidden = outcome("HiddenOnly")
-        nHidden = ArrCount(vHidden)
+        nHidden = Utilities.ArrCount(vHidden)
     End If
 
     Dim corrections As Object
@@ -76,8 +76,8 @@ Public Function BuildMessages(ByVal outcome As Object, ByVal bExclude As Boolean
     ' 255자 초과 탈락 경고
     Dim vDropped As Variant
     vDropped = applyInfo("DroppedLong")
-    If ArrCount(vDropped) > 0 Then
-        msgs("WarningMessage") = "255자를 초과하는 값 " & ArrCount(vDropped) & _
+    If Utilities.ArrCount(vDropped) > 0 Then
+        msgs("WarningMessage") = "255자를 초과하는 값 " & Utilities.ArrCount(vDropped) & _
                                  "건은 필터에 반영되지 못했습니다."
     Else
         msgs("WarningMessage") = ""
@@ -113,7 +113,7 @@ End Sub
 
 ' @desc 없는 값 배열을 줄바꿈 목록으로 클립보드에 복사함
 Public Function CopyMissing(ByVal vMissing As Variant) As Boolean
-    If ArrCount(vMissing) = 0 Then Exit Function
+    If Utilities.ArrCount(vMissing) = 0 Then Exit Function
     ' 줄바꿈/탭/따옴표가 든 값은 따옴표로 감싸 붙여넣기와 재검색 모두 한 값으로 유지한다
     CopyMissing = ClipboardAPI.SetClipboardText(QuotedMissingList(vMissing))
     If Not CopyMissing Then
@@ -139,19 +139,13 @@ Private Function ValueList(ByVal head As String, ByVal v As Variant) As String
     m = head & vbCrLf
     For i = LBound(v) To UBound(v)
         If shown >= MISSING_PREVIEW_MAX Then
-            m = m & "... 외 " & (ArrCount(v) - shown) & "건" & vbCrLf
+            m = m & "... 외 " & (Utilities.ArrCount(v) - shown) & "건" & vbCrLf
             Exit For
         End If
         m = m & "- " & CStr(v(i)) & vbCrLf
         shown = shown + 1
     Next i
     ValueList = m
-End Function
-
-Private Function ArrCount(ByVal v As Variant) As Long
-    If Not IsArray(v) Then Exit Function
-    ArrCount = UBound(v) - LBound(v) + 1
-    If ArrCount < 0 Then ArrCount = 0
 End Function
 
 ' 폼과 키 공용(행 거르기, 행 순서 맞춤). 팝업은 실행 가능 정보(오류/걸지 않음/경고/없는 값)만 띄운다.

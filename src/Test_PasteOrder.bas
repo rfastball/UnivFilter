@@ -133,6 +133,7 @@ Public Sub Test_PO_SameRowOutside()
     For Each t In Array(False, True)
         ' G열은 범위 밖이다: 정렬하면 다른 행의 G를 읽는다(실측) - 필터만 걸고 알린다
         LogShim.AssertEq "po_out_refused_" & t, EXPECT_ORIGINAL & "|True|0", OrderCase(CBool(t), "=G2")
+        LogShim.AssertEq "po_out_self_sheet_" & t, EXPECT_ORIGINAL & "|True|0", OrderCase(CBool(t), "=" & SHEET_NAME & "!B2*2")
         f = Array("=B2*2", "=VLOOKUP(A2,$A:$B,2,FALSE)", "=" & sOther)
         For i = 0 To UBound(f)
             LogShim.AssertEq "po_out_safe_" & t & "_" & (i + 1), EXPECT_SORTED & "|False|0", OrderCase(CBool(t), CStr(f(i)))

@@ -61,3 +61,23 @@ Public Sub OptimizedMode(ByVal enable As Boolean)
 
     isOptimized = enable
 End Sub
+
+' @desc 배열 받아 항목 수 반환, 배열이 아니거나 비었으면 0 반환
+Public Function ArrCount(ByVal v As Variant) As Long
+    If Not IsArray(v) Then Exit Function
+    On Error Resume Next        ' 할당 전 배열은 UBound가 오류다
+    ArrCount = UBound(v) - LBound(v) + 1
+    On Error GoTo 0
+    If ArrCount < 0 Then ArrCount = 0
+End Function
+
+' @desc Collection 받아 0-기반 배열 반환, 비었으면 빈 배열 반환
+Public Function ToArray(ByVal col As Collection) As Variant
+    Dim arr() As Variant, i As Long
+    If col.Count = 0 Then ToArray = Array(): Exit Function
+    ReDim arr(0 To col.Count - 1)
+    For i = 1 To col.Count
+        arr(i - 1) = col(i)
+    Next i
+    ToArray = arr
+End Function

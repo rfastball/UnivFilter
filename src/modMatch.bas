@@ -2,7 +2,7 @@ Attribute VB_Name = "modMatch"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 토큰과 열 자산의 2레인 매칭 판정 담당
-' @depends modInputParse, modColumnScan, modTextKey, clsColAsset, clsColSig
+' @depends modInputParse, modColumnScan, modTextKey, clsColAsset, clsColSig, Utilities
 Option Explicit
 
 ' 지연 우주(Stage C): 완전일치는 매칭 행수를 부산물(MatchedRows)로 반환해 자가검증이 공짜로 얹힌다.
@@ -42,7 +42,7 @@ Public Function Execute(ByVal vTokens As Variant, ByVal asset As clsColAsset, _
     Dim i As Long, t As String, keys As Variant
     If IsArray(vTokens) Then
         ' 검색어마다 전체 키 배열을 복사하지 않고 실행 안에서 재사용한다.
-        If CountTokens(vTokens) > 0 Then
+        If Utilities.ArrCount(vTokens) > 0 Then
             keys = asset.RowCountByKey.Keys
             If TryPartialAho(keys, vTokens, matched, missing) Then GoTo Done
         End If
@@ -61,8 +61,8 @@ Done:
     End If
     Set result("Matched") = matched
     Set result("Corrections") = corrections
-    result("Missing") = ToStringArray(missing)
-    result("InputCount") = CountTokens(vTokens)
+    result("Missing") = Utilities.ToArray(missing)
+    result("InputCount") = Utilities.ArrCount(vTokens)
     result("MatchedRows") = -1&              ' 인덱스 경로: 계수는 ExpectedRows가 담당
     result("MatchedCount") = matched.Count
     Set result("KeyRank") = CreateObject("Scripting.Dictionary")   ' 정렬은 렌더 자산 전용
@@ -92,7 +92,7 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     Dim hits As Object
 
     Dim nTok As Long
-    nTok = CountTokens(vTokens)
+    nTok = Utilities.ArrCount(vTokens)
     If nTok = 0 Then
         Set hits = JudgeDict(True)
         GoTo Done
@@ -209,7 +209,7 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
 Done:
     Set result("Matched") = matched
     Set result("Corrections") = corrections
-    result("Missing") = ToStringArray(missing)
+    result("Missing") = Utilities.ToArray(missing)
     result("InputCount") = nTok
     result("MatchedRows") = rows
     result("MatchedCount") = hits.Count
@@ -307,35 +307,11 @@ Private Function MatchToken(ByVal t As String, ByVal matched As Object, ByRef ke
     Next k
 End Function
 
-' Collection의 문자열을 0-기반 배열로 변환한다(비면 빈 배열).
-Private Function ToStringArray(ByVal col As Collection) As Variant
-    If col.Count = 0 Then
-        ToStringArray = Array()
-    Else
-        Dim arr() As Variant
-        ReDim arr(0 To col.Count - 1)
-        Dim i As Long
-        For i = 1 To col.Count
-            arr(i - 1) = col(i)
-        Next i
-        ToStringArray = arr
-    End If
-End Function
-
-Private Function CountTokens(ByVal vTokens As Variant) As Long
-    If IsArray(vTokens) Then
-        On Error Resume Next
-        CountTokens = UBound(vTokens) - LBound(vTokens) + 1
-        If CountTokens < 0 Then CountTokens = 0
-        On Error GoTo 0
-    End If
-End Function
-
 ' shortcut: 합성 벤치의 보수적 기준. 실제 데이터에서 역전되면 기준만 재측정한다.
 Private Function TryPartialAho(ByRef keys As Variant, ByRef tokens As Variant, _
                                ByVal matched As Object, ByVal missing As Collection) As Boolean
     Dim n As Long, count As Long, i As Long, total As Double, threshold As Long, cap As Long
-    n = CountTokens(tokens)
+    n = Utilities.ArrCount(tokens)
     If n < 10 Then Exit Function
     count = UBound(keys) - LBound(keys) + 1
     If count <= 1024 Then Exit Function
