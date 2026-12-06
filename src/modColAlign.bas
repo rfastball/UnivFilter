@@ -112,20 +112,17 @@ Public Function HeaderNames(ByVal src As Range, ByVal sClip As String) As Collec
             Next i
         End If
     Else
-        Dim lines As Collection, f As Collection, fld As Variant, wide As Boolean
-        Set lines = modInputParse.SplitGrid(sClip, True)
-        For Each f In lines
-            If f.Count > 1 Then wide = True
-        Next f
-        For Each f In lines
-            For Each fld In f
-                AddName out, fld
-            Next fld
+        Dim tg() As String, j As Long
+        nR = modInputParse.SplitGrid(sClip, True, tg, nC)
+        For i = 1 To nR
+            For j = 1 To nC
+                AddName out, tg(i, j)
+            Next j
             ' 수동 숨김 행으로 시작한 복사는 앞에 빈 줄이 붙는다 - 이름이 나온 첫 줄까지 본다
-            If wide Then
+            If nC > 1 Then
                 If out.Count > 0 Then Exit For
             End If
-        Next f
+        Next i
     End If
     Set HeaderNames = out
 End Function

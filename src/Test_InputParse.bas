@@ -43,15 +43,62 @@ End Sub
 
 ' @desc 줄바꿈 없이 탭으로 끝난 텍스트도 마지막 행을 잃지 않는지 검증함
 Public Sub Test_IP_SplitGridTrailingTab()
-    Dim lines As Collection
-    Set lines = modInputParse.SplitGrid("a" & vbTab & "b" & vbCrLf & "c" & vbTab, True)
-    LogShim.AssertEq "grid_trailing_tab_rows", CLng(2), CLng(lines.Count)
-    LogShim.AssertEq "grid_trailing_tab_last", "c", CStr(lines(2)(1))
+    Dim g() As String, nC As Long, ragged As Boolean
+    LogShim.AssertEq "grid_trailing_tab_rows", CLng(2), _
+        modInputParse.SplitGrid("a" & vbTab & "b" & vbCrLf & "c" & vbTab, True, g, nC, ragged)
+    LogShim.AssertEq "grid_trailing_tab_last", "c", g(2, 1)
+    LogShim.AssertEq "grid_trailing_tab_ragged", True, ragged
     ' 줄바꿈으로 끝난 텍스트에는 빈 행이 덧붙지 않는다
-    Set lines = modInputParse.SplitGrid("a" & vbTab & vbCrLf, True)
-    LogShim.AssertEq "grid_newline_end_rows", CLng(1), CLng(lines.Count)
-    LogShim.AssertEq "grid_newline_end_fields", CLng(2), CLng(lines(1).Count)
+    LogShim.AssertEq "grid_newline_end_rows", CLng(1), modInputParse.SplitGrid("a" & vbTab & vbCrLf, True, g, nC, ragged)
+    LogShim.AssertEq "grid_newline_end_fields", CLng(2), nC
+    LogShim.AssertEq "grid_newline_end_ragged", False, ragged
 End Sub
+
+' 따옴표가 없는 글은 Split으로, 있는 글은 필드마다 훑어 나눈다 - 두 길의 행/필드 규칙이 같아야 한다
+' @desc 빈 줄, 모자란 필드, 끝의 탭과 줄바꿈, 감싼 셀에서 격자 모양과 두 길의 일치를 검증함
+Public Sub Test_IP_SplitGridShapes()
+    Dim q As String, t As Variant, g() As String, nC As Long, ragged As Boolean
+    q = Chr$(34)
+    LogShim.AssertEq "grid_empty_rows", CLng(0), modInputParse.SplitGrid("", True, g, nC, ragged)
+    LogShim.AssertEq "grid_one_col", "a|b|c", GridDump("a" & vbCrLf & "b" & vbCrLf & "c" & vbCrLf, True)
+    LogShim.AssertEq "grid_blank_line", "a>b|>|c>", GridDump("a" & vbTab & "b" & vbCrLf & vbCrLf & "c", True)
+    LogShim.AssertEq "grid_only_newline", "", GridDump(vbCrLf, True)
+    LogShim.AssertEq "grid_only_newline_rows", CLng(1), modInputParse.SplitGrid(vbCrLf, True, g, nC, ragged)
+    LogShim.AssertEq "grid_wider_later", "a>>|b>c>d", GridDump("a" & vbCrLf & "b" & vbTab & "c" & vbTab & "d", True)
+    LogShim.AssertEq "grid_wider_later_ragged", True, RaggedOf("a" & vbCrLf & "b" & vbTab & "c" & vbTab & "d")
+    LogShim.AssertEq "grid_even_not_ragged", False, RaggedOf("a" & vbTab & "b" & vbCrLf & "c" & vbTab & "d" & vbCrLf)
+    ' 감싼 셀: 셀 안 줄바꿈과 탭은 한 필드다
+    LogShim.AssertEq "grid_quoted_unquote", "x" & vbLf & "y>z", GridDump(q & "x" & vbLf & "y" & q & vbTab & "z" & vbCrLf, True)
+    LogShim.AssertEq "grid_quoted_raw", q & "x" & vbLf & "y" & q & ">z", _
+        GridDump(q & "x" & vbLf & "y" & q & vbTab & "z" & vbCrLf, False)
+    ' 같은 글의 끝 필드에 따옴표 한 글자를 넣어 훑는 길로 보내도 모양이 같다
+    For Each t In Array("a" & vbTab & "b" & vbCrLf & vbCrLf & "c" & vbTab, "a" & vbCrLf & vbTab & vbTab & "b" & vbCrLf, _
+                        vbTab, "a" & vbLf & "b" & vbTab & vbTab, vbCrLf & vbCrLf & "kk")
+        LogShim.AssertEq "grid_paths_same_" & Len(t), GridDump(t & "z", True), _
+            Replace(GridDump(t & "z" & q & "z", True), "z" & q & "z", "z")
+        LogShim.AssertEq "grid_paths_same_end_" & Len(t), GridDump("pp" & vbCrLf & t, True), _
+            Replace(GridDump("p" & q & "p" & vbCrLf & t, True), "p" & q & "p", "pp")
+    Next t
+End Sub
+
+' 행은 |, 필드는 > 로 잇는다
+Private Function GridDump(ByVal s As String, ByVal unquote As Boolean) As String
+    Dim g() As String, nR As Long, nC As Long, i As Long, j As Long
+    nR = modInputParse.SplitGrid(s, unquote, g, nC)
+    For i = 1 To nR
+        If i > 1 Then GridDump = GridDump & "|"
+        For j = 1 To nC
+            If j > 1 Then GridDump = GridDump & ">"
+            GridDump = GridDump & g(i, j)
+        Next j
+    Next i
+End Function
+
+Private Function RaggedOf(ByVal s As String) As Boolean
+    Dim g() As String, nC As Long, ragged As Boolean
+    modInputParse.SplitGrid s, True, g, nC, ragged
+    RaggedOf = ragged
+End Function
 
 ' @desc 숫자 표기(쉼표/통화/음수 세 가지/원 접미)의 값 해석을 검증함
 Public Sub Test_IP_ParseNumber()

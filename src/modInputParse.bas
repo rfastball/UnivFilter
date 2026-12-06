@@ -60,11 +60,63 @@ Public Function ClosingCellQuote(ByRef s As String, ByVal first As Long, ByRef s
     Loop
 End Function
 
-' Excel 복사 텍스트를 행 Collection(필드 Collection)으로 나눈다. unquote가 False면 따옴표까지 원문 그대로 둔다.
-' @desc 클립보드 텍스트 받아 행별 필드 Collection 반환, 빈 텍스트 시 빈 Collection 반환
-Public Function SplitGrid(ByVal sRaw As String, ByVal unquote As Boolean) As Collection
-    Dim s As String, separators As String
+' Excel 복사 텍스트를 행 x 필드 격자(첨자 1부터)로 나눈다. unquote가 False면 따옴표까지 원문 그대로 둔다.
+' 필드가 모자란 행의 남는 칸은 빈 문자열이고 그때 ragged가 True다.
+' 따옴표가 없는 글은 Split 두 번으로 나눈다(10만 행 x 3열 62 ms. 필드마다 훑어 Collection에 담으면 치우기까지 160 ms - 실측).
+' shortcut: 따옴표가 한 글자라도 있으면 글 전체를 필드마다 훑는다, 따옴표 든 큰 표가 느리다는 말이 나오면 줄 단위로 가른다
+' @desc 클립보드 텍스트 받아 행 x 필드 격자와 열 수 채우고 행 수 반환, 빈 텍스트 시 0 반환
+Public Function SplitGrid(ByVal sRaw As String, ByVal unquote As Boolean, ByRef grid() As String, _
+                          ByRef nC As Long, Optional ByRef ragged As Boolean) As Long
+    Dim s As String, ln() As String, f() As String, nR As Long, i As Long, j As Long, n As Long, minC As Long
+    nC = 0: ragged = False
     s = Replace(sRaw, vbCrLf, vbLf)
+    If Len(s) = 0 Then Exit Function
+    If InStr(s, """") > 0 Then
+        SplitGrid = SplitQuoted(s, unquote, grid, nC, ragged)
+        Exit Function
+    End If
+
+    ln = Split(s, vbLf)
+    nR = UBound(ln) + 1
+    If Right$(s, 1) = vbLf Then
+        ' 줄바꿈으로 끝난 텍스트에는 빈 행이 덧붙지 않는다
+        nR = nR - 1
+    ElseIf Right$(s, 1) = vbTab Then
+        ' 줄바꿈 없이 탭으로 끝나면 그 탭 뒤는 필드가 아니다(SplitQuoted와 같은 규칙)
+        ln(nR - 1) = Left$(ln(nR - 1), Len(ln(nR - 1)) - 1)
+    End If
+    SplitGrid = nR
+    If InStr(s, vbTab) = 0 Then
+        nC = 1
+        ReDim grid(1 To nR, 1 To 1)
+        For i = 1 To nR
+            grid(i, 1) = ln(i - 1)
+        Next i
+        Exit Function
+    End If
+    minC = 2147483647
+    For i = 1 To nR
+        f = Split(ln(i - 1), vbTab)
+        n = UBound(f) + 1
+        ' 빈 줄은 빈 필드 하나다(Split은 빈 배열을 준다)
+        If n = 0 Then n = 1
+        If n > nC Then
+            nC = n
+            ' 마지막 차원이라 넓힐 수 있다
+            If i = 1 Then ReDim grid(1 To nR, 1 To nC) Else ReDim Preserve grid(1 To nR, 1 To nC)
+        End If
+        If n < minC Then minC = n
+        For j = 0 To UBound(f)
+            grid(i, j + 1) = f(j)
+        Next j
+    Next i
+    ragged = (minC <> nC)
+End Function
+
+' 따옴표로 감싼 셀(셀 안 줄바꿈/탭)이 있을 수 있는 글을 필드마다 훑는다
+Private Function SplitQuoted(ByRef s As String, ByVal unquote As Boolean, ByRef grid() As String, _
+                             ByRef nC As Long, ByRef ragged As Boolean) As Long
+    Dim separators As String
     separators = Replace(s, vbTab, vbLf) & vbLf
 
     Dim lines As New Collection, fields As New Collection
@@ -88,7 +140,25 @@ Public Function SplitGrid(ByVal sRaw As String, ByVal unquote As Boolean) As Col
     Loop
     ' 줄바꿈 없이 탭으로 끝난 텍스트는 마지막 행이 아직 담기지 않았다
     If fields.Count > 0 Then lines.Add fields
-    Set SplitGrid = lines
+
+    ' Collection 인덱스 접근은 앞에서부터 세므로 For Each로 돈다(2만 행에서 수 초 차이)
+    Dim f As Collection, fld As Variant, i As Long, j As Long, minC As Long
+    minC = 2147483647
+    For Each f In lines
+        If f.Count > nC Then nC = f.Count
+        If f.Count < minC Then minC = f.Count
+    Next f
+    ReDim grid(1 To lines.Count, 1 To nC)
+    For Each f In lines
+        i = i + 1
+        j = 0
+        For Each fld In f
+            j = j + 1
+            grid(i, j) = fld
+        Next fld
+    Next f
+    ragged = (minC <> nC)
+    SplitQuoted = lines.Count
 End Function
 
 ' 표기 목록(설계 2026-12-05_join_surface_design.md "자동보정의 범위")에 든 모양만 값으로 읽는다.

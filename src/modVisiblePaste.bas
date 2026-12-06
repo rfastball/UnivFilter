@@ -48,16 +48,14 @@ Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef 
     ' Esc/Ctrl+Break를 오류 18로 받는다 - 기본값(VBA 중단 대화상자)은 반쯤 쓴 채 멈추고 "종료"가 스냅숏을 지운다
     Application.EnableCancelKey = xlErrorHandler
 
-    Dim lines As Collection, nR As Long, nC As Long, grid As Variant, exact As Boolean
+    Dim tg() As String, nR As Long, nC As Long, grid As Variant, exact As Boolean
     Dim src As Range
     If Application.CutCopyMode <> 0 Then Set src = modCopySource.LinkSource()
     exact = modCopySource.SourceGrid(src, nR, nC, grid)
     If Not exact Then
-        Set lines = modInputParse.SplitGrid(sClip, True)
-        If lines.Count = 0 Then sMsg = "클립보드가 비어 있습니다.": GoTo Done
-        nR = lines.Count
-        nC = MaxFields(lines)
-        grid = TextGrid(lines, nR, nC)
+        nR = modInputParse.SplitGrid(sClip, True, tg, nC)
+        If nR = 0 Then sMsg = "클립보드가 비어 있습니다.": GoTo Done
+        grid = tg
     End If
 
     Dim ws As Worksheet, rowNos() As Long, colNos() As Long, limit As Long, rest As Long
@@ -140,28 +138,6 @@ Fail:
     Resume Done
 End Sub
 
-Private Function MaxFields(ByVal lines As Collection) As Long
-    Dim f As Collection
-    For Each f In lines
-        If f.Count > MaxFields Then MaxFields = f.Count
-    Next f
-End Function
-
-Private Function TextGrid(ByVal lines As Collection, ByVal nR As Long, ByVal nC As Long) As Variant
-    ' Collection 인덱스 접근은 앞에서부터 세므로 For Each로 돈다(2만 행에서 수 초 차이)
-    Dim g() As Variant, i As Long, j As Long, f As Collection, fld As Variant
-    ReDim g(1 To nR, 1 To nC)
-    For Each f In lines
-        i = i + 1
-        j = 0
-        For Each fld In f
-            j = j + 1
-            g(i, j) = fld
-        Next fld
-    Next f
-    TextGrid = g
-End Function
-
 ' 필터 범위의 마지막 행: 표 안이면 표 본문 끝, 자동 필터 범위 안이면 그 끝, 아니면 0(시트 끝까지)
 Private Function RowLimit(ByVal start As Range) As Long
     Dim ws As Worksheet, lo As ListObject, area As Range
@@ -222,7 +198,7 @@ Private Function Runs(ByRef nos() As Long) As Collection
 End Function
 
 ' 보이는 행 묶음 x 보이는 열 묶음 블록마다 배열을 한 번에 쓴다
-Private Sub WriteBlocks(ByVal ws As Worksheet, ByRef rowNos() As Long, ByRef colNos() As Long, ByVal grid As Variant, _
+Private Sub WriteBlocks(ByVal ws As Worksheet, ByRef rowNos() As Long, ByRef colNos() As Long, ByRef grid As Variant, _
                         ByVal guardText As Boolean)
     Dim rr As Variant, cr As Variant, blk() As Variant, i As Long, j As Long, target As Range, colRuns As Collection
     ' 쓴 칸 = 감싸는 사각형의 보이는 칸. 블록마다 Union을 누적하면 Area 수에 대해 세제곱으로 느려진다(4천 행 17초).
