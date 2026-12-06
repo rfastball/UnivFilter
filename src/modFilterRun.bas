@@ -45,7 +45,8 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     Utilities.OptimizedMode True
 
     ' 1. 자산 취득 (캐시가 지문 검증과 재빌드를 내부에서 처리)
-    ' 최초 스캔 소요를 재서 느렸을 때만 사후에 원인(고유값 수)을 안내한다.
+    ' 최초 스캔 소요를 재서 느렸을 때만 사후에 안내한다. 고유값 수는 적지 않는다:
+    ' 세려면 포함/완전일치에 필요 없는 인덱스를 만들어야 한다(고유 80만 행 6.5초 - 실측).
     ' 캐시 적중은 즉시 반환되므로 임계값이 미스만 걸러낸다.
     Dim tScan As Single
     tScan = Timer
@@ -54,9 +55,8 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     Dim scanMs As Long
     scanMs = CLng((Timer - tScan) * 1000!)
     If scanMs > SCAN_SLOW_MS Then
-        result("ScanNote") = "최초 스캔에 " & Format$(scanMs / 1000#, "0.0") & _
-            "초 걸렸습니다(서로 다른 표시값 " & asset.RowCountByKey.Count & "개)." & vbCrLf & _
-            "이 열은 값 종류가 많아 느릴 수 있습니다. 이후에는 캐시되어 빨라집니다."
+        result("ScanNote") = "최초 스캔에 " & Format$(scanMs / 1000#, "0.0") & "초 걸렸습니다." & vbCrLf & _
+            "이 열은 행이 많아 느릴 수 있습니다. 이후에는 캐시되어 빨라집니다."
     End If
 
     ' 2. 토큰화
