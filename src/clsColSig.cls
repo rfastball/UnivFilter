@@ -35,26 +35,32 @@ Public Sub Init(ByVal lRowCount As Long, ByRef vContent As Variant, _
     mIsPathological = bPathological
 End Sub
 
+' @desc 지문을 뜬 열의 행 수 반환
 Public Property Get RowCount() As Long
     RowCount = mRowCount
 End Property
 
+' @desc 취득 시점 Value2 2차원 배열 사본 반환, 빈 열이면 Empty
 Public Property Get ContentVec() As Variant
     ContentVec = mContentVec
 End Property
 
+' @desc 서식이 블록으로 섞인 열인지 반환
 Public Property Get IsMixed() As Boolean
     IsMixed = mIsMixed
 End Property
 
+' @desc 분할 예산을 넘긴 병리적 서식 열인지 반환
 Public Property Get IsPathological() As Boolean
     IsPathological = mIsPathological
 End Property
 
+' @desc 균일 서식의 NumberFormatLocal 반환, 혼합/병리적이면 빈 문자열
 Public Property Get FmtUniform() As String
     FmtUniform = mFmtUniform
 End Property
 
+' @desc 혼합 서식의 블록 목록(시작행, 끝행, 서식) 반환, 혼합 아니면 Nothing
 Public Property Get Blocks() As Collection
     Set Blocks = mBlocks
 End Property
@@ -72,8 +78,8 @@ Public Function ContentEquals(ByRef vOther As Variant) As Boolean
     ContentEquals = VecEqual(mContentVec, vOther)
 End Function
 
-' @desc 다른 지문과 행수/서식 구조 동일 여부 반환, 병리적이면 False
 ' Matches의 값 대조 제외판 - 증분 패치 적격성(값만 바뀐 경우) 판정에 사용.
+' @desc 다른 지문과 행수/서식 구조 동일 여부 반환, 병리적이면 False
 Public Function FormatMatches(ByVal other As clsColSig) As Boolean
     If other Is Nothing Then Exit Function
     ' 병리적: 항상 재스캔 (자신 또는 상대)
@@ -89,9 +95,9 @@ Public Function FormatMatches(ByVal other As clsColSig) As Boolean
     FormatMatches = True
 End Function
 
-' @desc 다른 지문과 값이 다른 행 번호 컬렉션 반환, 전제 불일치나 상한 초과 시 Nothing
 ' 전제 = FormatMatches(행수/서식 구조 동일). 증분 재렌더(modColumnScan.TryPatchAsset)
 ' 전용 - 키는 (값, 서식)의 순수 함수(P11/P12)라 무변경 행의 키 재사용이 건전하다.
+' @desc 다른 지문과 값이 다른 행 번호 컬렉션 반환, 전제 불일치나 상한 초과 시 Nothing
 Public Function DiffRows(ByVal other As clsColSig, ByVal maxRows As Long) As Collection
     If Not FormatMatches(other) Then Exit Function
     Dim vO As Variant

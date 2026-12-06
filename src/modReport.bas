@@ -14,6 +14,9 @@ Private mStatusClearAt As Date
 Private mStatusProc As String
 Private mStatusPending As Boolean
 
+' 읽는 키: outcome(modMatch.Execute의 결과)의 MatchedCount, Missing, Corrections, 있으면 HiddenOnly. applyInfo의 DroppedLong.
+' 돌려주는 키(전부 String): StatusMessage(상태 표시줄), MissingMessage(숨은 행에만 있는 값과 없는 값 나열),
+'   CorrectionInline(자동보정 내역 한 줄), WarningMessage(255자 넘어 빠진 값). 해당이 없으면 빈 문자열.
 ' visibleRows: 건 뒤 보이는 행 수(포함의 괄호), 모르면 -1
 ' @desc 매칭 결과와 보이는 행 수 받아 상태/없는 값/보정 메시지 딕셔너리 반환
 Public Function BuildMessages(ByVal outcome As Object, ByVal bExclude As Boolean, _

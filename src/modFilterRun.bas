@@ -11,6 +11,19 @@ Private Const SCAN_SLOW_MS As Long = 800
 ' 거른 결과에 남는 행이 없으면 아무것도 걸지 않고 NoApplyMessage에 까닭을 담는다(포함/제외, 키/창 모두).
 ' 엑셀의 복사 상태는 들어올 때와 같게 두고 나간다: 다음 누름(행 순서 맞춤 등)이 같은 목록을 읽어야 한다.
 ' bMatchOnly: 맞춰 보기만 하고 조건을 적용하지 않는다(행 순서 맞춤, 없는 값 복사). bPasteOrder와 함께면 보이는 행을 목록 순서로 놓는다.
+' 결과 딕셔너리의 키(읽는 곳: modReport.ShowResult, frmFilter01, modShortcuts):
+'  Ok(Boolean): 끝까지 갔는지. False면 ErrMsg를 본다
+'  ErrMsg(String): 실패 까닭. 토큰이 없을 때도 여기 담긴다. Esc 중단은 빈 문자열
+'  NoApplyMessage(String): Ok인데 표를 그대로 둔 까닭(남는 행 없음, 정렬 거절). 비어 있으면 적용했다
+'  Verb(String): 상태 표시줄의 머리 - "행 거르기" 또는 "행 순서 맞춤"
+'  Sorted(Boolean): 목록 순서로 정렬했는지(ShowResult가 OnUndo를 건다)
+'  MatchedCount(Long): 적중한 검색어/후보 수(결과내와 행 순서 맞춤은 보이는 행 기준)
+'  Missing(Variant 배열), InputCount(Long): 매칭까지 간 뒤에만 있다. 없는 값은 열 전체 기준
+'  StatusMessage, CorrectionInline, WarningMessage(String): 조건을 걸었거나 행 순서를 맞춘 뒤에만 있다
+'    (modReport.BuildMessages의 글에 정렬 꼬리와 결과내/정렬 경고를 더한 것)
+'  MissingMessage(String): 조건을 건 뒤에만 있다
+'  SelfCheckNote(String): 새검색에서 건 뒤 보이는 행 수가 기대와 다를 때의 경고
+'  ScanNote(String): 최초 스캔이 SCAN_SLOW_MS를 넘었을 때의 안내
 ' @desc 입력 받아 매칭-적용-리포트 실행 후 결과 딕셔너리 반환, 실패 시 Ok=False
 Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, _
                           ByVal lField As Long, ByVal sRawText As String, _

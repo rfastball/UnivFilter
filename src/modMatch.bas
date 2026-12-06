@@ -5,7 +5,7 @@ Attribute VB_Name = "modMatch"
 ' @depends modInputParse, modColumnScan, modTextKey, clsColAsset, clsColSig, Utilities
 Option Explicit
 
-' 지연 우주(Stage C): 완전일치는 매칭 행수를 부산물(MatchedRows)로 반환해 자가검증이 공짜로 얹힌다.
+' 완전일치는 매칭 행수를 부산물(MatchedRows)로 반환해 자가검증이 공짜로 얹힌다.
 ' 판정은 둘 중 하나다(ExecuteScan):
 '  - 열과 검색어가 전부 평범한 글자(ASCII, 한글 음절): 인덱스 없이 자산 내부 렌더키 1패스
 '    멤버십(ScanOne/ScanCount, 텍스트 비교, 실측 91k행 ~10ms). 이 범위에서는 매칭 키와 판정이 같다.
@@ -20,6 +20,15 @@ Option Explicit
 ' 열의 표기를 전부 담는다 - AutoFilter는 전각/반각을 구분해 검색어가 아니라 열의 표기를 넘겨야 한다(실측).
 ' MatchedCount는 적중한 검색어/후보의 수(표기가 여럿이어도 값 하나)이고, 인덱스 경로에서는 표기 수다.
 
+' 결과 딕셔너리의 키(완전일치와 부분일치가 같은 꼴):
+'  Matched(Dictionary): 조건에 넘길 열의 표기 집합(키만 쓴다)
+'  MatchedCount(Long): 적중한 검색어/후보 수, 부분일치는 표기 수
+'  MatchedRows(Long): 맞은 행 수, 부분일치는 -1(호출부가 clsColAsset.ExpectedRows로 센다)
+'  Missing(Variant 배열): 양 레인 0건인 토큰(원문, 입력 순서)
+'  Corrections(Dictionary): 값 레인으로만 맞은 토큰 -> 고른 표시(여럿이면 ", "로 이음)
+'  KeyRank(Dictionary): 표기 -> 그 표기를 처음 맞춘 토큰의 순번(1부터), 부분일치는 빈 Dictionary
+'  InputCount(Long): 토큰 수
+' modFilterRun.RunFilter가 결과내에서 HiddenOnly(숨은 행에만 있는 값의 배열)를 덧붙인다.
 ' @desc 토큰 배열과 자산 받아 매칭/누락/보정 결과 반환, 토큰 없으면 빈 결과 반환
 Public Function Execute(ByVal vTokens As Variant, ByVal asset As clsColAsset, _
                         ByVal bPartial As Boolean, _

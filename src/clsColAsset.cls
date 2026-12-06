@@ -78,17 +78,19 @@ Public Sub InitRendered(ByRef renderedVec() As String, ByVal lBlankCount As Long
     mPlain = 0
 End Sub
 
+' @desc 셀별 폴백이 관측한 서식 목록 반환, 벌크 자산이면 Nothing
 Public Property Get FallbackFormats() As Collection
     Set FallbackFormats = mFallbackFormats
 End Property
 
+' @desc 행별 렌더키 배열 보유 여부 반환, Init 주입 자산이면 False
 Public Property Get HasRendered() As Boolean
     HasRendered = mHasRendered
 End Property
 
-' @desc 변경 행 렌더키를 제자리 갱신하고 지문 교체함, 지연 인덱스는 무효화
 ' 증분 재렌더(modColumnScan.TryPatchAsset) 전용. 키는 (값, 서식)의 순수 함수라
 ' (P11/P12) 무변경 행의 키 재사용은 관측의 재사용이다. InitRendered 자산 전용.
+' @desc 변경 행 렌더키를 제자리 갱신하고 지문 교체함, 지연 인덱스는 무효화
 Public Sub PatchRendered(ByRef rowsChanged() As Long, ByRef newKeys() As String, _
                          ByVal n As Long, ByVal blankDelta As Long, _
                          ByVal newSig As clsColSig)
@@ -107,11 +109,11 @@ Public Sub PatchRendered(ByRef rowsChanged() As Long, ByRef newKeys() As String,
 End Sub
 
 
-' @desc 키 딕셔너리 받아 렌더키 1패스 멤버십 표시 후 매칭 행수 반환
 ' 발견한 키는 keyDict(키)에 열의 실제 표기를 적는다(미발견은 빈 문자열 그대로, 표기가
 ' 여럿이면 vbNullChar로 잇는다). 텍스트 비교는 전각/반각을 같게 보지만 AutoFilter는
 ' 구분한다(실측) - 조건에는 검색어가 아니라 열의 표기를 넘겨야 한다. 배열 복사 없이 내부 배열을
 ' 직스캔(실측 91k행 dict 멤버십 ~55ms). InitRendered 자산 전용 - 인덱스를 구축하지 않는다.
+' @desc 키 딕셔너리 받아 렌더키 1패스 멤버십 표시 후 매칭 행수 반환
 Public Function ScanCount(ByVal keyDict As Object) As Long
     Dim n As Long, i As Long, k As String
     For i = 1 To mRowCount
@@ -173,9 +175,9 @@ Friend Sub MaskMatchKeys(ByRef keys() As String, ByRef visible() As Boolean)
     mHasKeys = True
 End Sub
 
-' @desc 단일 키의 렌더키 1패스 멤버십 행수 반환, 열의 실제 표기를 spellingsOut에 기록
 ' dict 해싱 없는 StrComp 직비교(실측 91k행 ~10ms) - 행 거르기 키 지배 사례(토큰 1개) 전용.
 ' spellingsOut은 ScanCount의 keyDict 값과 같은 꼴(미발견이면 빈 문자열).
+' @desc 단일 키의 렌더키 1패스 멤버십 행수 반환, 열의 실제 표기를 spellingsOut에 기록
 Public Function ScanOne(ByVal key As String, ByRef spellingsOut As String) As Long
     Dim n As Long, i As Long, last As String
     spellingsOut = vbNullString
@@ -191,8 +193,8 @@ Public Function ScanOne(ByVal key As String, ByRef spellingsOut As String) As Lo
     ScanOne = n
 End Function
 
-' @desc 열의 표시키가 전부 평범한 글자(ASCII 인쇄 문자, 한글 음절)인지 반환, 렌더 배열 없으면 False
 ' 평범한 열과 평범한 검색어는 ScanOne/ScanCount(텍스트 비교)의 판정이 매칭 키와 같다. 열마다 1회 검사(10만 행 2 ms).
+' @desc 열의 표시키가 전부 평범한 글자(ASCII 인쇄 문자, 한글 음절)인지 반환, 렌더 배열 없으면 False
 Public Property Get IsPlain() As Boolean
     If mPlain = 0 Then
         mPlain = 2
@@ -203,8 +205,8 @@ Public Property Get IsPlain() As Boolean
     IsPlain = (mPlain = 1)
 End Property
 
-' @desc 평범하지 않은 글자가 든 열의 매칭 키 배열을 미리 만듦
 ' 폼 프리웜용: 첫 완전일치가 낼 구축 비용(10만 행 약 115 ms)을 폼을 띄운 직후로 옮긴다. 평범한 열은 만들지 않는다.
+' @desc 평범하지 않은 글자가 든 열의 매칭 키 배열을 미리 만듦
 Public Sub WarmMatchKeys()
     If Not mHasRendered Then Exit Sub
     If Not Me.IsPlain Then EnsureMatchKeys
@@ -218,11 +220,11 @@ Private Sub EnsureMatchKeys()
     mHasKeys = True
 End Sub
 
-' @desc 표기 집합 받아 매칭 키가 같은 열의 다른 표기를 그 집합에 더함
 ' 부분일치는 표기마다 따로 판정하므로 엑셀이 같다고 보는 두 표기(5kg과 kg 기호, 역슬래시와 원화 기호, 소프트 하이픈이
 ' 낀 값) 중 하나만 걸릴 수 있다. 그러면 조건에 한쪽만 들어가는데 엑셀은 그 조건으로 다른 쪽 행도 보여, 포함은 거짓
 ' 경고가 뜨고 제외는 제외한 행이 그대로 보인다(docs/tasks/2026-12-04_match_key_impl.md "남은 결함").
 ' 묶음은 한 번 만들어 둔다. 대부분의 열은 묶음이 없어 이후 실행은 비용이 없다.
+' @desc 표기 집합 받아 매칭 키가 같은 열의 다른 표기를 그 집합에 더함
 Public Sub AddKeyTwins(ByVal matched As Object)
     Dim v As Variant, parts() As String, i As Long
     EnsureTwins
@@ -272,10 +274,10 @@ Private Sub EnsureTwins()
     Set mTwins = tw
 End Sub
 
-' @desc 매칭 키 딕셔너리 받아 키 배열 1패스 멤버십 표시 후 매칭 행수 반환
 ' ScanCount의 매칭 키 판: keyDict의 키는 modTextKey.MatchKey 값이고, 발견한 키의 값에 열의 실제 표기를
 ' 적는다(미발견은 빈 문자열 그대로, 여럿이면 vbNullChar로 잇는다). 빈 키(빈칸, 표시가 빈 셀)는 건너뛴다.
 ' 키 하나는 Dictionary 없이 직비교한다(실측 10만 행 1 ms 미만, 여럿은 31 ms). InitRendered 자산 전용.
+' @desc 매칭 키 딕셔너리 받아 키 배열 1패스 멤버십 표시 후 매칭 행수 반환
 Public Function ScanKeys(ByVal keyDict As Object) As Long
     Dim n As Long, i As Long, k As String, one As String, sp As String, last As String
     EnsureMatchKeys
@@ -317,27 +319,33 @@ Private Function AddSpelling(ByVal list As String, ByVal k As String) As String
     End If
 End Function
 
+' @desc 표기별 행수 지도 반환, 미구축이면 지연 구축 후 반환
 Public Property Get RowCountByKey() As Object
     EnsureIndexes
     Set RowCountByKey = mRowCountByKey
 End Property
 
+' @desc 빈칸 행 수 반환
 Public Property Get BlankCount() As Long
     BlankCount = mBlankCount
 End Property
 
+' @desc 빈칸 행 존재 여부 반환
 Public Property Get HasBlanks() As Boolean
     HasBlanks = (mBlankCount > 0)
 End Property
 
+' @desc 열의 전체 행 수 반환
 Public Property Get RowCount() As Long
     RowCount = mRowCount
 End Property
 
+' @desc 자산을 만들 때 받은 식별 문자열 반환
 Public Property Get ID() As String
     ID = mID
 End Property
 
+' @desc 취득 시점의 열 지문 반환
 Public Property Get Signature() As clsColSig
     Set Signature = mSignature
 End Property

@@ -127,6 +127,16 @@ Public Function HeaderNames(ByVal src As Range, ByVal sClip As String) As Collec
     Set HeaderNames = out
 End Function
 
+' 계획 Dictionary의 키(읽는 곳: ColAlign, ConfirmText, ApplyAlign):
+'  Count(Long): 목록에 맞은 열 수
+'  Hide(Long): 숨길 열 수(범위의 열 수 - Count)
+'  Order(Long 배열): 1..Count에 맞은 열의 지금 자리(범위 안 열 번호), 놓일 순서대로
+'  Shown(Collection): 맞은 열의 머리글(Order와 같은 순서, 확인 창용)
+'  Missing(Collection): 범위에 없는 목록의 이름
+'  Dups(Collection): 한 이름에 둘 이상 맞은 열 - "머리글(N열)"
+'  NeedMove(Boolean): 옮길 열이 있는지
+'  Aligned(Boolean): 옮길 것도 숨김을 바꿀 것도 없는지(이미 맞음)
+'  ClearsFilter, Merged, Formula(Boolean): 걸린 조건/병합된 칸/본문 수식이 있는지. NeedMove일 때만 따진다
 ' 같은 이름의 머리글이 여럿이면 모두 가져오고 원래 순서를 지킨다. 비교는 행 거르기와 같은 매칭 키(NormKey).
 ' @desc 대상 범위와 머리글 이름 받아 이동 계획 Dictionary 반환, 맞는 열 없으면 Count 0 반환
 Public Function PlanAlign(ByVal area As Range, ByVal names As Collection) As Object

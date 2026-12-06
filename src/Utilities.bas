@@ -13,8 +13,8 @@ Private originalScreenUpdating As Boolean
 Private originalEnableEvents As Boolean
 Private isOptimized As Boolean
 
-' @desc "모듈.프로시저" 받아 이 통합 문서로 한정한 매크로 참조 반환
 ' OnKey/OnAction/OnTime 문자열용: 다른 열린 통합 문서의 동명 매크로와 섞이지 않는다.
+' @desc "모듈.프로시저" 받아 이 통합 문서로 한정한 매크로 참조 반환
 Public Function MacroRef(ByVal sModuleProc As String) As String
     MacroRef = "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!" & sModuleProc
 End Function

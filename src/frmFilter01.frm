@@ -51,23 +51,25 @@ Private m_rngHeader As Range         ' 폼을 연 열의 헤더 위치, 적용 �
 ' ==============================================================================
 ' [Data Injection] 외부 데이터 주입 프로퍼티
 ' ==============================================================================
-' 분석용 본문 범위 주입
+' @desc 분석할 본문 범위를 주입하고 머리글 칸을 잡음
 Public Property Set InjectBodyRange(ByVal rng As Range)
     Set m_rngBody = rng
     Set m_rngHeader = rng.Cells(1, 1).Offset(-1, 0)
     Log "Property Set InjectBodyRange: " & rng.Address(False, False), lvlDebug
 End Property
 
+' @desc 주입된 본문 범위 반환, 주입 전이면 Nothing
 Public Property Get InjectBodyRange() As Range
     Set InjectBodyRange = m_rngBody
 End Property
 
-' 필터 적용 대상 범위 주입
+' @desc 필터를 걸 범위를 주입함
 Public Property Set InjectFilterArea(ByVal rng As Range)
     Set m_rngFilterArea = rng
     Log "Property Set InjectFilterArea: " & rng.Address(False, False), lvlDebug
 End Property
 
+' @desc 주입된 필터 범위 반환, 주입 전이면 Nothing
 Public Property Get InjectFilterArea() As Range
     Set InjectFilterArea = m_rngFilterArea
 End Property

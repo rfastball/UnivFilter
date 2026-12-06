@@ -24,10 +24,10 @@ Private Const NORM_IGNORECASE As Long = &H1
 Private mHw As String
 Private mKey As String
 
-' @desc 문자열 받아 앞뒤 ASCII 공백만 지운 문자열 반환
 ' AutoFilter는 앞뒤 ASCII 공백(U+0020)만 무시한다(P16). VBA Trim$은 전각 공백(U+3000)도 지워
 ' 엑셀이 구분하는 값을 한 키로 합쳤다(docs/reference/2026-12-04_text_compare_probe_findings.md T6).
 ' Trim$ 결과가 틀릴 수 있는 것은 전각 공백이 든 문자열뿐이라 그때만 글자를 센다.
+' @desc 문자열 받아 앞뒤 ASCII 공백만 지운 문자열 반환
 Public Function TrimSpaces(ByVal s As String) As String
     TrimSpaces = Trim$(s)
     If Len(TrimSpaces) = Len(s) Then Exit Function
@@ -46,24 +46,24 @@ Public Function TrimSpaces(ByVal s As String) As String
     TrimSpaces = Mid$(s, a, b - a + 1)
 End Function
 
-' @desc 문자열 받아 평범한 글자(ASCII 인쇄 문자, 한글 음절)뿐인지 반환, 빈 문자열은 True
 ' 열 전체를 이어 붙여 한 번에 물으면 10만 행에 2 ms다(실측). 이 범위에서는 StrComp, 텍스트 Dictionary,
 ' 매칭 키의 판정이 같다(11,267자 모든 위치 대조 0건 차이).
+' @desc 문자열 받아 평범한 글자(ASCII 인쇄 문자, 한글 음절)뿐인지 반환, 빈 문자열은 True
 Public Function IsPlain(ByRef s As String) As Boolean
     IsPlain = Not (s Like "*[! -~가-힣]*")
 End Function
 
-' @desc 문자열 받아 매칭 키(정렬 키 바이트열) 반환, 빈 문자열은 빈 문자열 반환
 ' 키 = 정렬 키(가장자리 공백 제거(반각 변환(s))), 사용자 로캘, 대소문자 무시. 키가 같으면 같은 값이다.
 ' 엑셀 필터의 판정과 같고(BMP 전수 대조) 전각/반각과 가장자리 전각 공백만 더 같게 본다.
 ' NORM_IGNOREWIDTH는 쓰지 않는다: 폭과 무관한 글자(첨자, 원문자)까지 합친다(T5).
+' @desc 문자열 받아 매칭 키(정렬 키 바이트열) 반환, 빈 문자열은 빈 문자열 반환
 Public Function MatchKey(ByVal s As String) As String
     MatchKey = KeyOf(s, True)
 End Function
 
-' @desc 표시키 배열 받아 같은 크기 배열에 행별 매칭 키를 채움
 ' 열에 반각 변환으로 바뀌는 글자가 없으면 변환을 건너뛴다(10만 행 216 -> 134 ms, 실측).
 ' dst는 호출부가 새로 잡은 배열이다(빈 표시키의 키는 빈 문자열로 남는다).
+' @desc 표시키 배열 받아 같은 크기 배열에 행별 매칭 키를 채움
 Public Sub FillMatchKeys(ByRef src() As String, ByRef dst() As String)
     Dim i As Long, doHalf As Boolean
     doHalf = NeedsHalf(src)

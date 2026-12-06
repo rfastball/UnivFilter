@@ -27,6 +27,10 @@ Private mSortArea As String, mSortBody As String
 Private mSortOrig() As Variant
 Private mSortAfter As Variant
 
+' 결과 딕셔너리의 키:
+'  Mode(String): "none"(넘길 것이 없어 걸지 않음) / "scalar"(255자 넘는 1~2건을 등호로) / "array"(xlFilterValues)
+'  Applied(Long): 조건에 넣은 항목 수(빈칸 "=" 포함)
+'  DroppedLong(Variant 배열): 255자를 넘어 배열에서 빠진 표기, 없으면 빈 배열
 ' bNoDrop: 배열 경로에서 255자 초과 항목이 탈락하면 적용 전에 거부(제외 모드 전용)
 ' displayKeys: 키가 조건에 넣을 표기인 Dictionary(값은 쓰지 않는다)
 ' @desc 표기 딕셔너리 적용해 결과(모드/적용수/탈락) 딕셔너리 반환, 표기 없으면 무적용 반환
@@ -125,7 +129,7 @@ Public Function ApplyDisplays(ByVal rngFilterArea As Range, ByVal lField As Long
     Set ApplyDisplays = result
 End Function
 
-' 목록 순서 정렬 (AutoFilterTest P18 실측):
+' 목록 순서 정렬 (AutoFilterTest P18 실측, 계약 docs/contracts/row_order.md):
 '  - 필터 중 정렬은 가시행끼리만 자리를 바꾸고 숨김행/필터는 그대로 둔다 -> 순번은 가시 셀에만 필요
 '  - 필터 범위에 배열을 한 번에 쓰면 숨김 셀을 건너뛰고 가시 Area마다 첫 원소부터 다시 채운다
 '    -> 보조 순번열에 가시 Area별 조각 쓰기 + 네이티브 정렬 1회 (CustomOrder는 콤마 분해/등록 한도로 기각)

@@ -31,8 +31,8 @@ Private Const PARTITION_BUDGET As Long = 2000
 ' (Test_CS_BulkRenderEquiv가 벌크와 셀별 오라클을 대조하는 용도 - 실사용 코드 사용 금지)
 Public G_ForceLegacyRender As Boolean
 
-' @desc 열 범위 받아 지문(Value2/서식 관측) 반환, 빈 열이면 균일 빈 지문
 ' 스캔의 값싼 prefix: Value2 벌크 + NumberFormatLocal 1회(+혼합 시 TryPartition). 렌더/AutoFit 없음.
+' @desc 열 범위 받아 지문(Value2/서식 관측) 반환, 빈 열이면 균일 빈 지문
 Public Function ComputeSignature(ByVal rngCol As Range) As clsColSig
     Dim sig As New clsColSig
     Dim rTarget As Range
@@ -75,8 +75,8 @@ Public Function BuildAsset(ByVal rngCol As Range, ByVal sID As String) As clsCol
     Set BuildAsset = BuildAssetFromSig(rngCol, sID, ComputeSignature(rngCol))
 End Function
 
-' @desc 열 범위와 미리 계산된 지문 받아 자산 반환, 빈 열이면 빈 자산 반환
 ' 지문이 이미 읽은 Value2/서식분할을 재사용한다(렌더만 수행, 추가 Value2 COM 없음).
+' @desc 열 범위와 미리 계산된 지문 받아 자산 반환, 빈 열이면 빈 자산 반환
 Public Function BuildAssetFromSig(ByVal rngCol As Range, ByVal sID As String, _
                                   ByVal sig As clsColSig) As clsColAsset
     Dim asset As New clsColAsset
@@ -99,7 +99,7 @@ Public Function BuildAssetFromSig(ByVal rngCol As Range, ByVal sID As String, _
     Dim blankCount As Long
     Dim blk As Variant
 
-    ' 기본 경로(지연 우주 Stage B): 블록별 벌크 Evaluate(TEXT)로 행별 렌더키 배열을
+    ' 기본 경로: 블록별 벌크 Evaluate(TEXT)로 행별 렌더키 배열을
     ' 생산하고 집합/지도는 자산이 지연 구축한다. 벌크 실패(희소) 시 레거시로 폴백.
     If (Not sig.IsPathological) And (Not G_ForceLegacyRender) Then
         Dim keys() As String
@@ -134,7 +134,6 @@ Public Function BuildAssetFromSig(ByVal rngCol As Range, ByVal sID As String, _
     Set BuildAssetFromSig = asset
 End Function
 
-' @desc 균일 서식 블록을 Application.Text 1회로 벌크 렌더해 행별 표시키 배열 채움, 실패 시 False 반환
 ' 지연 우주(docs/tasks/2026-07-10_lazy_universe_design.md)의 기본 렌더 경로.
 ' keys(firstRow..lastRow)에 표시키를 채운다(빈칸은 "" + blankCount 가산).
 ' 표시 키 규칙(모듈 헤더)의 벌크판: 텍스트 셀은 자기 자신, * 패딩은 접힌형 TEXT,
@@ -144,6 +143,7 @@ End Function
 ' TEXT 빈문자열([색])만 셀별 .Text 폴백. 불리언은 "TRUE"/"FALSE"(P12).
 ' False 반환(리프팅 실패) 시 호출부가 셀별 렌더(BuildPerCell)로 폴백.
 ' 정합 게이트: Test_CS_BulkRenderEquiv가 셀별 오라클과 전수 동치를 고정.
+' @desc 균일 서식 블록을 Application.Text 1회로 렌더해 표시키 배열 채움, 실패 시 False
 Public Function RenderBlockBulk(ByVal rTarget As Range, ByRef v2 As Variant, _
                                ByVal firstRow As Long, ByVal lastRow As Long, _
                                ByVal fmt As String, ByRef keys() As String, _
@@ -395,9 +395,9 @@ Unknown:
     ErrKey = ""
 End Function
 
-' @desc 값과 블록 서식 받아 우주 표시키 반환, 렌더 불가 시 빈 문자열 반환
 ' 벌크 렌더(RenderBlockBulk)와 동일 규칙의 값 1건판 - 값 레인 후보키 생성용(modMatch).
 ' "이 값이 이 서식 블록에 있었다면 우주에 어떤 키로 존재하는가"를 재현한다.
+' @desc 값과 블록 서식 받아 우주 표시키 반환, 렌더 불가 시 빈 문자열 반환
 Public Function RenderValueKey(ByVal v As Double, ByVal fmt As String) As String
     If fmt = "@" Then
         RenderValueKey = SafeWText(v, "General")   ' @숫자 = General 캐논 (P11, 우주와 대칭)
@@ -406,10 +406,10 @@ Public Function RenderValueKey(ByVal v As Double, ByVal fmt As String) As String
     End If
 End Function
 
-' @desc 캐시 자산과 새 지문 받아 변경 행만 재렌더해 패치 성공 여부 반환
 ' 지문 불일치 중 값만 바뀐 경우(행수/서식 구조 동일)의 증분 경로 - 편집 후
 ' 재스캔을 전량 재렌더 대신 변경 행 x 캐논 단건 렌더로 처리한다. 변경 행이
 ' 상한(1,000)을 넘거나 행수/서식 변경/병리적이면 False - 호출부가 전량 재스캔.
+' @desc 캐시 자산과 새 지문 받아 변경 행만 재렌더해 패치 성공 여부 반환
 Public Function TryPatchAsset(ByVal asset As clsColAsset, ByVal rngCol As Range, _
                               ByVal newSig As clsColSig) As Boolean
     Const PATCH_MAX_ROWS As Long = 1000
