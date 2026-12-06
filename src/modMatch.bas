@@ -330,6 +330,9 @@ Private Function TryPartialAho(ByRef keys As Variant, ByRef tokens As Variant, _
     If StrComp(LCase$("ABCDEFGHIJKLMNOPQRSTUVWXYZ"), "abcdefghijklmnopqrstuvwxyz", vbBinaryCompare) <> 0 Then Exit Function
     For i = LBound(tokens) To UBound(tokens)
         If Len(CStr(tokens(i))) = 0 Then Exit Function
+        ' shortcut: 한글처럼 ASCII 밖 글자가 든 낱말은 낱말마다 표기를 훑는다(고유 5만 x 한글 낱말 10/50/200개 = 133/582/2,215 ms,
+        ' ASCII 낱말 200개는 74 ms - 실측), 포함 검색에 한글 낱말 수십 개를 넣는 일이 생기면 전이표를 ASCII 밖으로 넓힌다
+        ' (InStr vbTextCompare와 판정이 같은지 먼저 대조한다)
         If Not PartialAscii(CStr(tokens(i))) Then Exit Function
         ' 전이표 용량을 제한하고 큰 검색어 집합은 기존 경로로 보낸다.
         If Len(CStr(tokens(i))) > 8192 - cap Then Exit Function
