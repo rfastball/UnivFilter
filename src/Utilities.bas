@@ -73,11 +73,13 @@ End Function
 
 ' @desc Collection 받아 0-기반 배열 반환, 비었으면 빈 배열 반환
 Public Function ToArray(ByVal col As Collection) As Variant
-    Dim arr() As Variant, i As Long
+    Dim arr() As Variant, i As Long, v As Variant
     If col.Count = 0 Then ToArray = Array(): Exit Function
     ReDim arr(0 To col.Count - 1)
-    For i = 1 To col.Count
-        arr(i - 1) = col(i)
-    Next i
+    ' 번호 접근은 앞에서부터 세어 개수의 제곱으로 느려진다(4만 건 2.2초 - 실측)
+    For Each v In col
+        arr(i) = v
+        i = i + 1
+    Next v
     ToArray = arr
 End Function

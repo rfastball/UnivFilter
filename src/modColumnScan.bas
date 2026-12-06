@@ -144,7 +144,7 @@ End Function
 ' TEXT 빈문자열([색])만 셀별 .Text 폴백. 불리언은 "TRUE"/"FALSE"(P12).
 ' False 반환(리프팅 실패) 시 호출부가 셀별 렌더(BuildPerCell)로 폴백.
 ' 정합 게이트: Test_CS_BulkRenderEquiv가 셀별 오라클과 전수 동치를 고정.
-Public Function RenderBlockBulk(ByVal rTarget As Range, ByVal v2 As Variant, _
+Public Function RenderBlockBulk(ByVal rTarget As Range, ByRef v2 As Variant, _
                                ByVal firstRow As Long, ByVal lastRow As Long, _
                                ByVal fmt As String, ByRef keys() As String, _
                                ByRef blankCount As Long) As Boolean
@@ -324,7 +324,7 @@ Private Function TextKey(ByVal s As String, ByVal fmtLocal As String, ByVal c As
 End Function
 
 ' 텍스트 섹션 블록의 텍스트 셀 키를 표식 선행 배열 1회 렌더로 덮어쓴다(벌크 경로).
-Private Sub RenderTextBlock(ByVal rTarget As Range, ByVal v2 As Variant, _
+Private Sub RenderTextBlock(ByVal rTarget As Range, ByRef v2 As Variant, _
                             ByVal firstRow As Long, ByVal lastRow As Long, _
                             ByVal fText As String, ByRef keys() As String)
     Dim i As Long, n As Long, s As String
@@ -523,7 +523,7 @@ End Function
 ' 키 규칙은 벌크와 동일한 캐논(fmtLocal + WText) - .Text를 주 경로로 쓰지 않아
 ' 폭 잘림/CF/행숨김 이력 저하와 무관하다(P7/P11/P12 + ProbeTextDecay 실측).
 ' fmtLocal은 이력 저하 면역 실측(ProbeDisplayMap). AutoFit 재독은 소멸.
-Private Function BuildPerCell(ByVal rTarget As Range, ByVal v2 As Variant, _
+Private Function BuildPerCell(ByVal rTarget As Range, ByRef v2 As Variant, _
                              ByVal nRows As Long, ByRef keys() As String, _
                              ByVal formats As Collection) As Long
     ReDim keys(1 To nRows)
