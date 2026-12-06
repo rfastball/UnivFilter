@@ -92,34 +92,10 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     Dim matchedRows As Long
     matchedRows = outcome("MatchedRows")
 
-    Dim visible() As Boolean, i As Long, k As String, vOutcome As Object, msgs As Object, sortNote As String
+    Dim visible() As Boolean, vOutcome As Object, msgs As Object, sortNote As String
     Dim expectedRows As Long
     If bMatchOnly Then
-        If bPasteOrder Then
-            ' 행 순서 맞춤: 찾음은 보이는 행 기준, 없는 값은 열 전체 기준. 숨은 행에만 있는 값은 따로 세지 않는다
-            result("Verb") = "행 순서 맞춤"
-            modApply.VisibleRowMask rngFilterArea, rngBody, visible
-            Set vOutcome = modMatch.Execute(tokens, asset.VisibleOnly(visible), False, bValueCorrection)
-            vOutcome("Missing") = outcome("Missing")
-            result("MatchedCount") = vOutcome("MatchedCount")
-            If vOutcome("Matched").Count = 0 Then
-                result("NoApplyMessage") = "목록의 값이 지금 보이는 행에는 없습니다."
-            Else
-                Application.EnableCancelKey = xlDisabled
-                ' 정렬을 거절하면 표는 그대로다 - 걸지 않은 거르기처럼 알린다
-                result("NoApplyMessage") = modApply.SortVisibleByRank(rngFilterArea, rngBody, asset, vOutcome("KeyRank"))
-                result("Sorted") = (Len(result("NoApplyMessage")) = 0)
-                Set msgs = modReport.BuildMessages(vOutcome, False, NoDrop(), vOutcome("MatchedRows"))
-                For i = 1 To asset.RowCount
-                    If visible(i) Then expectedRows = expectedRows + 1
-                Next i
-                expectedRows = expectedRows - vOutcome("MatchedRows")      ' 목록에 없는 보이는 행
-                result("StatusMessage") = msgs("StatusMessage")
-                If expectedRows > 0 Then result("StatusMessage") = result("StatusMessage") & ", 목록에 없는 " & expectedRows & "행은 뒤에"
-                result("CorrectionInline") = msgs("CorrectionInline")
-                result("WarningMessage") = ""
-            End If
-        End If
+        If bPasteOrder Then OrderRows result, outcome, tokens, asset, rngFilterArea, rngBody, bValueCorrection
         result("Ok") = True
         GoTo Cleanup
     End If
@@ -149,17 +125,7 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
             result("Ok") = True
             GoTo Cleanup
         End If
-        ' 보이는 행 가운데 남길 행(포함은 맞은 행, 제외는 맞지 않은 행)의 표기
-        Set keep = CreateObject("Scripting.Dictionary")
-        For i = 1 To asset.RowCount
-            If visible(i) Then
-                k = asset.RowKey(i)
-                If matched.exists(k) <> bExclude Then
-                    expectedRows = expectedRows + 1
-                    If Len(k) = 0 Then bBlanks = True Else keep(k) = keep(k) + 1   ' 값은 보이는 행 수
-                End If
-            End If
-        Next i
+        Set keep = VisibleKeep(asset, visible, matched, bExclude, bBlanks, expectedRows)
         If expectedRows = 0 Then
             result("NoApplyMessage") = NO_ROWS_LEFT
             result("Ok") = True
@@ -209,15 +175,7 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
         For Each vKey In applyInfo("DroppedLong")
             expectedRows = expectedRows - keep(vKey)
         Next vKey
-        ' 엑셀은 조건을 걸 때 손으로 숨긴 행을 다시 보여 주고, 값 목록이 아닌 조건은 값 목록과 함께 걸리지 않는다(실측)
-        If vis > expectedRows Then
-            If Len(kind) > 0 Then
-                stackNote = "이 열의 " & kind & "가 풀렸습니다." & vbCrLf & "한 열에 " & kind & _
-                            "와 값 필터를 함께 걸 수 없어, 숨어 있던 " & (vis - expectedRows) & "행이 함께 보입니다."
-            Else
-                stackNote = "손으로 숨겨 둔 " & (vis - expectedRows) & "행이 함께 보입니다."
-            End If
-        End If
+        If vis > expectedRows Then stackNote = StackWarning(kind, vis - expectedRows)
     ElseIf vis >= 0 And vis <> expectedRows Then
         result("SelfCheckNote") = "검증 경고: 적용 결과(" & vis & "행)가 기대(" & _
                                   expectedRows & "행)와 다릅니다."
@@ -272,6 +230,64 @@ Fail:
         Log "RunFilter: " & result("ErrMsg"), lvlError
     End If
     Resume Cleanup
+End Function
+
+' 행 순서 맞춤: 필터는 그대로 두고 보이는 행을 목록 순서로 놓는다. 찾음은 보이는 행 기준, 없는 값은 열 전체 기준(outcome).
+' 숨은 행에만 있는 값은 따로 세지 않는다. 정렬을 거절하면 표는 그대로다 - 걸지 않은 거르기처럼 NoApplyMessage로 알린다
+Private Sub OrderRows(ByVal result As Object, ByVal outcome As Object, ByVal tokens As Variant, _
+                      ByVal asset As clsColAsset, ByVal rngFilterArea As Range, ByVal rngBody As Range, _
+                      ByVal bValueCorrection As Boolean)
+    Dim visible() As Boolean, vOutcome As Object, msgs As Object, i As Long, restRows As Long
+    result("Verb") = "행 순서 맞춤"
+    modApply.VisibleRowMask rngFilterArea, rngBody, visible
+    Set vOutcome = modMatch.Execute(tokens, asset.VisibleOnly(visible), False, bValueCorrection)
+    vOutcome("Missing") = outcome("Missing")
+    result("MatchedCount") = vOutcome("MatchedCount")
+    If vOutcome("Matched").Count = 0 Then
+        result("NoApplyMessage") = "목록의 값이 지금 보이는 행에는 없습니다."
+        Exit Sub
+    End If
+    Application.EnableCancelKey = xlDisabled
+    result("NoApplyMessage") = modApply.SortVisibleByRank(rngFilterArea, rngBody, asset, vOutcome("KeyRank"))
+    result("Sorted") = (Len(result("NoApplyMessage")) = 0)
+    Set msgs = modReport.BuildMessages(vOutcome, False, NoDrop(), vOutcome("MatchedRows"))
+    For i = 1 To asset.RowCount
+        If visible(i) Then restRows = restRows + 1
+    Next i
+    restRows = restRows - vOutcome("MatchedRows")      ' 목록에 없는 보이는 행
+    result("StatusMessage") = msgs("StatusMessage")
+    If restRows > 0 Then result("StatusMessage") = result("StatusMessage") & ", 목록에 없는 " & restRows & "행은 뒤에"
+    result("CorrectionInline") = msgs("CorrectionInline")
+    result("WarningMessage") = ""
+End Sub
+
+' 결과내: 보이는 행 가운데 남길 행(포함은 맞은 행, 제외는 맞지 않은 행)의 표기 -> 그 표기의 보이는 행 수.
+' 남길 행 수를 lRows에 더하고, 남길 행에 빈칸이 있으면 bBlanks를 켠다
+Private Function VisibleKeep(ByVal asset As clsColAsset, ByRef visible() As Boolean, ByVal matched As Object, _
+                             ByVal bExclude As Boolean, ByRef bBlanks As Boolean, ByRef lRows As Long) As Object
+    Dim keep As Object, i As Long, k As String
+    Set keep = CreateObject("Scripting.Dictionary")
+    For i = 1 To asset.RowCount
+        If visible(i) Then
+            k = asset.RowKey(i)
+            If matched.exists(k) <> bExclude Then
+                lRows = lRows + 1
+                If Len(k) = 0 Then bBlanks = True Else keep(k) = keep(k) + 1
+            End If
+        End If
+    Next i
+    Set VisibleKeep = keep
+End Function
+
+' 결과내로 건 뒤 기대보다 더 보이는 행(lExtra)의 경고. 엑셀은 조건을 걸 때 손으로 숨긴 행을 다시 보여 주고,
+' 값 목록이 아닌 조건은 값 목록과 함께 걸리지 않는다(실측). sKind: 걸기 전 이 열에 있던 조건의 종류(FilterKind)
+Private Function StackWarning(ByVal sKind As String, ByVal lExtra As Long) As String
+    If Len(sKind) > 0 Then
+        StackWarning = "이 열의 " & sKind & "가 풀렸습니다." & vbCrLf & "한 열에 " & sKind & _
+                       "와 값 필터를 함께 걸 수 없어, 숨어 있던 " & lExtra & "행이 함께 보입니다."
+    Else
+        StackWarning = "손으로 숨겨 둔 " & lExtra & "행이 함께 보입니다."
+    End If
 End Function
 
 ' 적용하지 않은 결과의 BuildMessages 인자(255자 탈락 없음)
