@@ -2,7 +2,7 @@ Attribute VB_Name = "modCompactCopy"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 띄엄띄엄 선택한 보이는 셀만 텍스트로 복사 담당
-' @depends modInputParse, ClipboardAPI, modReport, AutoCloseMsgAPI
+' @depends modInputParse, modCopySource, ClipboardAPI, modReport, AutoCloseMsgAPI
 Option Explicit
 
 Private Const BUSY_MSG As String = "다른 프로그램이 클립보드를 쓰고 있어 복사하지 못했습니다. 다시 시도해 주세요."
@@ -43,11 +43,10 @@ End Sub
 
 ' @desc 범위 받아 보이는 셀만 모은 TSV 텍스트 반환, 보이는 셀 없으면 빈 문자열 반환
 Public Function CompactText(ByVal sel As Range, ByRef nRows As Long, ByRef nCols As Long) As String
-    ' 행마다 Dictionary를 두면 새 Dictionary 첫 쓰기가 느려 2만 행에 9초가 걸린다(실측). "행:열" 평평한 키로 한 곳에 둔다.
-    Dim rowMap As Object, colSeen As Object, cells As Object
-    Set rowMap = CreateObject("Scripting.Dictionary")   ' 보이는 행 집합
-    Set colSeen = CreateObject("Scripting.Dictionary")
-    Set cells = CreateObject("Scripting.Dictionary")    ' "행:열" -> Excel 원문 필드
+    ' 조각마다 Array(보이는 행 번호, 보이는 열 번호, 줄 Collection)로 모았다가 끝에 한 번 격자에 맞춘다.
+    ' 칸마다 "행:열" 키로 Dictionary에 넣으면 10만 칸에 0.6초, 30만 칸에 2.2초가 든다(실측).
+    Dim pieces As Collection
+    Set pieces = New Collection
     nRows = 0: nCols = 0
 
     Dim prevScreen As Boolean, prevKey As XlEnableCancelKey, errNum As Long, errDesc As String
@@ -63,17 +62,13 @@ Public Function CompactText(ByVal sel As Range, ByRef nRows As Long, ByRef nCols
     For Each area In sel.Areas
         ' 열/행 전체 선택은 데이터가 있는 범위까지만
         Set clipped = Application.Intersect(area, used)
-        If Not clipped Is Nothing Then CollectArea clipped, rowMap, colSeen, cells
+        If Not clipped Is Nothing Then CollectArea clipped, pieces
     Next area
 
     ' 영역별 Copy가 남긴 복사 모드를 끈다. 남겨 두면 엑셀 안 붙여넣기가 마지막 영역을 붙인다.
     Application.CutCopyMode = False
     Application.ScreenUpdating = prevScreen
-    If rowMap.Count > 0 Then
-        CompactText = BuildText(rowMap, colSeen, cells)
-        nRows = rowMap.Count
-        nCols = colSeen.Count
-    End If
+    If pieces.Count > 0 Then CompactText = BuildText(pieces, sel.Worksheet, nRows, nCols)
     Application.EnableCancelKey = prevKey
     Exit Function
 Fail:
@@ -89,12 +84,13 @@ End Function
 ' 숨김이 섞이면 Excel의 텍스트/Link 규칙이 모드마다 다르다(docs/tasks/2026-12-01_multiarea_copy_probe.md 3차):
 ' 필터는 Link를 보이는 셀 사각형으로 줄이고, 수동 숨김 행으로 시작하면 텍스트 앞에 빈 줄이 붙는다.
 ' 그래서 통째 복사는 보이는 행/열 수와 맞을 때만 쓰고, 아니면 완전히 보이는 조각마다 복사한다.
-Private Sub CollectArea(ByVal rng As Range, ByVal rowMap As Object, ByVal colSeen As Object, ByVal cells As Object)
+Private Sub CollectArea(ByVal rng As Range, ByVal pieces As Collection)
     Dim ws As Worksheet, visRows() As Long, visCols() As Long, nR As Long, nC As Long
     Set ws = rng.Worksheet
-    nR = VisibleNos(rng.Rows.Count, rng.Row, True, ws, visRows)
-    nC = VisibleNos(rng.Columns.Count, rng.Column, False, ws, visCols)
-    If nR = 0 Or nC = 0 Then Exit Sub
+    nC = VisibleCols(rng.Columns.Count, rng.Column, ws, visCols)
+    If nC = 0 Then Exit Sub
+    nR = modCopySource.VisibleRowNos(ws, visCols(1), rng.Row, rng.Row + rng.Rows.Count - 1, rng.Rows.Count, visRows)
+    If nR = 0 Then Exit Sub
 
     Dim full As String, vbox As String, lines As Collection, piece As Range
     full = rng.Address(ReferenceStyle:=xlR1C1)
@@ -103,7 +99,7 @@ Private Sub CollectArea(ByVal rng As Range, ByVal rowMap As Object, ByVal colSee
         If lines Is Nothing Then Err.Raise vbObjectError + 702, "modCompactCopy", BUSY_MSG
         If Not Fits(lines, nR, nC) Then Err.Raise vbObjectError + 701, "modCompactCopy", _
             "Excel 복사 텍스트의 모양이 선택(" & nR & "행 x " & nC & "열)과 다릅니다."
-        PutLines lines, visRows, visCols, rowMap, colSeen, cells
+        pieces.Add Array(visRows, visCols, lines)
         Exit Sub
     End If
 
@@ -111,13 +107,13 @@ Private Sub CollectArea(ByVal rng As Range, ByVal rowMap As Object, ByVal colSee
     Set lines = CopyLines(rng, full, vbox)
     If Not lines Is Nothing Then
         If Fits(lines, nR, nC) Then
-            PutLines lines, visRows, visCols, rowMap, colSeen, cells
+            pieces.Add Array(visRows, visCols, lines)
             Exit Sub
         End If
     End If
     ' 숨김과 보이는 칸이 섞인 영역은 2칸 이상이라 SpecialCells가 시트 전체로 번지지 않는다
     For Each piece In Application.Intersect(rng, rng.SpecialCells(xlCellTypeVisible)).Areas
-        CollectArea piece, rowMap, colSeen, cells
+        CollectArea piece, pieces
     Next piece
 End Sub
 
@@ -154,23 +150,6 @@ Private Function Fits(ByVal lines As Collection, ByVal nR As Long, ByVal nC As L
     Fits = True
 End Function
 
-' i번째 줄 j번째 필드를 (visRows(i), visCols(j)) 자리에 둔다
-Private Sub PutLines(ByVal lines As Collection, ByRef visRows() As Long, ByRef visCols() As Long, _
-                     ByVal rowMap As Object, ByVal colSeen As Object, ByVal cells As Object)
-    ' Collection 인덱스 접근은 앞에서부터 세므로 For Each로 돈다(2만 행에서 수 초 차이)
-    Dim li As Long, fi As Long, f As Collection, fld As Variant
-    For Each f In lines
-        li = li + 1
-        rowMap(visRows(li)) = True
-        fi = 0
-        For Each fld In f
-            fi = fi + 1
-            cells(visRows(li) & ":" & visCols(fi)) = fld
-            colSeen(visCols(fi)) = True
-        Next fld
-    Next f
-End Sub
-
 ' Link 원문을 "[통합문서]시트!R1C1참조"로, 형식이 아니면 빈 문자열
 Private Function LinkItem(ByVal raw As String) As String
     Dim parts() As String, lb As Long
@@ -180,49 +159,71 @@ Private Function LinkItem(ByVal raw As String) As String
     If lb > 0 Then LinkItem = Mid$(parts(1), lb) & "!" & parts(2)
 End Function
 
-' 보이는 행(또는 열) 번호를 앞에서부터 채우고 개수를 돌려준다
-Private Function VisibleNos(ByVal n As Long, ByVal start As Long, ByVal isRow As Boolean, ByVal ws As Worksheet, _
-                            ByRef nos() As Long) As Long
-    Dim i As Long, isHidden As Boolean, k As Long
+' 보이는 열 번호를 앞에서부터 채우고 개수를 돌려준다
+Private Function VisibleCols(ByVal n As Long, ByVal start As Long, ByVal ws As Worksheet, ByRef nos() As Long) As Long
+    Dim i As Long, k As Long
     ReDim nos(1 To n)
     For i = start To start + n - 1
-        If isRow Then isHidden = ws.Rows(i).Hidden Else isHidden = ws.Columns(i).Hidden
-        If Not isHidden Then k = k + 1: nos(k) = i
+        If Not ws.Columns(i).Hidden Then k = k + 1: nos(k) = i
     Next i
-    VisibleNos = k
+    VisibleCols = k
 End Function
 
 ' 행/열 번호 순으로 TSV를 만든다. 선택되지 않은 격자 칸은 빈 필드다.
-Private Function BuildText(ByVal rowMap As Object, ByVal colSeen As Object, ByVal cells As Object) As String
-    Dim k As Variant, minR As Long, maxR As Long, minC As Long, maxC As Long
-    minR = 2147483647: minC = minR
-    For Each k In rowMap.Keys
-        If k < minR Then minR = k
-        If k > maxR Then maxR = k
-    Next k
-    For Each k In colSeen.Keys
-        If k < minC Then minC = k
-        If k > maxC Then maxC = k
-    Next k
+' 조각의 i번째 줄 j번째 필드는 (행 번호 i번째, 열 번호 j번째) 자리다.
+Private Function BuildText(ByVal pieces As Collection, ByVal ws As Worksheet, _
+                           ByRef nRows As Long, ByRef nCols As Long) As String
+    Dim rowAt() As Long, colAt() As Long, vr() As Long, vc() As Long
+    Dim p As Variant, lines As Collection, f As Collection, fld As Variant
+    Dim i As Long, li As Long, fi As Long, n As Long
+    Dim minR As Long, maxR As Long, minC As Long, maxC As Long
+    ' 시트의 행/열 번호를 그대로 첨자로 쓴다(행 104만 개 = 4MB). 나온 번호에 1을 적고 아래에서 출력 자리로 바꾼다.
+    ReDim rowAt(1 To ws.Rows.Count)
+    ReDim colAt(1 To ws.Columns.Count)
+    minR = ws.Rows.Count: minC = ws.Columns.Count
+    For Each p In pieces
+        vr = p(0): vc = p(1): Set lines = p(2)
+        n = lines.Count
+        For i = 1 To n: rowAt(vr(i)) = 1: Next i
+        ' 번호는 오름차순이라 처음과 끝만 본다
+        If vr(1) < minR Then minR = vr(1)
+        If vr(n) > maxR Then maxR = vr(n)
+        n = lines(1).Count
+        For i = 1 To n: colAt(vc(i)) = 1: Next i
+        If vc(1) < minC Then minC = vc(1)
+        If vc(n) > maxC Then maxC = vc(n)
+    Next p
+    nRows = 0: nCols = 0
+    For i = minR To maxR
+        If rowAt(i) = 1 Then rowAt(i) = nRows: nRows = nRows + 1
+    Next i
+    For i = minC To maxC
+        If colAt(i) = 1 Then colAt(i) = nCols: nCols = nCols + 1
+    Next i
 
-    Dim cols() As Long, n As Long, c As Long, r As Long
-    ReDim cols(0 To colSeen.Count - 1)
-    For c = minC To maxC
-        If colSeen.Exists(c) Then cols(n) = c: n = n + 1
-    Next c
-
-    Dim lines() As String, parts() As String, key As String, li As Long, i As Long
-    ReDim lines(0 To rowMap.Count - 1)
-    For r = minR To maxR
-        If rowMap.Exists(r) Then
-            ReDim parts(0 To UBound(cols))
-            For i = 0 To UBound(cols)
-                key = r & ":" & cols(i)
-                If cells.Exists(key) Then parts(i) = cells(key)
-            Next i
-            lines(li) = Join(parts, vbTab)
+    Dim grid() As String, out() As String, parts() As String
+    ReDim grid(0 To nRows - 1, 0 To nCols - 1)
+    For Each p In pieces
+        vr = p(0): vc = p(1): Set lines = p(2)
+        li = 0
+        ' Collection 인덱스 접근은 앞에서부터 세므로 For Each로 돈다(2만 행에서 수 초 차이)
+        For Each f In lines
             li = li + 1
-        End If
-    Next r
-    BuildText = Join(lines, vbCrLf) & vbCrLf
+            fi = 0
+            For Each fld In f
+                fi = fi + 1
+                grid(rowAt(vr(li)), colAt(vc(fi))) = fld
+            Next fld
+        Next f
+    Next p
+
+    ReDim out(0 To nRows - 1)
+    ReDim parts(0 To nCols - 1)
+    For i = 0 To nRows - 1
+        For fi = 0 To nCols - 1
+            parts(fi) = grid(i, fi)
+        Next fi
+        out(i) = Join(parts, vbTab)
+    Next i
+    BuildText = Join(out, vbCrLf) & vbCrLf
 End Function

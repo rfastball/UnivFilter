@@ -21,10 +21,11 @@ Public Function SourceGrid(ByVal src As Range, ByRef nR As Long, ByRef nC As Lon
     If lastR < src.Row Or lastC < src.Column Then Exit Function
     Set src = src.Resize(lastR - src.Row + 1, lastC - src.Column + 1)
 
-    Dim rIdx() As Long, cIdx() As Long
-    nR = VisibleIndexes(src, True, rIdx)
-    nC = VisibleIndexes(src, False, cIdx)
-    If nR = 0 Or nC = 0 Then Exit Function
+    Dim rNos() As Long, cIdx() As Long
+    nC = VisibleColIndexes(src, cIdx)
+    If nC = 0 Then Exit Function
+    nR = VisibleRowNos(src.Worksheet, src.Column + cIdx(1) - 1, src.Row, lastR, src.Rows.Count, rNos)
+    If nR = 0 Then Exit Function
 
     Dim v As Variant, g() As Variant, i As Long, j As Long
     v = src.Value2
@@ -32,7 +33,7 @@ Public Function SourceGrid(ByVal src As Range, ByRef nR As Long, ByRef nC As Lon
     If IsArray(v) Then
         For i = 1 To nR
             For j = 1 To nC
-                g(i, j) = v(rIdx(i), cIdx(j))
+                g(i, j) = v(rNos(i) - src.Row + 1, cIdx(j))
             Next j
         Next i
     Else
@@ -42,16 +43,50 @@ Public Function SourceGrid(ByVal src As Range, ByRef nR As Long, ByRef nC As Lon
     SourceGrid = True
 End Function
 
-' 범위 안 보이는 행(또는 열)의 상대 인덱스를 채우고 개수를 돌려준다
-Private Function VisibleIndexes(ByVal rng As Range, ByVal isRow As Boolean, ByRef idx() As Long) As Long
-    Dim n As Long, i As Long, isHidden As Boolean, total As Long
-    If isRow Then total = rng.Rows.Count Else total = rng.Columns.Count
-    ReDim idx(1 To total)
-    For i = 1 To total
-        If isRow Then isHidden = rng.Rows(i).EntireRow.Hidden Else isHidden = rng.Columns(i).EntireColumn.Hidden
-        If Not isHidden Then n = n + 1: idx(n) = i
+' 범위 안 보이는 열의 상대 인덱스를 채우고 개수를 돌려준다
+Private Function VisibleColIndexes(ByVal rng As Range, ByRef idx() As Long) As Long
+    Dim n As Long, i As Long
+    ReDim idx(1 To rng.Columns.Count)
+    For i = 1 To rng.Columns.Count
+        If Not rng.Columns(i).EntireColumn.Hidden Then n = n + 1: idx(n) = i
     Next i
-    VisibleIndexes = n
+    VisibleColIndexes = n
+End Function
+
+' 행마다 숨김을 읽으면 10만 행에 227 ms다. col열의 보이는 칸 조각을 엑셀에 한 번 물으면 조각 1개에 4 ms,
+' 5만 개에 117 ms다(실측). 범위의 Hidden은 섞여 있어도 Null이 아니라 참/거짓 하나라 반씩 갈라 찾을 수 없다(실측).
+' 한 칸의 SpecialCells는 시트 전체로 번지고, 보호된 시트는 1004이고, 숨긴 열의 칸은 보이는 칸으로 잡히지 않는다
+' - 그때는 행마다 읽는다.
+' @desc 시트와 열, 행 구간 받아 보이는 행 번호를 앞에서부터 need개까지 채우고 개수 반환, 없으면 0 반환
+Public Function VisibleRowNos(ByVal ws As Worksheet, ByVal col As Long, ByVal first As Long, ByVal last As Long, _
+                              ByVal need As Long, ByRef nos() As Long) As Long
+    Dim vis As Range, ar As Range, i As Long, k As Long, r0 As Long, cnt As Long, bulk As Boolean
+    If last < first Or need < 1 Then Exit Function
+    ReDim nos(1 To need)
+    If last > first And Not ws.ProtectContents Then bulk = Not ws.Columns(col).Hidden
+    If bulk Then
+        On Error Resume Next
+        Set vis = ws.Range(ws.Cells(first, col), ws.Cells(last, col)).SpecialCells(xlCellTypeVisible)
+        On Error GoTo 0
+        ' 보이는 칸이 하나도 없으면 1004다
+        If vis Is Nothing Then Exit Function
+        For Each ar In vis.Areas
+            r0 = ar.Row
+            cnt = ar.Rows.Count
+            For i = r0 To r0 + cnt - 1
+                k = k + 1: nos(k) = i
+                If k = need Then VisibleRowNos = k: Exit Function
+            Next i
+        Next ar
+    Else
+        For i = first To last
+            If Not ws.Rows(i).Hidden Then
+                k = k + 1: nos(k) = i
+                If k = need Then Exit For
+            End If
+        Next i
+    End If
+    VisibleRowNos = k
 End Function
 
 ' 클립보드 Link 형식("Excel\0경로\[통합문서]시트\0R1C1참조\0\0")이 가리키는 원본 범위, 못 찾으면 Nothing

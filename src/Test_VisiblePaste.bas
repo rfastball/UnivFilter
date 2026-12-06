@@ -228,6 +228,73 @@ Public Sub Test_VP_Undo()
     DropSheet
 End Sub
 
+' 2~4행과 6~9행은 수식이 없고 형식이 하나라 묶음 단위로 찍힌다. 5행은 숨겨 묶음을 가른다
+' @desc 묶음 단위로 찍은 스냅숏이 값 종류/표시 형식/접두 문자를 되돌리고 숨은 행을 건드리지 않는지 검증함
+Public Sub Test_VP_UndoBlock()
+    Dim ws As Worksheet, msg As String, before As String, d As String
+    Set ws = PrepSheet("none")
+    ws.Range("C2").Value2 = "keep"
+    ws.Range("C3").Value2 = "'001"
+    ws.Range("C4").Value2 = CVErr(xlErrNA)
+    ws.Range("C5").Value2 = "hid"
+    ws.Range("C6").Value2 = "'=x"
+    ws.Range("C7").Value2 = True
+    ws.Range("C8").Value2 = 12.5
+    ws.Rows(5).Hidden = True
+    before = SigC(ws)
+    d = "2024-01-03" & vbCrLf
+    LogShim.AssertEq "vp_undoblk_ok", True, modVisiblePaste.PasteVisible(ws.Range("C2"), d & d & d & d & d & d & d, msg)
+    LogShim.AssertEq "vp_undoblk_written", "Double", TypeName(ws.Range("C9").Value2)
+    LogShim.AssertEq "vp_undoblk_hidden_kept", "hid", CStr(ws.Range("C5").Value2)
+    modVisiblePaste.UndoVisiblePaste
+    LogShim.AssertEq "vp_undoblk_sig", before, SigC(ws)
+    modReport.ClearStatusBar ' 예약된 상태바 소거를 지운다 - 남으면 테스트 뒤 닫힌 통합 문서를 Excel이 다시 연다
+    DropSheet
+End Sub
+
+' hidden 모드는 3, 5, 7, 9행을 손으로 숨긴다
+' @desc 보이는 행 번호가 조각 읽기와 행마다 읽기(한 칸, 숨긴 열, 보호된 시트)에서 같은지 검증함
+Public Sub Test_VP_VisibleRowNos()
+    Dim ws As Worksheet
+    Set ws = PrepSheet("filter")
+    LogShim.AssertEq "vrn_filter", "2,4,6,8", RowNos(ws, 2, 9, 8)
+    Set ws = PrepSheet("hidden")
+    LogShim.AssertEq "vrn_all", "2,4,6,8", RowNos(ws, 2, 9, 8)
+    LogShim.AssertEq "vrn_need", "2,4", RowNos(ws, 2, 9, 2)
+    LogShim.AssertEq "vrn_from_hidden", "4,6,8", RowNos(ws, 3, 9, 8)
+    LogShim.AssertEq "vrn_sheet_end", "8,10,11", RowNos(ws, 8, ws.Rows.Count, 3)
+    LogShim.AssertEq "vrn_one_visible", "4", RowNos(ws, 4, 4, 1)
+    LogShim.AssertEq "vrn_one_hidden", "", RowNos(ws, 3, 3, 1)
+    ws.Rows(4).Hidden = True
+    LogShim.AssertEq "vrn_none_visible", "", RowNos(ws, 3, 5, 3)
+    ws.Rows(4).Hidden = False
+    ws.Columns(3).Hidden = True
+    LogShim.AssertEq "vrn_hidden_col", "2,4,6,8", RowNos(ws, 2, 9, 8)
+    ws.Columns(3).Hidden = False
+    ws.Protect
+    LogShim.AssertEq "vrn_protected", "2,4,6,8", RowNos(ws, 2, 9, 8)
+    ws.Unprotect
+    DropSheet
+End Sub
+
+' C열로 물은 보이는 행 번호를 콤마로 잇는다
+Private Function RowNos(ByVal ws As Worksheet, ByVal first As Long, ByVal last As Long, ByVal need As Long) As String
+    Dim nos() As Long, n As Long, i As Long
+    n = modCopySource.VisibleRowNos(ws, 3, first, last, need, nos)
+    For i = 1 To n
+        RowNos = RowNos & IIf(i > 1, ",", "") & nos(i)
+    Next i
+End Function
+
+' C2:C9의 값 종류, 수식 원문, 표시 형식, 접두 문자
+Private Function SigC(ByVal ws As Worksheet) As String
+    Dim r As Long, c As Range
+    For r = 2 To 9
+        Set c = ws.Cells(r, 3)
+        SigC = SigC & TypeName(c.Value2) & ":" & c.Formula & ":" & c.NumberFormat & ":" & c.PrefixCharacter & "|"
+    Next r
+End Function
+
 ' @desc CP949에 없는 글자가 든 시트 이름도 Link 원본을 찾고, 이름이 겹치면 찾지 않는지 검증함
 Public Sub Test_VP_LossyLinkName()
     Dim ws As Worksheet, twin As Worksheet, msg As String, prev As Boolean

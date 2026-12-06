@@ -291,8 +291,16 @@ Matched / Missing / Corrections 및 매칭 행수를 벌크 경로와 대조한�
   드러낸다. 남지 않거나 필터 범위 밖(손으로 숨긴 행만 있는 범위 포함)이면 꼬리가 없다. 셈은 보이는 첫 열의 보이는 칸
   (`SpecialCells`, 10만 행 조각 5만 개에 +10 ms 안팎. 행마다 숨김을 읽으면 250 ms - 실측), 한 칸이거나 보호된 시트면 행마다 읽는다.
   회귀 소유자: `Test_VP_RowsLeft`.
+- **보이는 행 판정**: 보이는 칸 복사, 붙여넣기의 받는 쪽, 복사 원본(`SourceGrid`)은 `modCopySource.VisibleRowNos`로
+  보이는 열 하나의 보이는 칸 조각(`SpecialCells`)을 한 번 물어 행 번호를 얻는다(10만 행: 조각 1개 4 ms, 5만 개 109 ms.
+  행마다 숨김을 읽으면 227 ms - 실측. 순서까지 행마다 읽은 결과와 같다). 범위의 `Hidden`은 섞여 있어도 Null이 아니라
+  참/거짓 하나라 표시 형식처럼 반씩 갈라 찾을 수 없다(실측). 한 칸, 숨긴 열, 보호된 시트는 행마다 읽는다.
+  회귀 소유자: `Test_VP_VisibleRowNos`.
 - **실행 취소**: 쓰기 전 대상 셀의 값(수식이면 수식)과 표시 형식을 저장하고 `Application.OnUndo`로 Ctrl+Z에 연결한다.
-  쓰기 중 오류도 이 스냅숏으로 되돌린다. 되돌리기(`UndoVisiblePaste`)는 `xlDisabled`로 중단 키를 막고 화면 갱신과
+  쓰기 중 오류도 이 스냅숏으로 되돌린다. 스냅숏과 되돌리기는 쓰기와 같은 묶음(보이는 행 묶음 x 열 묶음) 단위다:
+  수식이 없고 표시 형식이 하나인 묶음은 값 배열과 형식을 한 번에 읽고 쓰고, 섞인 묶음(`HasFormula`/`NumberFormat`이 Null)과
+  한 칸짜리 묶음은 칸마다 한다(10만 행 한 열 되돌리기 3.1초 -> 0.2초, 한 줄 건너 한 줄이면 묶음이 칸이라 그대로 1.3초 - 실측).
+  회귀 소유자: `Test_VP_Undo`(섞인 묶음), `Test_VP_UndoBlock`(묶음 단위). 되돌리기(`UndoVisiblePaste`)는 `xlDisabled`로 중단 키를 막고 화면 갱신과
   계산을 멈춘 채 끝까지 되돌린다. 회귀 소유자: `Test_VisiblePaste`.
 
 ### 열 맞춤 계약 (docs/tasks/2026-12-03_col_align_design.md, 실측 docs/reference/2026-12-03_col_probe_findings.md)

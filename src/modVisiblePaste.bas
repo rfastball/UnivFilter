@@ -16,6 +16,8 @@ Private mHasUndo As Boolean
 Private mUndoSheet As Worksheet
 Private mUndoRows() As Long, mUndoCols() As Long
 Private mUndoVal() As Variant, mUndoIsFormula() As Boolean, mUndoFmt() As Variant
+' 묶음(보이는 행 묶음 x 열 묶음, WriteBlocks와 같은 순서)별 표시 형식. 칸마다 찍은 묶음은 Null이다
+Private mUndoBlkFmt() As Variant
 Private mLastRange As Range
 
 ' @desc 클립보드 값을 활성 셀부터 보이는 행에만 붙여넣음
@@ -61,11 +63,11 @@ Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef 
     Dim ws As Worksheet, rowNos() As Long, colNos() As Long, limit As Long, rest As Long
     Set ws = start.Worksheet
     limit = RowLimit(start)
-    If Not VisibleRun(ws, start.Row, nR, IIf(limit = 0, ws.Rows.Count, limit), True, rowNos) Then
+    If modCopySource.VisibleRowNos(ws, start.Column, start.Row, IIf(limit = 0, ws.Rows.Count, limit), nR, rowNos) < nR Then
         sMsg = "붙여넣을 " & nR & "행이 남은 보이는 행보다 많아 붙여넣지 않았습니다."
         GoTo Done
     End If
-    If Not VisibleRun(ws, start.Column, nC, ws.Columns.Count, False, colNos) Then
+    If Not VisibleColRun(ws, start.Column, nC, colNos) Then
         sMsg = "붙여넣을 " & nC & "열이 시트 끝을 넘어 붙여넣지 않았습니다."
         GoTo Done
     End If
@@ -115,7 +117,7 @@ Public Sub UndoVisiblePaste()
     prevScreen = Application.ScreenUpdating
     prevCalc = Application.Calculation
     prevKey = Application.EnableCancelKey
-    ' 붙여넣기와 같은 보호: 칸마다 쓰므로 재계산과 화면 갱신을 멈추고, Esc가 반쯤 되돌린 채 끊지 못하게 한다
+    ' 붙여넣기와 같은 보호: 묶음마다 쓰므로 재계산과 화면 갱신을 멈추고, Esc가 반쯤 되돌린 채 끊지 못하게 한다
     Application.EnableCancelKey = xlDisabled
     On Error GoTo Fail
     Application.ScreenUpdating = False
@@ -175,19 +177,17 @@ Private Function RowLimit(ByVal start As Range) As Long
     If Not area Is Nothing Then RowLimit = area.Row + area.Rows.Count - 1
 End Function
 
-' first부터 limit까지 보이는 행(또는 열) need개를 모은다. 모자라면 False
-Private Function VisibleRun(ByVal ws As Worksheet, ByVal first As Long, ByVal need As Long, ByVal limit As Long, _
-                            ByVal isRow As Boolean, ByRef nos() As Long) As Boolean
-    Dim i As Long, n As Long, isHidden As Boolean
+' first부터 오른쪽으로 보이는 열 need개를 모은다. 시트 끝까지 모자라면 False
+Private Function VisibleColRun(ByVal ws As Worksheet, ByVal first As Long, ByVal need As Long, ByRef nos() As Long) As Boolean
+    Dim i As Long, n As Long
     ReDim nos(1 To need)
     i = first
     Do While n < need
-        If i > limit Then Exit Function
-        If isRow Then isHidden = ws.Rows(i).Hidden Else isHidden = ws.Columns(i).Hidden
-        If Not isHidden Then n = n + 1: nos(n) = i
+        If i > ws.Columns.Count Then Exit Function
+        If Not ws.Columns(i).Hidden Then n = n + 1: nos(n) = i
         i = i + 1
     Loop
-    VisibleRun = True
+    VisibleColRun = True
 End Function
 
 ' first부터 limit까지 보이는 행 수(col은 보이는 열). 행마다 숨김을 읽으면 10만 행에 250 ms라 보이는 칸으로 센다(실측)
@@ -224,13 +224,14 @@ End Function
 ' 보이는 행 묶음 x 보이는 열 묶음 블록마다 배열을 한 번에 쓴다
 Private Sub WriteBlocks(ByVal ws As Worksheet, ByRef rowNos() As Long, ByRef colNos() As Long, ByVal grid As Variant, _
                         ByVal guardText As Boolean)
-    Dim rr As Variant, cr As Variant, blk() As Variant, i As Long, j As Long, target As Range
+    Dim rr As Variant, cr As Variant, blk() As Variant, i As Long, j As Long, target As Range, colRuns As Collection
     ' 쓴 칸 = 감싸는 사각형의 보이는 칸. 블록마다 Union을 누적하면 Area 수에 대해 세제곱으로 느려진다(4천 행 17초).
     ' 단일 셀 SpecialCells는 시트 전체로 번지므로 그대로 쓴다(시작 칸은 보이는 칸).
     Set target = ws.Range(ws.Cells(rowNos(1), colNos(1)), ws.Cells(rowNos(UBound(rowNos)), colNos(UBound(colNos))))
     If target.CountLarge = 1 Then Set mLastRange = target Else Set mLastRange = target.SpecialCells(xlCellTypeVisible)
+    Set colRuns = Runs(colNos)
     For Each rr In Runs(rowNos)
-        For Each cr In Runs(colNos)
+        For Each cr In colRuns
             ReDim blk(1 To rr(1), 1 To cr(1))
             For i = 1 To rr(1)
                 For j = 1 To cr(1)
@@ -265,8 +266,11 @@ Private Sub WriteValues(ByVal target As Range, ByRef blk() As Variant, ByVal gua
     Next i
 End Sub
 
+' 수식이 없고 표시 형식이 하나인 묶음은 값 배열과 형식을 한 번에 읽는다(10만 칸 47 ms, 칸마다 읽으면 약 0.7초 - 실측).
+' 수식이나 형식이 섞인 묶음(HasFormula/NumberFormat이 Null)과 한 칸짜리 묶음은 칸마다 읽는다.
 Private Sub SaveUndo(ByVal ws As Worksheet, ByRef rowNos() As Long, ByRef colNos() As Long)
-    Dim i As Long, j As Long, cell As Range
+    Dim rr As Variant, cr As Variant, rowRuns As Collection, colRuns As Collection, b As Long
+    Dim i As Long, j As Long, cell As Range, rng As Range, hf As Variant, v As Variant
     ' 찍는 도중 끊기면 이전 스냅숏도 못 쓴다
     mHasUndo = False
     Set mUndoSheet = ws
@@ -275,29 +279,74 @@ Private Sub SaveUndo(ByVal ws As Worksheet, ByRef rowNos() As Long, ByRef colNos
     ReDim mUndoVal(1 To UBound(rowNos), 1 To UBound(colNos))
     ReDim mUndoIsFormula(1 To UBound(rowNos), 1 To UBound(colNos))
     ReDim mUndoFmt(1 To UBound(rowNos), 1 To UBound(colNos))
-    For i = 1 To UBound(rowNos)
-        For j = 1 To UBound(colNos)
-            Set cell = ws.Cells(rowNos(i), colNos(j))
-            mUndoIsFormula(i, j) = cell.HasFormula
-            If mUndoIsFormula(i, j) Then mUndoVal(i, j) = cell.Formula Else mUndoVal(i, j) = cell.Value2
-            mUndoFmt(i, j) = cell.NumberFormat
-        Next j
-    Next i
+    Set rowRuns = Runs(rowNos)
+    Set colRuns = Runs(colNos)
+    ReDim mUndoBlkFmt(1 To rowRuns.Count * colRuns.Count)
+    For Each rr In rowRuns
+        For Each cr In colRuns
+            b = b + 1
+            mUndoBlkFmt(b) = Null
+            If rr(1) > 1 Or cr(1) > 1 Then
+                Set rng = ws.Cells(rowNos(rr(0)), colNos(cr(0))).Resize(rr(1), cr(1))
+                hf = rng.HasFormula
+                If Not IsNull(hf) Then
+                    If Not hf Then mUndoBlkFmt(b) = rng.NumberFormat
+                End If
+            End If
+            If IsNull(mUndoBlkFmt(b)) Then
+                For i = rr(0) To rr(0) + rr(1) - 1
+                    For j = cr(0) To cr(0) + cr(1) - 1
+                        Set cell = ws.Cells(rowNos(i), colNos(j))
+                        mUndoIsFormula(i, j) = cell.HasFormula
+                        If mUndoIsFormula(i, j) Then mUndoVal(i, j) = cell.Formula Else mUndoVal(i, j) = cell.Value2
+                        mUndoFmt(i, j) = cell.NumberFormat
+                    Next j
+                Next i
+            Else
+                v = rng.Value2
+                For i = 1 To rr(1)
+                    For j = 1 To cr(1)
+                        mUndoVal(rr(0) + i - 1, cr(0) + j - 1) = v(i, j)
+                    Next j
+                Next i
+            End If
+        Next cr
+    Next rr
     mHasUndo = True
 End Sub
 
+' 묶음 단위로 찍은 묶음은 형식 한 번, 값 배열 한 번으로 되돌린다(10만 칸 47 ms, 칸마다 쓰면 3초 - 실측)
 Private Sub RestoreUndo()
-    Dim i As Long, j As Long, cell As Range, one(1 To 1, 1 To 1) As Variant
-    For i = 1 To UBound(mUndoRows)
-        For j = 1 To UBound(mUndoCols)
-            Set cell = mUndoSheet.Cells(mUndoRows(i), mUndoCols(j))
-            cell.NumberFormat = mUndoFmt(i, j)
-            If mUndoIsFormula(i, j) Then
-                cell.Formula = mUndoVal(i, j)
+    Dim rr As Variant, cr As Variant, colRuns As Collection, b As Long
+    Dim i As Long, j As Long, cell As Range, rng As Range, one(1 To 1, 1 To 1) As Variant, blk() As Variant
+    Set colRuns = Runs(mUndoCols)
+    For Each rr In Runs(mUndoRows)
+        For Each cr In colRuns
+            b = b + 1
+            If IsNull(mUndoBlkFmt(b)) Then
+                For i = rr(0) To rr(0) + rr(1) - 1
+                    For j = cr(0) To cr(0) + cr(1) - 1
+                        Set cell = mUndoSheet.Cells(mUndoRows(i), mUndoCols(j))
+                        cell.NumberFormat = mUndoFmt(i, j)
+                        If mUndoIsFormula(i, j) Then
+                            cell.Formula = mUndoVal(i, j)
+                        Else
+                            one(1, 1) = mUndoVal(i, j)
+                            WriteValues cell, one, True
+                        End If
+                    Next j
+                Next i
             Else
-                one(1, 1) = mUndoVal(i, j)
-                WriteValues cell, one, True
+                Set rng = mUndoSheet.Cells(mUndoRows(rr(0)), mUndoCols(cr(0))).Resize(rr(1), cr(1))
+                rng.NumberFormat = mUndoBlkFmt(b)
+                ReDim blk(1 To rr(1), 1 To cr(1))
+                For i = 1 To rr(1)
+                    For j = 1 To cr(1)
+                        blk(i, j) = mUndoVal(rr(0) + i - 1, cr(0) + j - 1)
+                    Next j
+                Next i
+                WriteValues rng, blk, True
             End If
-        Next j
-    Next i
+        Next cr
+    Next rr
 End Sub
