@@ -5,7 +5,9 @@ Attribute VB_Name = "modCache"
 ' @depends modColumnScan, clsColAsset, clsColSig, modLogger
 Option Explicit
 
-' 캐시 항목: 키 = rng.Address(External:=True), 값 = clsColAsset (지문 스탬프 포함).
+' 캐시 항목: 키 = 열의 첫 칸 주소(External), 값 = clsColAsset (지문 스탬프 포함).
+' 범위 전체 주소를 키로 쓰면 표에 행이 늘 때마다 새 항목이 생기고 예전 항목은 다시 맞을 일 없이 상한까지 쌓인다.
+' 첫 칸이 같고 길이만 다른 범위는 같은 자리를 쓴다(행수가 다르면 지문이 재스캔시키므로 결과는 같다).
 ' 신선도는 세대 예측이 아니라 GetColumnAsset이 취득 시 지문을 관측·대조해 확정한다.
 ' (이벤트/세대 카운터 없음 - 무효화가 테스트 사각인 미검증 경로에 의존하지 않는다.)
 Private pColCache As Object
@@ -23,7 +25,7 @@ Public Function GetColumnAsset(ByVal rngCol As Range) As clsColAsset
     EnsureCache
 
     Dim sKey As String
-    sKey = rngCol.Address(External:=True)
+    sKey = rngCol.Cells(1, 1).Address(External:=True)
 
     ' 신선도 = 관측: 현재 열의 지문을 계산해 캐시된 지문과 대조 (렌더 없는 값싼 prefix)
     Dim sig As clsColSig

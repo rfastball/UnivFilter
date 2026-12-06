@@ -173,6 +173,49 @@ Public Sub Test_G2_GlobalInvalidate()
     DropSheet
 End Sub
 
+' @desc 행이 늘어난 열이 캐시 자리를 하나만 쓰는지 검증함(다른 열을 밀어내지 않음)
+Public Sub Test_G2_GrowthKeepsOneSlot()
+    Dim ws As Worksheet, n As Long
+    Set ws = PrepSheet()
+    ws.Range("A1:A2").Value = "AA"
+    ws.Range("B1:B40").Value = "BB"
+
+    Dim a1 As clsColAsset, b As clsColAsset
+    Set a1 = modCache.GetColumnAsset(ws.Range("A1:A2"))
+    ' 상한(32)보다 많이 늘린다 - 길이마다 자리를 쓰면 A열이 밀려난다
+    For n = 1 To 40
+        Set b = modCache.GetColumnAsset(ws.Range("B1").Resize(n, 1))
+    Next n
+
+    LogShim.AssertEq "g2_grow_rowcount", CLng(40), b.RowCount
+    LogShim.AssertEq "g2_grow_rows", CLng(40), CLng(b.RowCountByKey("BB"))
+    LogShim.AssertEq "g2_grow_other_kept", True, (a1 Is modCache.GetColumnAsset(ws.Range("A1:A2")))
+
+    DropSheet
+End Sub
+
+' @desc 상한을 넘으면 가장 오래 쓰지 않은 열부터 캐시에서 빠지는지 검증함
+Public Sub Test_G2_LruEvict()
+    Dim ws As Worksheet, c As Long
+    Set ws = PrepSheet()
+    ws.Range("A1").Resize(1, 33).Value = "AA"
+
+    Dim a1 As clsColAsset, a2 As clsColAsset
+    Set a1 = modCache.GetColumnAsset(ws.Cells(1, 1))
+    Set a2 = modCache.GetColumnAsset(ws.Cells(1, 2))
+    For c = 3 To 32
+        modCache.GetColumnAsset ws.Cells(1, c)
+    Next c
+    ' 1열을 다시 쓰면 가장 오래된 것은 2열이다
+    LogShim.AssertEq "g2_lru_full_hit", True, (a1 Is modCache.GetColumnAsset(ws.Cells(1, 1)))
+    modCache.GetColumnAsset ws.Cells(1, 33)
+
+    LogShim.AssertEq "g2_lru_recent_kept", True, (a1 Is modCache.GetColumnAsset(ws.Cells(1, 1)))
+    LogShim.AssertEq "g2_lru_oldest_gone", False, (a2 Is modCache.GetColumnAsset(ws.Cells(1, 2)))
+
+    DropSheet
+End Sub
+
 ' @desc 인덱스 구축 오류 후 같은 자산에서 정상 재시도가 가능한지 검증함
 Public Sub Test_G2_IndexBuildRetry()
     Dim keys(1 To 2) As String, values As Variant
