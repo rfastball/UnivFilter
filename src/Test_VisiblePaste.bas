@@ -248,6 +248,12 @@ Public Sub Test_VP_UndoBlock()
     LogShim.AssertEq "vp_undoblk_hidden_kept", "hid", CStr(ws.Range("C5").Value2)
     modVisiblePaste.UndoVisiblePaste
     LogShim.AssertEq "vp_undoblk_sig", before, SigC(ws)
+    ' 붙인 뒤 형식이 섞인 묶음(2~4행)과 형식이 그대로인 묶음(6~9행)
+    LogShim.AssertEq "vp_undoblk_ok_mixed", True, modVisiblePaste.PasteVisible(ws.Range("C2"), _
+        "a" & vbCrLf & d & "b" & vbCrLf & "x" & vbCrLf & "y" & vbCrLf & "z" & vbCrLf & "w" & vbCrLf, msg)
+    LogShim.AssertEq "vp_undoblk_mixed_fmt", True, IsNull(ws.Range("C2:C4").NumberFormat)
+    modVisiblePaste.UndoVisiblePaste
+    LogShim.AssertEq "vp_undoblk_sig_mixed", before, SigC(ws)
     modReport.ClearStatusBar ' 예약된 상태바 소거를 지운다 - 남으면 테스트 뒤 닫힌 통합 문서를 Excel이 다시 연다
     DropSheet
 End Sub
