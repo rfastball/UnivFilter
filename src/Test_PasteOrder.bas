@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_PasteOrder"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 목록 순서 정렬 옵션의 e2e 계약 테스트 담당
-' @depends modFilterRun, modApply, modCache, modUnivFilter, modShortcuts, ClipboardAPI, LogShim
+' @depends modFilterRun, modRowOrder, modCache, modUnivFilter, modShortcuts, ClipboardAPI, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_OrderTest"
@@ -91,37 +91,37 @@ Public Sub Test_PO_SortSafeFormulas()
     Dim ws As Worksheet, body As Range, f As Variant, i As Long
     Set ws = PrepSheet()
     Set body = ws.Range("A2:C9")
-    LogShim.AssertEq "po_ss_values", True, modApply.SortSafeFormulas(body)
+    LogShim.AssertEq "po_ss_values", True, modRowOrder.SortSafeFormulas(body)
     f = Array("=B2*2", "=$B2&""-""&A2", "=SUMIF(A:A,A2,B:B)", "=B2/SUM(B:B)", "=IF(B2>3,""H"",""L"")")
     For i = 0 To UBound(f)
         ws.Range("C2:C9").Formula = f(i)
-        LogShim.AssertEq "po_ss_safe_" & (i + 1), True, modApply.SortSafeFormulas(body)
+        LogShim.AssertEq "po_ss_safe_" & (i + 1), True, modRowOrder.SortSafeFormulas(body)
     Next i
     f = Array("=B2+N(C1)", "=B3", "=B2/$B$2", "=B2*$Z$1", "=COUNTIF(A$2:A2,A2)", "=ROW()-1", _
               "=OFFSET(B2,-1,0)", "=INDIRECT(""B""&2)", "=G2", "=B2+$G2", "=SUM(B2:G2)")
     For i = 0 To UBound(f)
         ws.Range("C2:C9").Formula = f(i)
-        LogShim.AssertEq "po_ss_unsafe_" & (i + 1), False, modApply.SortSafeFormulas(body)
+        LogShim.AssertEq "po_ss_unsafe_" & (i + 1), False, modRowOrder.SortSafeFormulas(body)
     Next i
 
     ' 한 열에 서로 다른 수식이 섞이면 거절, 값과 한 가지 수식이 섞이면 허용
     ws.Range("C2:C9").Formula = "=B2*2"
     ws.Range("C5").Formula = "=B5*3"
-    LogShim.AssertEq "po_ss_mixed_formulas", False, modApply.SortSafeFormulas(body)
+    LogShim.AssertEq "po_ss_mixed_formulas", False, modRowOrder.SortSafeFormulas(body)
     ws.Range("C5").Value2 = 7
-    LogShim.AssertEq "po_ss_mixed_values", True, modApply.SortSafeFormulas(body)
+    LogShim.AssertEq "po_ss_mixed_values", True, modRowOrder.SortSafeFormulas(body)
 
     ' 필터로 숨은 행의 수식도 본다
     ws.Range("C6").Formula = "=B5*2"
     ws.Range("A1:C9").AutoFilter Field:=1, Criteria1:="a"
-    LogShim.AssertEq "po_ss_hidden_row", False, modApply.SortSafeFormulas(body)
+    LogShim.AssertEq "po_ss_hidden_row", False, modRowOrder.SortSafeFormulas(body)
     ws.AutoFilterMode = False
 
     ' 한 행은 자리를 바꿀 상대가 없고, 보호된 시트는 가려낼 수 없어 거절
-    LogShim.AssertEq "po_ss_one_row", True, modApply.SortSafeFormulas(ws.Range("A6:C6"))
+    LogShim.AssertEq "po_ss_one_row", True, modRowOrder.SortSafeFormulas(ws.Range("A6:C6"))
     ws.Range("C2:C9").Formula = "=B2*2"
     ws.Protect
-    LogShim.AssertEq "po_ss_protected", False, modApply.SortSafeFormulas(body)
+    LogShim.AssertEq "po_ss_protected", False, modRowOrder.SortSafeFormulas(body)
     ws.Unprotect
     DropSheet
 End Sub

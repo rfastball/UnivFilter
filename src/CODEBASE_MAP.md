@@ -9,7 +9,8 @@
 | `modMatch` | 2레인 매칭: 완전일치는 멤버십 스캔(행계수 부산물. 평범한 글자는 렌더키 텍스트 비교, 그 밖은 매칭 키), 값 브리지는 RenderValueKey 후보키, 부분일치는 지연 인덱스 InStr + 매칭 키가 같은 표기 더하기 |
 | `modColumnScan` | 열 1회 스캔: 블록별 Application.Text(배열) 벌크로 캐논 렌더키 배열 생산 (에러=코드매핑/불리언=TRUE·FALSE/@숫자=General - P11/P12). `ComputeSignature`(값싼 prefix)/`BuildAssetFromSig`(suffix) 분할, `TryPatchAsset`(증분 재렌더), 병리적/벌크실패는 셀별 폴백(fmtLocal+WText 캐논, .Text 아님) |
 | `modTextKey` | 키와 검색어의 가장자리 ASCII 공백 다듬기(`TrimSpaces`), 평범한 글자 판별(`IsPlain`), 매칭 키(`MatchKey`/`FillMatchKeys` - Windows 정렬 키) |
-| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 65,536개 한도 거부, 조건 풀기, 가시행 계수와 행별 보임 표시(`VisibleRowMask`, 결과내), 목록 순서 정렬과 그 실행 취소(OnUndo) |
+| `modApply` | xlFilterValues 단일 Tier 적용, 255자 특례, 65,536개 한도 거부, 조건 풀기, 가시행 계수와 행별 보임 표시(`VisibleRowMask`, 결과내) |
+| `modRowOrder` | 목록 순서 정렬(`SortVisibleByRank`: 보조 순번열에 쓰고 네이티브 정렬 1회), 정렬해도 값이 유지되는 수식인지 판정(`SortSafeFormulas`), 그 실행 취소(`UndoRowOrder`, OnUndo) |
 | `modReport` | 상태/없는 값/보정/경고 메시지 구성 + 없는 값 클립보드 복사(없는 값 복사 키용) + 결과 알림(`ShowResult` - 폼/키 공용, 정렬했으면 OnUndo를 건다) + 상태바 표시와 소거 예약(전 기능 공용) |
 | `modCache` | 자산 캐시 + 지문 신선도 관측. 불일치면 값만 변경 시 **증분 패치**(변경 행만 재렌더, 1,000행 상한), 그 외 **투명 재스캔** (이벤트/세대 없음) |
 | `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount, 매칭 키 판 ScanKeys) + 지연 매칭 키 배열(IsPlain이 False인 열만, 프리웜은 WarmMatchKeys) + 매칭 키가 같은 표기 묶음(AddKeyTwins, 부분일치용) + 숨은 행을 비운 사본(VisibleOnly, 결과내) |

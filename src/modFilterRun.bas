@@ -2,7 +2,7 @@ Attribute VB_Name = "modFilterRun"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 필터 실행 파이프라인 오케스트레이션 담당
-' @depends modCache, modInputParse, modMatch, modApply, modReport, modCopySource, ClipboardAPI, clsColAsset, Utilities, modLogger
+' @depends modCache, modInputParse, modMatch, modApply, modRowOrder, modReport, modCopySource, ClipboardAPI, clsColAsset, Utilities, modLogger
 Option Explicit
 
 ' 최초 스캔이 이 값을 넘으면 사후 안내(ScanNote). 캐시 적중은 즉시라 미스만 걸린다.
@@ -185,7 +185,7 @@ Public Function RunFilter(ByVal rngBody As Range, ByVal rngFilterArea As Range, 
     ' 6b. 목록 순서 정렬: 포함/완전일치로 실제 적용된 가시행만 대상 (P18)
     ' 부분일치는 키 하나에 여러 토큰이 걸려 순번이 모호하고, 제외의 가시행은 목록의 값이 아니다.
     If bPasteOrder And Not bExclude And Not bPartial Then
-        sortNote = modApply.SortVisibleByRank(rngFilterArea, rngBody, asset, outcome("KeyRank"))
+        sortNote = modRowOrder.SortVisibleByRank(rngFilterArea, rngBody, asset, outcome("KeyRank"))
         result("Sorted") = (Len(sortNote) = 0)
     End If
 
@@ -248,7 +248,7 @@ Private Sub OrderRows(ByVal result As Object, ByVal outcome As Object, ByVal tok
         Exit Sub
     End If
     Application.EnableCancelKey = xlDisabled
-    result("NoApplyMessage") = modApply.SortVisibleByRank(rngFilterArea, rngBody, asset, vOutcome("KeyRank"))
+    result("NoApplyMessage") = modRowOrder.SortVisibleByRank(rngFilterArea, rngBody, asset, vOutcome("KeyRank"))
     result("Sorted") = (Len(result("NoApplyMessage")) = 0)
     Set msgs = modReport.BuildMessages(vOutcome, False, NoDrop(), vOutcome("MatchedRows"))
     For i = 1 To asset.RowCount

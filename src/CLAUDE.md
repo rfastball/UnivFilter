@@ -145,7 +145,7 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
   키의 뜻은 누른 키만으로 정한다: 완전일치 고정, 창의 모드와 순서 정렬 옵션은 읽지도 바꾸지도 않고 자동보정만 따른다.
   없는 값 복사, 단축키 걸기와 바꾸기(`BindKeys`, `SetKey`, `frmKeys`), 우클릭 메뉴 네 줄도 여기 있다.
   회귀 소유자: `Test_KS_IsolationAndCopy`, `Test_KS_MissingSame`, `Test_CM_KeyBindings`, `Test_CM_KeyOverride`.
-- **목록 순서 정렬** - `docs/contracts/row_order.md` (`modApply.SortVisibleByRank`).
+- **목록 순서 정렬** - `docs/contracts/row_order.md` (`modRowOrder`).
   창의 옵션과 행 순서 맞춤 키(Ctrl+Shift+A)가 같은 코드를 탄다. 보조 순번열에 쓰고 네이티브 정렬 1회.
   정렬하면 값이 달라질 수 있는 수식이 있으면 정렬하지 않는다(`SortSafeFormulas`). 실행 취소(OnUndo)도 여기 있다.
   회귀 소유자: `Test_PasteOrder`, `Test_KS_RowOrder`, `Test_KS_RowOrderUndo`, `Test_KS_RowOrderGuards`.

@@ -178,7 +178,7 @@ Public Sub ShowResult(ByVal result As Object)
         If Len(result("MissingMessage")) > 0 Then AutoCloseMsgAPI.AutoCloseMsgBox_Popup result("MissingMessage"), 2
     End If
     ' OnUndo는 매크로의 마지막 동작이어야 뒤의 동작에 덮이지 않는다 - 키와 창이 함께 거치는 마지막 자리
-    If result("Sorted") Then Application.OnUndo "행 순서 맞춤 취소", Utilities.MacroRef("modApply.UndoRowOrder")
+    If result("Sorted") Then Application.OnUndo "행 순서 맞춤 취소", Utilities.MacroRef("modRowOrder.UndoRowOrder")
 End Sub
 
 ' @desc 결과 딕셔너리 받아 상태바 요약 반환, 보정 있으면 인라인 병기

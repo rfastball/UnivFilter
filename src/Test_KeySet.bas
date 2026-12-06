@@ -2,7 +2,7 @@ Attribute VB_Name = "Test_KeySet"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 거르기 키 넷과 행 순서 맞춤, 없는 값 복사의 격리/복사 상태/되돌리기 테스트 담당
-' @depends modShortcuts, modFilterRun, modApply, modUnivFilter, modReport, modCache, modCopySource, ClipboardAPI, LogShim
+' @depends modShortcuts, modFilterRun, modRowOrder, modUnivFilter, modReport, modCache, modCopySource, ClipboardAPI, LogShim
 Option Explicit
 
 Private Const SHEET_NAME As String = "UF_KeyTest"
@@ -281,12 +281,12 @@ Public Sub Test_KS_RowOrderUndo()
         Set r = modShortcuts.KeyFilter(ws.Range("B2"), False, False, True, True)
         LogShim.AssertEq "ks_undo" & mode & "_sorted", True, r("Sorted")
         LogShim.AssertEq "ks_undo" & mode & "_moved", True, (Snap(ws) <> s0)
-        LogShim.AssertEq "ks_undo" & mode & "_ok", True, modApply.UndoRowOrderCore(sMsg)
+        LogShim.AssertEq "ks_undo" & mode & "_ok", True, modRowOrder.UndoRowOrderCore(sMsg)
         LogShim.AssertEq "ks_undo" & mode & "_msg", "행 순서 맞춤을 취소했습니다.", sMsg
         LogShim.AssertEq "ks_undo" & mode & "_same", s0, Snap(ws)
         ' 한 번 되돌리면 끝이다
         sMsg = ""
-        LogShim.AssertEq "ks_undo" & mode & "_once", False, modApply.UndoRowOrderCore(sMsg)
+        LogShim.AssertEq "ks_undo" & mode & "_once", False, modRowOrder.UndoRowOrderCore(sMsg)
         LogShim.AssertEq "ks_undo" & mode & "_once_msg", "", sMsg
     Next mode
 
@@ -295,13 +295,13 @@ Public Sub Test_KS_RowOrderUndo()
     ClipboardAPI.SetClipboardText LIST3
     Set r = modShortcuts.KeyFilter(ws.Range("B2"), False, False, True, True)
     ws.Range("B2").Value2 = "수박"
-    LogShim.AssertEq "ks_undo_edit_refused", False, modApply.UndoRowOrderCore(sMsg)
+    LogShim.AssertEq "ks_undo_edit_refused", False, modRowOrder.UndoRowOrderCore(sMsg)
     LogShim.AssertEq "ks_undo_edit_msg", "행 순서 맞춤 뒤에 표가 바뀌어 되돌리지 않았습니다.", sMsg
     Set ws = UndoSheet(False)
     ClipboardAPI.SetClipboardText LIST3
     Set r = modShortcuts.KeyFilter(ws.Range("B2"), False, False, True, True)
     ws.Rows(3).Hidden = True
-    LogShim.AssertEq "ks_undo_hide_refused", False, modApply.UndoRowOrderCore(sMsg)
+    LogShim.AssertEq "ks_undo_hide_refused", False, modRowOrder.UndoRowOrderCore(sMsg)
 
     ' 창의 순서 정렬 옵션도 같은 되돌리기를 쓴다: 거른 상태로 돌아온다
     Set ws = UndoSheet(True)
@@ -312,7 +312,7 @@ Public Sub Test_KS_RowOrderUndo()
                                    bPasteOrder:=True)
     LogShim.AssertEq "ks_undo_form_sorted", True, r("Sorted")
     LogShim.AssertEq "ks_undo_form_moved", True, (Snap(ws) <> s0)
-    LogShim.AssertEq "ks_undo_form_ok", True, modApply.UndoRowOrderCore(sMsg)
+    LogShim.AssertEq "ks_undo_form_ok", True, modRowOrder.UndoRowOrderCore(sMsg)
     LogShim.AssertEq "ks_undo_form_same", s0, Snap(ws)
 Cleanup:
     DropAll
@@ -342,7 +342,7 @@ Public Sub Test_KS_RowOrderGuards()
             "감,감,사과,사과,사과,배,배,귤,귤,포도,포도,망고"), Shown(ws, 13, 2)
         LogShim.AssertEq tag & "_right", IIf(mode = 2, 1, 0), Application.WorksheetFunction.CountA(ws.Columns(6))
         LogShim.AssertEq tag & "_still_hidden", True, ws.Columns(6).Hidden
-        LogShim.AssertEq tag & "_undo", True, modApply.UndoRowOrderCore(sMsg)
+        LogShim.AssertEq tag & "_undo", True, modRowOrder.UndoRowOrderCore(sMsg)
         LogShim.AssertEq tag & "_same", s0, Snap(ws)
     Next mode
 
@@ -357,7 +357,7 @@ Public Sub Test_KS_RowOrderGuards()
     ws.Range("B3:B4").Formula = "=B2+1"
     Set r = modShortcuts.KeyFilter(ws.Range("A2"), False, False, True, True)
     LogShim.AssertEq "ks_guard_refused", True, InStr(CStr(r("NoApplyMessage")), "수식") > 0
-    LogShim.AssertEq "ks_guard_refused_keeps_undo", True, modApply.UndoRowOrderCore(sMsg)
+    LogShim.AssertEq "ks_guard_refused_keeps_undo", True, modRowOrder.UndoRowOrderCore(sMsg)
     LogShim.AssertEq "ks_guard_refused_undo_same", s0, Snap(a)
 
     ' 순서 맞춤 뒤 표에 행을 더하면 되돌리지 않고 표 크기도 그대로다
@@ -366,7 +366,7 @@ Public Sub Test_KS_RowOrderGuards()
     ClipboardAPI.SetClipboardText LIST3
     Set r = modShortcuts.KeyFilter(ws.Range("B2"), False, False, True, True)
     lo.ListRows.Add
-    LogShim.AssertEq "ks_guard_grow_refused", False, modApply.UndoRowOrderCore(sMsg)
+    LogShim.AssertEq "ks_guard_grow_refused", False, modRowOrder.UndoRowOrderCore(sMsg)
     LogShim.AssertEq "ks_guard_grow_msg", "행 순서 맞춤 뒤에 표가 바뀌어 되돌리지 않았습니다.", sMsg
     LogShim.AssertEq "ks_guard_grow_size", "$A$1:$E$14", lo.Range.Address
 
