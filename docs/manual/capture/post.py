@@ -86,6 +86,7 @@ win("52_align_result", [(50, ROW0 - 3, 403, ROW0 + ROW_H * 13 + 3)], status=True
 win("53_align_undo", status=True)
 if (raw / "keys.png").exists():     # 단축키 바꾸기 창(16장): 줄 하나를 고른 모습
     form("60_keys_form", "keys")
-if (raw / "gh.png").exists():       # 릴리스 페이지의 Assets 목록 (Edge headless 1300x2600)
-    im = Image.open(raw / "gh.png").convert("RGB").crop((44, 1992, 1256, 2530)); boxes(im, [(22, 274, 1198, 320)])
+if (raw / "gh.png").exists():       # 릴리스 페이지의 Assets 목록 (Edge headless 1300x2600). 세로 위치는 릴리스 글 길이에 따라 다시 잰다
+    # 이름 열만 자른다: 해시 열까지 넣으면 이 그림이 든 설명서와 zip의 해시가 그림 속 값과 맞을 수 없다
+    im = Image.open(raw / "gh.png").convert("RGB").crop((44, 1236, 804, 1790)); boxes(im, [(22, 288, 738, 328)])
     save(im, "00_release_assets")
