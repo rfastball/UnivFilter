@@ -39,7 +39,7 @@ ol.steps > li::before {
 figure { margin: 10px 0 6px; break-inside: avoid; page-break-inside: avoid; }
 figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 figcaption { font-size: 14px; color: var(--muted); margin-top: 4px; }
-.w-win img { width: 640px; } .w-wide img { width: 760px; } .w-form img { width: 330px; } .w-dlg img { width: 430px; }
+.w-win img { width: 640px; } .w-wide img { width: 760px; } .w-form img { width: 330px; } .w-keys img { width: 392px; } .w-dlg img { width: 430px; }
 .w-small img { width: 300px; } .w-strip img { width: 130px; }
 .pair { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
 .pair figure { flex: 0 1 auto; }
@@ -67,7 +67,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   main { max-width: none; padding: 0; }
   h2 { break-before: page; page-break-before: always; margin-top: 0; }
   h2, h3 { break-after: avoid; page-break-after: avoid; }
-  .w-win img { width: 100mm; } .w-wide img { width: 125mm; } .w-form img { width: 62mm; } .w-dlg img { width: 90mm; }
+  .w-win img { width: 100mm; } .w-wide img { width: 125mm; } .w-form img { width: 62mm; } .w-keys img { width: 74mm; } .w-dlg img { width: 90mm; }
   .w-small img { width: 60mm; } .w-strip img { width: 26mm; }
   ol.steps > li { margin-bottom: 10px; }
   a { color: inherit; text-decoration: none; }
@@ -113,7 +113,6 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <li><span class="btn">확인</span>처럼 회색 상자로 적힌 것은 화면에 있는 단추 이름입니다.</li>
   <li>“클릭”은 마우스 왼쪽 단추를 한 번 누르는 것, “오른쪽 클릭”은 마우스 오른쪽 단추를 한 번 누르는 것입니다.</li>
   <li>그림은 Windows 11과 Microsoft 365 Excel 화면입니다. 버전에 따라 모양이 조금 달라도 단추 이름은 같습니다.</li>
-  <li>일부 그림은 이전 버전 화면이라 창 제목, 상태 표시줄, 알림의 문구가 본문과 다릅니다. 지금 버전의 문구는 본문에 적었습니다.</li>
 </ul>
 
 <!-- ============================================================ -->
@@ -151,7 +150,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <li>파란 <b>Windows의 PC 보호</b> 창이 뜨면 <b>추가 정보</b>를 누르고, 나타나는 <span class="btn">실행</span>을 누릅니다.
     <div class="pair">
       <figure class="w-small"><img src="images/40_smartscreen.png" alt="Windows의 PC 보호 창에서 추가 정보 링크에 빨간 상자"><figcaption>추가 정보를 누르면</figcaption></figure>
-      <figure class="w-small"><img src="images/41_smartscreen_more.png" alt="앱 이름 UnivFilter_v1.1.0_setup.exe, 게시자 알 수 없는 게시자, 실행 단추에 빨간 상자"><figcaption><span class="btn">실행</span> 단추가 나타납니다</figcaption></figure>
+      <figure class="w-small"><img src="images/41_smartscreen_more.png" alt="앱 이름 UnivFilter_v1.1.0_setup.exe, 게시자 알 수 없는 게시자, 실행 단추에 빨간 상자"><figcaption><span class="btn">실행</span> 단추가 나타납니다. 그림 속 파일 이름은 이전 버전입니다.</figcaption></figure>
     </div>
     <p>코드 서명을 하지 않은 무료 프로그램이라 Windows가 확인 창을 띄웁니다. 창이 뜨지 않으면 바로 다음 단계로 넘어갑니다. 회사 PC에서 <span class="btn">실행</span> 단추가 없다면 <a href="#manual-install">부록</a>의 직접 설치 방법을 쓰세요.</p>
   </li>
@@ -167,8 +166,8 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 </div>
 
 <h3>3-3. 설치 확인</h3>
-<p>다음 장에서 연습 파일을 열고, 표 안의 셀 하나를 클릭한 뒤 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>를 눌러 보세요. 아래처럼 <b>행 거르기 설정</b> 창이 셀 옆에 뜨면 설치가 끝난 것입니다(그림은 이전 버전이라 창 제목이 <b>필터설정</b>으로 보입니다). (창은 <span class="btn">취소</span>나 <kbd>Esc</kbd>로 닫습니다.)</p>
-<figure class="w-win"><img src="images/16b_form_over_sheet.png" alt="표의 A2 셀 옆에 필터설정 창이 뜬 모습"><figcaption>필터설정 창은 클릭한 셀 근처에 나타납니다.</figcaption></figure>
+<p>다음 장에서 연습 파일을 열고, 표 안의 셀 하나를 클릭한 뒤 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>를 눌러 보세요. 아래처럼 <b>행 거르기 설정</b> 창이 셀 옆에 뜨면 설치가 끝난 것입니다. (창은 <span class="btn">취소</span>나 <kbd>Esc</kbd>로 닫습니다.)</p>
+<figure class="w-win"><img src="images/16b_form_over_sheet.png" alt="표의 A2 셀 옆에 행 거르기 설정 창이 뜬 모습"><figcaption>행 거르기 설정 창은 클릭한 셀 근처에 나타납니다.</figcaption></figure>
 
 <div class="warn"><b>아무 반응이 없다면</b>
 <ol style="margin:4px 0 0">
@@ -211,11 +210,11 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <li><b>찾을 열 클릭</b>: 표의 <b>고객 코드</b> 열에서 아무 셀이나 하나 클릭합니다. 여기서는 A2입니다.
     <figure class="w-win"><img src="images/12_click_a2.png" alt="고객 코드 열의 A2 셀을 클릭한 모습"><figcaption>어느 열을 거를지는 <b>클릭한 셀의 열</b>로 정해집니다.</figcaption></figure>
   </li>
-  <li><b>실행</b>: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>를 누릅니다. 바로 필터가 걸리고, 목록 중 이 열에 없는 값이 있으면 알림 창이 잠깐 뜹니다. 지금 버전의 문구는 “다음 1건은 이 열에 없습니다: C099”입니다.
-    <figure class="w-wide"><img src="images/13_quick_popup.png" alt="필터가 걸리고 오른쪽에 다음 1건은 목록에 없습니다 C099 알림 창이 뜬 모습"><figcaption>“다음 1건은 목록에 없습니다: C099”. 이 창은 <b>2초 뒤 저절로 닫힙니다</b>. 바로 닫으려면 <span class="btn">확인</span>을 누릅니다.</figcaption></figure>
+  <li><b>실행</b>: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>를 누릅니다. 바로 필터가 걸리고, 목록 중 이 열에 없는 값이 있으면 알림 창이 잠깐 뜹니다.
+    <figure class="w-wide"><img src="images/13_quick_popup.png" alt="필터가 걸리고 오른쪽에 다음 1건은 이 열에 없습니다 C099 알림 창이 뜬 모습"><figcaption>“다음 1건은 이 열에 없습니다: C099”. 이 창은 <b>2초 뒤 저절로 닫힙니다</b>. 바로 닫으려면 <span class="btn">확인</span>을 누릅니다.</figcaption></figure>
   </li>
   <li><b>결과 확인</b>: C003·C007·C011이 있는 행(4, 8, 12행)만 남습니다. 상태 표시줄에는 <b>행 거르기: 3건 찾음(3행), 없는 값 1건</b>이 나옵니다. 괄호 안은 걸린 뒤 보이는 행 수입니다.
-    <figure class="w-win"><img src="images/14_quick_result.png" alt="4, 8, 12행만 남고 상태 표시줄에 매칭 3건, 누락 1건"><figcaption>행 번호가 파란색으로 건너뛰면 필터가 걸린 상태입니다.</figcaption></figure>
+    <figure class="w-win"><img src="images/14_quick_result.png" alt="4, 8, 12행만 남고 상태 표시줄에 행 거르기: 3건 찾음(3행), 없는 값 1건"><figcaption>행 번호가 파란색으로 건너뛰면 필터가 걸린 상태입니다.</figcaption></figure>
   </li>
 </ol>
 <div class="tip"><b>없는 값을 클립보드에 넣으려면</b> 이어서 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>(<a href="#missing">9장</a> 없는 값 복사)를 누릅니다. 행 거르기는 없는 값을 알리기만 하고 클립보드는 그대로 둡니다.</div>
@@ -253,7 +252,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 </ul>
 
 <h3>표 밖에서 누르면</h3>
-<p>표나 데이터 범위 밖의 빈 셀에서 단축키를 누르면 아래 알림이 뜹니다. <span class="btn">확인</span>을 누르고 표 안의 셀을 클릭한 뒤 다시 누르세요. 지금 버전의 알림 창 제목은 <b>UnivFilter</b>입니다.</p>
+<p>표나 데이터 범위 밖의 빈 셀에서 단축키를 누르면 아래 알림이 뜹니다. <span class="btn">확인</span>을 누르고 표 안의 셀을 클릭한 뒤 다시 누르세요.</p>
 <figure class="w-wide"><img src="images/28_outside_popup.png" alt="H10 빈 셀에서 실행해 UnivFilter 알림: 표(Table) 또는 자동 필터 범위 내에서 실행해 주세요"><figcaption>“표(Table) 또는 자동 필터 범위 내에서 실행해 주세요.”</figcaption></figure>
 <div class="note"><b>Excel 표가 아닌 일반 범위라면</b> 범위 안의 셀에서 행 거르기 키를 누를 때 <span class="btn">데이터 → 필터</span>를 누른 것처럼 ▼ 단추를 만들고 첫 줄을 머리글로 씁니다. 남는 행이 없어 걸지 않았으면 켰던 필터를 다시 끕니다. 같은 시트의 다른 범위에 이미 필터가 있으면 그 필터를 지키려고 새로 켜지 않고 위 알림을 띄웁니다.</div>
 
@@ -266,8 +265,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <li>또는 그 셀을 오른쪽 클릭해 <b>값 목록으로 행 거르기...</b>를 고릅니다.</li>
 </ul>
 <h3>모든 단추 설명</h3>
-<div class="note"><b>그림 안내</b> 이 장의 창 그림은 이전 버전 화면입니다. 지금 버전에서 창 제목은 <b>행 거르기 설정</b>, <span class="num">3</span>은 <b>부분일치</b>, <span class="num">8</span>은 <b>목록 순서로 정렬</b>입니다.</div>
-<figure class="w-form"><img src="images/17b_form_callouts.png" alt="필터설정 창의 각 단추에 1부터 10까지 번호를 붙인 그림"><figcaption>옵션을 펼친 모습</figcaption></figure>
+<figure class="w-form"><img src="images/17b_form_callouts.png" alt="행 거르기 설정 창의 각 단추에 1부터 10까지 번호를 붙인 그림"><figcaption>옵션을 펼친 모습</figcaption></figure>
 <table>
   <tr><th style="width:46px">번호</th><th>이름 (키)</th><th>하는 일</th></tr>
   <tr><td><span class="num">1</span></td><td>[열 이름]</td><td>지금 거를 열. 다른 열을 거르려면 창을 닫고 그 열의 셀을 클릭한 뒤 다시 엽니다.</td></tr>
@@ -299,15 +297,15 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
     <figure class="w-form"><img src="images/18_form_exclude.png" alt="입력 칸에 C003 C007 C011 C099가 들어가고 제외가 빨간색으로 선택된 창"></figure>
   </li>
   <li>C003·C007·C011 행이 숨고 9개 행이 남습니다. 상태 표시줄: <b>행 거르기: 3건 제외, 없는 값 1건</b>. 제외일 때는 없는 값 알림 창이 뜨지 않고 상태 표시줄에만 나옵니다.
-    <figure class="w-win"><img src="images/20_exclude_result.png" alt="3개 행이 숨고 9개 행이 남은 표, 상태 표시줄에 매칭 3건 제외, 누락 1건"></figure>
+    <figure class="w-win"><img src="images/20_exclude_result.png" alt="3개 행이 숨고 9개 행이 남은 표, 상태 표시줄에 행 거르기: 3건 제외, 없는 값 1건"></figure>
   </li>
 </ol>
 
 <h3>6-2. 부분일치: 단어가 들어간 행 찾기</h3>
 <ol class="steps">
   <li><b>고객명</b> 열의 셀(B2)을 클릭하고 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd>를 누릅니다.</li>
-  <li>앞에서 제외를 눌렀다면 <span class="btn">포함</span>(F1)을 다시 누릅니다. <b>부분일치</b>에 체크하고(또는 <kbd>Tab</kbd>. 그림에서는 이전 이름 ‘텍스트 포함 검색’), 입력 칸에 <code>상사</code>를 입력한 뒤 <span class="btn">확인</span>을 누릅니다.
-    <figure class="w-form"><img src="images/21_form_partial.png" alt="고객명 열, 포함과 새검색, 텍스트 포함 검색 체크, 입력 칸에 상사"></figure>
+  <li>앞에서 제외를 눌렀다면 <span class="btn">포함</span>(F1)을 다시 누릅니다. <b>부분일치</b>에 체크하고(또는 <kbd>Tab</kbd>), 입력 칸에 <code>상사</code>를 입력한 뒤 <span class="btn">확인</span>을 누릅니다.
+    <figure class="w-form"><img src="images/21_form_partial.png" alt="고객명 열, 포함과 새검색, 부분일치 체크, 입력 칸에 상사"></figure>
   </li>
   <li>이름에 “상사”가 들어간 가람상사·라온상사·아라상사·한빛상사 4개 행이 남습니다. <b>새검색</b>이므로 앞의 제외 필터는 저절로 풀렸습니다.
     <figure class="w-win"><img src="images/22_partial_result.png" alt="상사가 들어간 4개 행만 남은 표"></figure>
@@ -345,7 +343,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <li><b>찾을 금액 복사</b>: 연습1_고객의 찾을 금액 D17:D18을 복사합니다. 필터가 걸려 있으면 표 안을 클릭하고 <span class="btn">데이터 → 지우기</span>로 먼저 풉니다.</li>
   <li><b>실행</b>: 주문금액 열의 셀(D2)을 클릭하고 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>를 누릅니다.</li>
   <li>1,200,000과 2,300,000인 3개 행(C001·C003·C012)이 남습니다. 상태 표시줄에 어떤 값을 어떻게 고쳐 찾았는지 나옵니다: <b>행 거르기: 2건 찾음(3행), 자동보정 2건 | 보정: 1200000 -&gt; 1,200,000, 2300000 -&gt; 2,300,000</b>.
-    <figure class="w-win"><img src="images/27_corr_result.png" alt="3개 행이 남고 상태 표시줄에 매칭 2건, 자동보정 2건과 보정 내용"></figure>
+    <figure class="w-win"><img src="images/27_corr_result.png" alt="3개 행이 남고 상태 표시줄에 행 거르기: 2건 찾음(3행), 자동보정 2건과 보정 내용"></figure>
   </li>
 </ol>
 <p><b>끄고 켜는 곳</b>: 6장의 창에서 <span class="btn">옵션 ▾</span>을 눌러 펼치고 <b>숫자·날짜 자동보정</b>을 클릭합니다. 끈 상태에서 위 3단계를 하면 맞는 값이 없어 “일치하는 값이 없어 필터를 적용하지 않았습니다.”가 뜨고 표는 그대로입니다.</p>
@@ -424,8 +422,8 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <li>B3(나래유통)을 클릭하고, <kbd>Ctrl</kbd>을 누른 채로 B6(마루물산), B11(차림푸드)을 차례로 클릭합니다. 세 칸이 회색으로 함께 선택됩니다.
     <figure class="w-win"><img src="images/29_scatter_select.png" alt="B3, B6, B11 세 칸이 떨어져서 선택된 모습"></figure>
   </li>
-  <li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>를 누릅니다. 상태 표시줄에 <b>보이는 칸 복사: 3행 x 1열</b>이 나오면 복사된 것입니다(그림은 이전 버전 문구입니다).
-    <figure class="w-win"><img src="images/30_compact_copy.png" alt="상태 표시줄에 압축 복사: 3행 x 1열"></figure>
+  <li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>를 누릅니다. 상태 표시줄에 <b>보이는 칸 복사: 3행 x 1열</b>이 나오면 복사된 것입니다.
+    <figure class="w-win"><img src="images/30_compact_copy.png" alt="상태 표시줄에 보이는 칸 복사: 3행 x 1열"></figure>
   </li>
   <li>메신저, 메일, 메모장, 웹 입력란에 <kbd>Ctrl</kbd>+<kbd>V</kbd>로 붙여넣으면 세 줄로 붙습니다. 그림처럼 Excel 빈칸(F2)에 붙여도 세 칸이 이어서 들어갑니다.
     <figure class="w-win"><img src="images/31_compact_paste.png" alt="F2:F4에 나래유통, 마루물산, 차림푸드가 이어서 붙여넣어진 모습"></figure>
@@ -445,7 +443,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <li><b>이름 복사</b>: 표 아래 A17:A20(김하나~최네오)을 선택하고 <kbd>Ctrl</kbd>+<kbd>C</kbd>.
     <figure class="w-win"><img src="images/32_vp_filtered_copy.png" alt="서울 4개 행만 보이는 표와 복사된 A17:A20 담당자 이름"></figure>
   </li>
-  <li><b>붙여넣기</b>: 담당자 열의 첫 칸 D2를 클릭하고 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>. 보이는 네 칸에 이름이 하나씩 들어가고, 상태 표시줄에 <b>보이는 칸 붙여넣기: 4행 x 1열</b>이 나옵니다(그림은 이전 버전 문구입니다).
+  <li><b>붙여넣기</b>: 담당자 열의 첫 칸 D2를 클릭하고 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>. 보이는 네 칸에 이름이 하나씩 들어가고, 상태 표시줄에 <b>보이는 칸 붙여넣기: 4행 x 1열</b>이 나옵니다.
     <figure class="w-win"><img src="images/33_vp_pasted.png" alt="D2, D5, D10, D12에 김하나, 이두리, 박세나, 최네오가 들어간 모습"></figure>
   </li>
   <li><b>되돌리기(필요할 때)</b>: 붙여넣은 <b>바로 다음</b>에 <kbd>Ctrl</kbd>+<kbd>Z</kbd>를 누르면 원래대로 돌아갑니다. 다시 붙이려면 2단계부터 이름을 <b>다시 복사</b>하세요.
@@ -598,11 +596,12 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 <p>위의 키는 기본 키입니다. 기능마다 누를 키를 바꾸거나 끌 수 있고, 바꾼 키는 Excel을 닫아도 남습니다.</p>
 <ol>
   <li>행 거르기 설정 창에서 <span class="btn">옵션 ▾</span>을 펼쳐 <b>단축키 바꾸기...</b>를 누릅니다.</li>
-  <li>목록에서 기능을 고르고 새로 쓸 키를 누릅니다. <kbd>Ctrl</kbd>이나 <kbd>Alt</kbd>와 함께 누른 글자, 숫자, <kbd>F1</kbd>~<kbd>F12</kbd>를 받습니다.</li>
-  <li><span class="btn">닫기</span>를 누르면 바뀐 키가 걸립니다.</li>
+  <li>목록에서 기능을 고르고 새로 쓸 키를 누릅니다. <kbd>Ctrl</kbd>이나 <kbd>Alt</kbd>와 함께 누른 글자, 숫자, <kbd>F1</kbd>~<kbd>F12</kbd>를 받습니다.
+    <figure class="w-keys"><img src="images/60_keys_form.png" alt="단축키 바꾸기 창. 기능 열 개와 지금의 키가 두 열로 나오고 아래에 끄기, 기본값으로, 닫기 단추가 있음"><figcaption>파랗게 고른 줄의 키가 바뀝니다.</figcaption></figure></li>
+  <li><span class="btn">닫기</span> (Esc)를 누르면 바뀐 키가 걸립니다.</li>
 </ol>
 <ul>
-  <li><span class="btn">끄기</span>는 고른 기능의 키를 없애 그 조합을 Excel의 원래 기능으로 돌려놓고, <span class="btn">기본값으로</span>는 처음의 키로 되돌립니다.</li>
+  <li><span class="btn">끄기</span> (Delete)는 고른 기능의 키를 없애 그 조합을 Excel의 원래 기능으로 돌려놓고, <span class="btn">기본값으로</span> (Backspace)는 처음의 키로 되돌립니다.</li>
   <li>다른 기능이 쓰고 있는 키는 받지 않고 어느 기능의 키인지 알립니다. Excel 자체의 단축키와 겹치는지는 알리지 않습니다.</li>
 </ul>
 <h3>행 거르기 설정 창에서</h3>
@@ -619,7 +618,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 <ol class="steps">
   <li>인터넷 브라우저(Edge, Chrome 등)에서 아래 주소로 들어갑니다.<br><span class="path">github.com/rfastball/UnivFilter/releases</span></li>
   <li>최신 버전 항목에서 아래쪽 <b>Assets</b>를 찾아 <b>UnivFilter_v1.3.0.zip</b>을 클릭합니다. 파일은 보통 <b>다운로드</b> 폴더에 저장됩니다.
-    <figure class="w-wide"><img src="images/00_release_assets.png" alt="릴리스 페이지 Assets 목록에서 UnivFilter_v1.1.0-rc.1.zip 행에 빨간 상자"><figcaption>Assets 목록에서 .zip 파일을 받습니다. 그림은 이전 버전 화면입니다. (회사에서 파일을 메신저나 메일로 받았다면 이 단계는 건너뜁니다.)</figcaption></figure>
+    <figure class="w-wide"><img src="images/00_release_assets.png" alt="릴리스 페이지 Assets 목록에서 UnivFilter_v1.3.0.zip 행에 빨간 상자"><figcaption>Assets 목록에서 .zip 파일을 받습니다. (회사에서 파일을 메신저나 메일로 받았다면 이 단계는 건너뜁니다.)</figcaption></figure>
   </li>
 </ol>
 
