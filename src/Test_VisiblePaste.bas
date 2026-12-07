@@ -150,6 +150,19 @@ Public Sub Test_VP_ExactSource()
     DropSheet
 End Sub
 
+' @desc 잘라내기 상태에서는 쓰지 않고 원본과 잘라내기 점선을 그대로 두는지 검증함
+Public Sub Test_VP_CutRefused()
+    Dim ws As Worksheet, msg As String
+    Set ws = PrepSheet("filter")
+    ws.Range("B2:B9").Cut
+    LogShim.AssertEq "vp_cut_ok", False, modVisiblePaste.PasteVisible(ws.Range("C2"), ClipboardAPI.GetClipboardText(), msg)
+    LogShim.AssertEq "vp_cut_msg", "잘라낸 칸은 붙여넣지 않습니다. 복사(Ctrl+C)한 뒤 실행해 주세요.", msg
+    LogShim.AssertEq "vp_cut_target", "_,_,_,_,_,_,_,_", DumpC(ws)
+    LogShim.AssertEq "vp_cut_source", "b2", CStr(ws.Range("B2").Value2)
+    LogShim.AssertEq "vp_cut_mode", CLng(xlCut), CLng(Application.CutCopyMode)
+    DropSheet
+End Sub
+
 ' @desc 수동 숨김 행으로 시작하는 원본의 Excel 텍스트 앞 빈 줄 때문에 한 줄씩 밀리지 않는지 검증함
 Public Sub Test_VP_SourceLeadingHidden()
     Dim ws As Worksheet, msg As String

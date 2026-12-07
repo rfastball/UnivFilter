@@ -48,6 +48,12 @@ Public Function PasteVisible(ByVal start As Range, ByVal sClip As String, ByRef 
     ' Esc/Ctrl+Break를 오류 18로 받는다 - 기본값(VBA 중단 대화상자)은 반쯤 쓴 채 멈추고 "종료"가 스냅숏을 지운다
     Application.EnableCancelKey = xlErrorHandler
 
+    ' 값만 쓰므로 잘라낸 원본을 비우지 않는다 - 옮긴 줄 알지만 두 곳에 남는다. 잘라내기 점선도 그대로 둔다
+    If Application.CutCopyMode = xlCut Then
+        sMsg = "잘라낸 칸은 붙여넣지 않습니다. 복사(Ctrl+C)한 뒤 실행해 주세요."
+        GoTo Done
+    End If
+
     Dim tg() As String, nR As Long, nC As Long, grid As Variant, exact As Boolean
     Dim src As Range
     If Application.CutCopyMode <> 0 Then Set src = modCopySource.LinkSource()
