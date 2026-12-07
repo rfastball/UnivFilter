@@ -16,12 +16,14 @@
 | `clsColAsset` | RenderedVec(행별 렌더키) + 지연 인덱스(RowCountByKey: 표기 -> 행수, 이진) + BlankCount + 지문 스탬프 + 멤버십 스캔 프리미티브(ScanOne/ScanCount, 매칭 키 판 ScanKeys) + 지연 매칭 키 배열(IsPlain이 False인 열만, 프리웜은 WarmMatchKeys) + 매칭 키가 같은 표기 묶음(AddKeyTwins, 부분일치용) + 숨은 행을 비운 사본(VisibleOnly, 결과내) |
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
-| `frmKeys` | 단축키 바꾸기 창: 기능 목록에서 누른 조합을 `modShortcuts.SetKey`로 저장 (원본은 `forms/`) |
+| `frmKeys` | 단축키 바꾸기 창: 기능 목록에서 누른 조합을 `modShortcuts.SetKey`로 저장 (원본은 저장소 루트의 `../forms/`) |
 | `modUnivFilter` | 셀 기준 대상 해석/자동 필터 켜기/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_PasteOrder/G_OpenForms, 자동보정 설정 `ValueCorrection`(SaveSetting, 기본 켬) |
 | `modShortcuts` | 단축키 표(`DefaultBindings`, 사용자 저장값을 덮은 `KeyBindings`)와 걸기/풀기(`BindKeys`), 키 바꾸기 부품(`SetKey`, `KeyFromCode`, `KeyLabel`), 키 여섯 문장 + U의 처리기 (대상/폼은 modUnivFilter 공용 진입점에 위임). 공용 몸통 `KeyFilter`(포함/제외, 새검색/결과내, 맞춰 보기만/순서를 인자 그대로 `RunFilter`에 넘김), 없는 값 복사 `MissingCopy` |
 | `modCompactCopy` | Ctrl+Shift+C 보이는 칸 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 칸 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |
 | `modColAlign` | Ctrl+Shift+H 열 맞춤: 복사한 머리글 목록의 열만 보이게 하고 그 순서로 표 앞쪽에 잘라 끼워 넣음, 자체 실행 취소(OnUndo) 제공 |
-| `modCopySource` | 엑셀 복사 원본 공용 부품: 클립보드 Link가 가리키는 원본 범위(`LinkSource`), 원본의 보이는 행 x 열 값(`SourceGrid`), 복사 상태 되살리기(`OutsideSource`/`RestoreCopy`). 붙여넣기/열 맞춤/자동 필터 켜기/행 거르기 키가 함께 쓴다 |
+| `modCopySource` | 엑셀 복사 원본 공용 부품: 클립보드 Link가 가리키는 원본 범위(`LinkSource`), 원본의 보이는 행 x 열 값(`SourceGrid`), 복사 상태 되살리기(`OutsideSource`/`RestoreCopy`). 보이는 칸 복사와 붙여넣기/열 맞춤/자동 필터 켜기/행 거르기(키와 창 공용 `RunFilter`)가 함께 쓴다 |
+| `현재_통합_문서` | 열 때 단축키와 우클릭 메뉴 걸기, 닫을 때 풀기 |
+| `modPerfProbe` | 스캔 병목 계측 프로브(개발용, 배포 제외) |
 
 인프라(불변): `LogShim`(vbaloop 관리), `modLogger`(기본 OFF), Win32 shim 3종, `Utilities.OptimizedMode`.

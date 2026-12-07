@@ -8,7 +8,8 @@ Utilities가 원래 계산/화면 갱신/이벤트를 복원한 뒤 호출자의
 커서는 변경하지 않는다. 회귀 소유자는 Test_PL_RestoresSettings이며 실제 키 및 재중단
 검증 기록은 [중단 복원 검증](../tasks/2026-10-22_interrupt_restore.md)에 있다.
 
-나머지 진입점도 같은 방식(xlErrorHandler -> 오류 18)이다. 보이는 칸 붙여넣기(`PasteVisible`)는 중단되면
+보이는 칸 붙여넣기와 보이는 칸 복사도 같은 방식(xlErrorHandler -> 오류 18)이다. 열 맞춤(`ColAlign`)과 세 가지
+되돌리기(`UndoAlign`, `UndoRowOrder`, `UndoVisiblePaste`)는 처음부터 xlDisabled로 중단 키를 막는다. 보이는 칸 붙여넣기(`PasteVisible`)는 중단되면
 스냅숏으로 되돌리고(스냅숏을 찍다 끊기면 되돌리지 않고 이전 실행 취소도 버린다), 보이는 칸 복사(`CompactText`)는
 복사 모드/화면 갱신을 정리한다(영역별 `Range.Copy`가 이미 클립보드를 덮었으므로 클립보드는 빈 채로 남는다).
 둘 다 Excel 기본 동작처럼 알림 없이 조용히 끝난다.

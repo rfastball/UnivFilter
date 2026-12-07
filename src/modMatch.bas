@@ -16,7 +16,7 @@ Option Explicit
 ' 멤버십 - 후보 표시도 표기 목록의 같은 종류여야 한다. 셀별 폴백도 같은 경로를 사용한다(렌더 자산 전용).
 ' 부분일치는 지연 인덱스 경로(구축 1회, MatchedRows=-1).
 '
-' Matched는 조건 배열에 그대로 넘길 표기의 집합(이진 Dictionary)이다. 판정(텍스트 비교)이 같다고 본
+' Matched는 조건 배열에 그대로 넘길 표기의 집합(이진 Dictionary)이다. 판정(평범한 글자는 텍스트 비교, 그 밖은 매칭 키)이 같다고 본
 ' 열의 표기를 전부 담는다 - AutoFilter는 전각/반각을 구분해 검색어가 아니라 열의 표기를 넘겨야 한다(실측).
 ' MatchedCount는 적중한 검색어/후보의 수(표기가 여럿이어도 값 하나)이고, 인덱스 경로에서는 표기 수다.
 
@@ -94,7 +94,7 @@ Private Function ExecuteScan(ByVal vTokens As Variant, ByVal asset As clsColAsse
     Set corrections = CreateObject("Scripting.Dictionary")
     Dim missing As New Collection
     Dim rows As Long
-    ' 표기 -> 그 표기를 처음 매칭한 토큰의 붙여넣기 순번(1부터, 붙여넣은 순서 정렬용)
+    ' 표기 -> 그 표기를 처음 매칭한 토큰의 목록 순번(1부터, 목록 순서 정렬용)
     Dim keyRank As Object
     Set keyRank = CreateObject("Scripting.Dictionary")
     ' 적중한 검색어/후보의 판정 단위 - 개수가 MatchedCount

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`UnivFilter` — Excel VBA add-in that adds a custom Universal Filter (context menu + global shortcuts) to any ListObject/AutoFilter range. The shipping artifact is `../UnivFilter.xlsm`; the files under `src/` are the source of truth for that workbook's modules.
+`UnivFilter` — Excel VBA add-in that adds a custom Universal Filter (context menu + global shortcuts) to any ListObject/AutoFilter range. The shipping artifact is the `.xlam` add-in built by `vbaloop dist` (plus the installer). `../UnivFilter.xlsm` is the development workbook; the files under `src/` are the source of truth for its modules.
 
 2026-07-09 엔진 백지 재설계 완료: 서식 예측/타입 판별 기반의 구 엔진을 걷어내고
 **표시 문자열 우주** 기반으로 재구축했다. 설계 근거는 전부 자매 프로젝트 실측이다.
@@ -15,7 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - 테스트는 `Public Sub Test_*()` (인자 없음), 단언은 `LogShim.AssertEq`.
 - 시트를 만드는 테스트는 각자 스크래치 시트를 만들고 **반드시 삭제**한다 (떠돌이 문서 모듈이 `--prune`을 막는다). 캐시 무효화는 수동 호출이 불필요하다 — 신선도를 지문 관측이 담당하므로 값·서식을 바꾸면 다음 `GetColumnAsset`이 자동 감지한다 (시트 재생성 간 결정성만 필요하면 `modCache.ClearCache`).
-- 상태바를 띄우는 핸들러(`CompactCopy`, `VisiblePaste`, `UndoVisiblePaste`, `ColAlign`, 키 처리기, `UndoRowOrder`)를 부른 테스트는 끝에서 `modReport.ClearStatusBar`로 7초 뒤 소거 예약을 지운다. vbaloop는 이벤트를 끈 채 통합 문서를 닫아 `Workbook_BeforeClose`가 돌지 않고, 예약이 남으면 Excel이 닫힌 통합 문서를 그 시각에 다시 열어 쓰기 잠금을 잡는다 (실측 2026-12-03, rfastball/vbaloop#10).
+- 상태바를 띄우는 핸들러(`CompactCopy`, `VisiblePaste`, `UndoVisiblePaste`, `ColAlign`, `UndoAlign`, 키 처리기, `UndoRowOrder`)를 부른 테스트는 끝에서 `modReport.ClearStatusBar`로 7초 뒤 소거 예약을 지운다. vbaloop는 이벤트를 끈 채 통합 문서를 닫아 `Workbook_BeforeClose`가 돌지 않고, 예약이 남으면 Excel이 닫힌 통합 문서를 그 시각에 다시 열어 쓰기 잠금을 잡는다 (실측 2026-12-03, rfastball/vbaloop#10).
 - 모듈 삭제(prune) 직후 스위트가 이유 없이 크래시하면 stale p-code 의심: 재push + `vbaloop session stop/start`.
 - 수동 동기화 도구는 폐지했다. 소스 동기화는 vbaloop push/pull/diff만 사용한다.
 
@@ -28,8 +28,9 @@ AutoFilterTest 프로젝트가 측정한 사실이 이 엔진의 존재 이유�
 핵심 사실:
 1. **AutoFilter 등호/xlFilterValues는 렌더링된 표시 문자열로 매칭한다** (값 아님).
    표시가 같으면 타입 불문 충돌(숫자 1,000 = 텍스트 "1,000"), 표시가 다르면 같은 값도 분리(0.50 vs 50%).
-2. 표시 키 규칙: `*` 패딩 서식(회계)은 `TEXT(Value2, NormFmt(fmtLocal))` 접힌형이 키,
-   그 외는 `Range.Text`가 키. #-런(좁은 열)은 AutoFit 재독. 접힌형은 배열 안에서도 매칭된다.
+2. 표시 키 규칙: 숫자 셀의 키는 모든 서식에서 `TEXT(Value2, NormFmt(fmtLocal))` 캐논형이다(`*` 패딩 서식(회계)은
+   접힌형, `@` 서식의 숫자는 General 렌더 - P11). 열 너비와 무관해 AutoFit 재독이 없고, `Range.Text`는 미지 에러 코드와
+   TEXT가 빈 문자열을 내는 서식(`[색]` 등)의 폴백에만 쓴다. 접힌형은 배열 안에서도 매칭된다.
 3. 날짜 전용 경로 불필요: Criteria2 날짜 페어는 이 환경에서 1004, 표시 문자열 배열이 날짜를 직접 매칭.
 4. 배열은 **65,536개까지** 온전하다(20k/39ms). 넘으면 오류 없이 앞의 (항목 수 - 65,536)개만 적용되고 중복/빈칸 항목도
    개수에 든다(P21, `docs/reference/2026-12-04_ghost_bug_candidates.md`) → `ApplyDisplays`가 적용 전에 거부.
@@ -102,7 +103,8 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 1,006 -> **164ms**, 웜 **59ms**(매칭 ~4ms), 편집 1셀 후 재스캔 **19.5ms**(증분 패치),
 @숫자 28k 열 콜드 1.4s급 병리 -> 47ms. 제외는 여집합 배열 유지 - **P10 실측으로
 `"<>"` 스칼라 기각**(부등호는 값 강제 의미론: 표시쌍둥이 과소/값쌍둥이 과잉 제외,
-회계 접힌형 매칭 불가). 고카디널 제외 ~4.4s(apply 지배)는 문서화된 한계.
+회계 접힌형 매칭 불가). 고카디널 제외의 적용은 47,396조건에 216ms다(2026-10-22, 조건 배열을
+For Each로 만들게 고친 뒤. 그 전 3.8s - 설계 문서 1.2절).
 폼 모드는 오픈 직후 프리웜으로 콜드가 체감에서 은폐된다.
 
 ### Two entry paths share one pipeline
@@ -177,7 +179,7 @@ corrected = 값 레인으로만 매칭된 토큰 ("1000" -> "1,000" 자동보정
 - em dash(U+2014)/이모지 등 CP949 밖 문자 소스 사용 금지 — `vbaloop push`가 거부. 원화 기호는 `ChrW(8361)`.
 - VBA `And`/`Or`는 단락평가가 없다 — Null/Nothing 가드는 중첩 If로.
 - 폼 기능키는 F1~F4(모드)와 F5(실행)뿐이다. **옵션 항목과 옵션 펼치기에는 기능키를 붙이지 않는다**(신규 옵션 포함).
-- 폼은 **모드리스**(`.Show vbModeless`). `G_OpenForms` 재활성화 경로를 이해하기 전에 모달 전환 금지.
+- 행 거르기 설정 창(`frmFilter01`)은 **모드리스**(`.Show vbModeless`). `G_OpenForms` 재활성화 경로를 이해하기 전에 모달 전환 금지. 단축키 바꾸기 창(`frmKeys`)만 모달이다.
 - 문자열 간접 호출(OnKey/OnAction/OnTime)은 모두 `Utilities.MacroRef("모듈.프로시저")`로 통합 문서까지 한정한다 (다른 열린 통합 문서의 동명 매크로와 분리). 대상 Sub 이름을 바꾸면 그 문자열도 함께 갱신.
 - `Public` const/enum 전역: `LogLevel`(modLogger). 구 `FilterDataType`/`ModePolicy`는 삭제됨.
 

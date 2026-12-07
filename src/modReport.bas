@@ -114,7 +114,7 @@ Public Sub ClearStatusBar()
     On Error GoTo 0
 End Sub
 
-' @desc 없는 값 배열을 줄바꿈 목록으로 클립보드에 복사함
+' @desc 없는 값 배열 받아 클립보드 복사 성공 여부 반환, 빈 배열이나 쓰기 실패 시 False 반환
 Public Function CopyMissing(ByVal vMissing As Variant) As Boolean
     If Utilities.ArrCount(vMissing) = 0 Then Exit Function
     ' 줄바꿈/탭/따옴표가 든 값은 따옴표로 감싸 붙여넣기와 재검색 모두 한 값으로 유지한다

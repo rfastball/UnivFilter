@@ -13,12 +13,12 @@ Option Explicit
 '    TextKey/RenderTextBlock). 모든 키는 앞뒤 ASCII 공백 제거 - AutoFilter가 무시한다(P16). 불리언: "TRUE"/"FALSE"(P12). 에러: 코드 매핑
 '    (고전 7종 영문 불변 - 신형/미지 코드는 셀별 .Text 폴백). 빈칸: 키 없음(BlankCount)
 '  - 셀별 .Text는 폴백에서만: 화면 프록시라 폭 잘림 + 행숨김 이력 저하(행위치 비례,
-'    ProbeTextDecay 실측)에 노출되므로 캐논 경로가 항상 우선한다
+'    실측 기록 docs/tasks/2026-07-10_text_bypass_plan.md)에 노출되므로 캐논 경로가 항상 우선한다
 '
 ' 성능 계약 (지연 우주 - docs/tasks/2026-07-10_lazy_universe_design.md):
 '  - 균일/혼합 블록: 블록별 Application.Text(배열) 1회 벌크 렌더(RenderBlockBulk)로
 '    행별 표시키 배열(RenderedVec)을 생산한다. 실측 91,235행 = COM 1회 ~100ms.
-'    집합/행수 인덱스는 자산(clsColAsset)이 소비자 최초 접근 시 지연 구축.
+'    행수 지도(표기 인덱스)는 자산(clsColAsset)이 소비자 최초 접근 시 지연 구축.
 '  - 혼합 서식: 실데이터는 셀별 랜덤이 아니라 '서식 블록'이다. NumberFormatLocal이
 '    혼합 범위에서 Null인 성질을 이진 분할로 재귀해 블록 경계만 찾는다(TryPartition,
 '    O(블록수 x logN) 프로브 - 지문 계산이 수행).
@@ -99,8 +99,8 @@ Public Function BuildAssetFromSig(ByVal rngCol As Range, ByVal sID As String, _
     Dim blankCount As Long
     Dim blk As Variant
 
-    ' 기본 경로: 블록별 벌크 Evaluate(TEXT)로 행별 렌더키 배열을
-    ' 생산하고 집합/지도는 자산이 지연 구축한다. 벌크 실패(희소) 시 레거시로 폴백.
+    ' 기본 경로: 블록별 Application.Text(배열) 벌크 렌더로 행별 렌더키 배열을
+    ' 생산하고 행수 지도는 자산이 지연 구축한다. 벌크 실패(희소) 시 셀별 렌더(BuildPerCell)로 폴백.
     If (Not sig.IsPathological) And (Not G_ForceLegacyRender) Then
         Dim keys() As String
         ReDim keys(1 To nRows)
@@ -169,7 +169,7 @@ Public Function RenderBlockBulk(ByVal rTarget As Range, ByRef v2 As Variant, _
     Dim rendered As Variant
     If needRender Then
         ' Application.Text(배열, 서식) 리프팅 - Evaluate(TEXT(범위)) 동속 실측
-        ' (ProbeEvalAlternatives). 수식 문자열이 없어 255자 한계/주소 이스케이프가
+        ' (docs/tasks/2026-07-10_text_bypass_plan.md). 수식 문자열이 없어 255자 한계/주소 이스케이프가
         ' 소멸하고, 이미 읽은 v2를 그대로 입력해 시트 상태와 무관하다.
         Dim inputArr As Variant
         If firstRow = 1 And lastRow = UBound(v2, 1) Then
@@ -371,7 +371,7 @@ OneD:
 End Function
 
 ' 에러 Variant의 캐논 표시 문자열 반환 (P12: 매칭 키는 폭 무관 캐논 문자열).
-' 고전 7종은 표시 문자열이 로캘 불변임을 실측(ProbeDisplayMap). 조회 키는
+' 고전 7종은 표시 문자열이 로캘 불변임을 실측(docs/tasks/2026-07-10_text_bypass_plan.md). 조회 키는
 ' CStr(CVErr(코드))로 런타임 파생 - CStr 에러 문자열의 로캘에 의존하지 않는다.
 ' 미지/신형 코드(#SPILL! 등 - 표시가 로캘화됨)는 빈 문자열 반환, 호출부가 .Text 폴백.
 Private Function ErrKey(ByRef v As Variant) As String
@@ -519,10 +519,10 @@ Private Function TryPartition(ByVal rTarget As Range, ByVal firstRow As Long, _
     End If
 End Function
 
-' 셀별 폴백(과편성 서식 전용): 셀마다 서식이 달라 블록 벌크가 불가한 경우.
+' 셀별 렌더 경로: 병리적 서식(분할 예산 초과), 벌크 실패, 테스트 훅에서 쓴다.
 ' 키 규칙은 벌크와 동일한 캐논(fmtLocal + WText) - .Text를 주 경로로 쓰지 않아
-' 폭 잘림/CF/행숨김 이력 저하와 무관하다(P7/P11/P12 + ProbeTextDecay 실측).
-' fmtLocal은 이력 저하 면역 실측(ProbeDisplayMap). AutoFit 재독은 소멸.
+' 폭 잘림/CF/행숨김 이력 저하와 무관하다(P7/P11/P12 + docs/tasks/2026-07-10_text_bypass_plan.md 실측).
+' fmtLocal은 이력 저하 면역 실측(같은 문서). AutoFit 재독은 소멸.
 Private Function BuildPerCell(ByVal rTarget As Range, ByRef v2 As Variant, _
                              ByVal nRows As Long, ByRef keys() As String, _
                              ByVal formats As Collection) As Long

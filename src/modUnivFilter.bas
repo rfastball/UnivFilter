@@ -2,7 +2,7 @@ Attribute VB_Name = "modUnivFilter"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
 ' @desc 필터 대상 해석과 폼 기동, 우클릭 메뉴 담당
-' @depends frmFilter01, modCache, modCopySource, ClipboardAPI, AutoCloseMsgAPI, Utilities
+' @depends frmFilter01, modCache, clsColAsset, modCopySource, ClipboardAPI, AutoCloseMsgAPI, Utilities
 Option Explicit
 
 ' ==============================================================================
@@ -221,8 +221,7 @@ Public Sub MoveFormToCursor_API(frm As Object)
     ' 1. 현재 마우스 커서 위치(Pixel) 가져오기
     GetCursorPos curPos
     
-    ' 2. 화면 DPI 및 엑셀 Zoom 배율 계산
-    ' (DPI와 엑셀의 Zoom 상태에 따라 좌표가 어긋나는 것을 방지하기 위함)
+    ' 2. 화면 DPI 배율 계산 (픽셀 좌표를 폼의 Point 단위로 바꾸는 데 쓴다)
     dc = GetDC(0)
     pixelsPerPointX = GetDeviceCaps(dc, LOGPIXELSX) / 72
     pixelsPerPointY = GetDeviceCaps(dc, LOGPIXELSY) / 72

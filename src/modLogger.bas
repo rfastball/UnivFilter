@@ -14,7 +14,7 @@ Private Const ENABLE_ALL_LOGGING As Boolean = False
 
 ' [NEW] 최소 로그 레벨 설정 (이 레벨 이상만 기록)
 ' 0: Info(전체), 1: Warning, 2: Error, 3: Debug(개발용)
-' 예: 2로 설정하면 Info, Warning은 무시하고 Error만 기록
+' 예: 2로 설정하면 Info, Warning은 무시하고 Error와 Debug를 기록
 Private Const MIN_LOG_LEVEL As Integer = 0
 
 ' === 로그 레벨 열거형 ===
@@ -34,7 +34,6 @@ Public Sub Log(ByVal Message As String, Optional ByVal Level As LogLevel = lvlIn
     If Not ENABLE_ALL_LOGGING Then Exit Sub
     
     ' [NEW] 2. 로그 레벨 필터링: 설정한 레벨보다 낮으면 무시
-    ' (단, Debug 레벨은 특수하게 처리하거나, 배포 시엔 lvlInfo(0)보다 높게 설정하여 숨김)
     If Level < MIN_LOG_LEVEL Then Exit Sub
     Dim strLevel As String
     Dim logOutput As String

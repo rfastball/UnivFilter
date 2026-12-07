@@ -6,7 +6,7 @@ Option Explicit
 
 ' 필터 파이프라인에 필요한 3속성만 저장-복원한다.
 ' 구판은 PrintCommunication + 전 시트 DisplayPageBreaks까지 토글해 왕복 47.7ms를
-' 매 실행 지불했다(ProbeFixedOverheads 실측). 이 엔진은 읽기 + AutoFilter 적용만
+' 매 실행 지불했다(docs/tasks/2026-07-10_text_bypass_plan.md 실측). 이 엔진은 읽기 + AutoFilter 적용만
 ' 하므로 나머지 속성은 무관하고, DisplayStatusBar 끄기는 상태바 리포트 UX와 상충.
 Private originalCalcMode As XlCalculation
 Private originalScreenUpdating As Boolean
@@ -19,7 +19,8 @@ Public Function MacroRef(ByVal sModuleProc As String) As String
     MacroRef = "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!" & sModuleProc
 End Function
 
-' 열 맞춤과 붙여넣은 순서 정렬이 함께 쓰는 거절 기준: 표 안에 수식이 하나라도 있으면 옮기거나 정렬하지 않는다
+' 열 맞춤은 본문에 수식이 하나라도 있으면 옮기지 않는다(modColAlign). 목록 순서 정렬은 보호된 시트와
+' 기준 수식과 다른 칸에만 이 판정을 쓴다(modRowOrder.SortSafeFormulas)
 ' @desc 범위 받아 수식이 든 칸이 하나라도 있는지 반환, 범위가 없으면 False 반환
 Public Function AnyFormula(ByVal rng As Range) As Boolean
     Dim v As Variant, f As Range

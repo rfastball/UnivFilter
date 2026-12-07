@@ -65,7 +65,7 @@ Private Sub MeasureFormat(ByVal tag As String, ByVal numFmt As String, ByVal nRo
         Array(tag, nRows, CLng((Timer - t0) * 1000!), asset.RowCountByKey.Count)
 End Sub
 
-' 고유값 100%(중복 없음) 균일 열: 중복제거 이득이 0인 최악 경우.
+' 고유값 100%(중복 없음) 균일 열: 표기 수가 행 수와 같은 최대 카디널리티 경우.
 Private Sub MeasureHighCardinality(ByVal nRows As Long)
     Dim ws As Worksheet
     Set ws = PrepSheet()

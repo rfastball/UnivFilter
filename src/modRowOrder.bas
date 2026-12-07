@@ -186,7 +186,7 @@ Cleanup:
         End If
     End If
     On Error GoTo 0
-    If errNum = 18 Then Err.Raise 18          ' Esc 중단은 RunFilter가 보고한다
+    If errNum = 18 Then Err.Raise 18          ' 방어용: 호출부가 정렬 전에 중단 키를 막아(xlDisabled) 지금은 오지 않는다
     If errNum <> 0 Then
         SortByHelper = "목록 순서로 정렬하지 못했습니다(오류 " & errNum & ": " & errDesc & ")."
         Log "SortByHelper: " & SortByHelper, lvlWarning

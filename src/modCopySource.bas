@@ -5,7 +5,7 @@ Attribute VB_Name = "modCopySource"
 ' @depends ClipboardAPI
 Option Explicit
 
-' 보이는 칸 붙여넣기, 열 맞춤, 자동 필터 켜기, 행 거르기 키가 함께 쓴다.
+' 보이는 칸 복사와 붙여넣기, 열 맞춤, 자동 필터 켜기, 행 거르기(키와 창 공용 RunFilter)가 함께 쓴다.
 
 ' 원본을 알면 텍스트를 보지 않고 원본의 보이는 행 x 열과 실제 값을 쓴다. Excel 텍스트는 그 원본으로 만든 사본인데
 ' 수동 숨김 행으로 시작하면 빈 줄이 붙고 수동 숨김 열로 시작하면 한 줄로 뭉친다
