@@ -154,6 +154,7 @@ Public Sub Test_CM_KeysForm()
     LogShim.AssertEq "cm_kf_name", "행 거르기 (포함, 새검색)", lst.List(0, 0)
     LogShim.AssertEq "cm_kf_key", modShortcuts.KeyLabel(modShortcuts.KeyBindings()(0)(0)), lst.List(0, 1)
     LogShim.AssertEq "cm_kf_selected", 0, lst.ListIndex
+    LogShim.AssertEq "cm_kf_size", "240x136", lst.Width & "x" & lst.Height ' IntegralHeight를 글꼴 뒤에 끄면 72pt로 되돌아간다
 Cleanup:
     Unload frm
     Exit Sub
