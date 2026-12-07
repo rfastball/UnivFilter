@@ -1,6 +1,6 @@
 ﻿; UnivFilter 설치 파일 (Inno Setup 6)
-; 빌드: iscc /DAppVersion=1.1.0 /DSourceXlam=..\dist\UnivFilter_v1.1.0.xlam installer\UnivFilter.iss
-; 결과: dist\UnivFilter_v<버전>_setup.exe
+; 빌드: release.ps1이 부른다 (iscc /DAppVersion=X /DSourceXlam=<xlam> /O<폴더> installer\UnivFilter.iss)
+; 결과: <폴더>\UnivFilter_v<버전>_setup.exe (/O가 없으면 dist\)
 ; 관리자 권한 없이 현재 사용자에게만 설치한다: xlam은 %APPDATA%\Microsoft\AddIns, 등록은 HKCU의 OPEN 값.
 ; /DTEST 로 빌드하면 레지스트리와 폴더를 시험용 위치로 바꾼다(installer\test-installer.ps1 전용).
 

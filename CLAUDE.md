@@ -4,6 +4,8 @@
 
 대상 워크북: UnivFilter.xlsm (xlsb에서 xlsm으로 마이그레이션됨)
 
+릴리스: 버전 올리기와 설명서 빌드를 커밋한 뒤 `.\release.ps1` - dist\를 비우고 dist\release-v<버전>\에 자산 9개를 만든다(dist에 산출물을 쌓지 않는다)
+
 <!-- vbaloop:managed:start -->
 ## Development loop (vbaloop)
 
