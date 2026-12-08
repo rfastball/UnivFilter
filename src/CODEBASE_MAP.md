@@ -17,7 +17,7 @@
 | `clsColSig` | 열 지문: RowCount + ContentVec(Value2 배열) + 서식rep. `Matches` 저장-비교(충돌0) |
 | `frmFilter01` | UI 전용: Range 주입받아 RunFilter 위임, 결과 팝업 |
 | `frmKeys` | 단축키 바꾸기 창: 기능 목록에서 누른 조합을 `modShortcuts.SetKey`로 저장 (원본은 저장소 루트의 `../forms/`) |
-| `modUnivFilter` | 셀 기준 대상 해석/자동 필터 켜기/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_PasteOrder/G_OpenForms, 자동보정 설정 `ValueCorrection`(SaveSetting, 기본 켬) |
+| `modUnivFilter` | 셀 기준 대상 해석/자동 필터 켜기/폼 재사용/메뉴/폼 위치(DPI), 전역 상태 G_LastExcludeMode/G_LastStackMode/G_PasteOrder/G_OpenForms, 자동보정 설정 `ValueCorrection`과 우클릭 메뉴 보이기 `ContextMenuOn`(SaveSetting, 기본 켬) |
 | `modShortcuts` | 단축키 표(`DefaultBindings`, 사용자 저장값을 덮은 `KeyBindings`)와 걸기/풀기(`BindKeys`), 키 바꾸기 부품(`SetKey`, `KeyFromCode`, `KeyLabel`), 키 여섯 문장 + U의 처리기 (대상/폼은 modUnivFilter 공용 진입점에 위임). 공용 몸통 `KeyFilter`(포함/제외, 새검색/결과내, 맞춰 보기만/순서를 인자 그대로 `RunFilter`에 넘김), 없는 값 복사 `MissingCopy` |
 | `modCompactCopy` | Ctrl+Shift+C 보이는 칸 복사: 영역마다 Excel에 텍스트를 렌더시켜 보이는 셀만 행/열 좌표로 모아 TSV로 클립보드에 씀 |
 | `modVisiblePaste` | Ctrl+Shift+V 보이는 칸 붙여넣기: 활성 셀부터 보이는 행/열에만 값을 쓰고 자체 실행 취소(OnUndo) 제공 |

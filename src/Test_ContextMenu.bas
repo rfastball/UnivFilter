@@ -1,17 +1,17 @@
 Attribute VB_Name = "Test_ContextMenu"
 ' SPDX-License-Identifier: MIT
 ' Copyright (c) 2026 JM - see LICENSE
-' @desc 우클릭 메뉴 네 줄과 단축키 표, 단축키 바꾸기의 계약 테스트 담당
-' @depends modUnivFilter, modShortcuts, modReport, modCache, ClipboardAPI, Utilities, LogShim, frmKeys
+' @desc 우클릭 메뉴 네 줄과 켬/끔, 단축키 표, 단축키 바꾸기의 계약 테스트 담당
+' @depends modUnivFilter, modShortcuts, modReport, modCache, ClipboardAPI, Utilities, LogShim, frmKeys, frmFilter01
 Option Explicit
 
 Private Const MENU_TAG As String = "UniversalFilterContext"
 
 ' @desc 메뉴를 거듭 붙여도 메뉴마다 맨 위에 설계 글자의 네 줄만 남고 제거하면 없어지는지 검증함
 Public Sub Test_CM_SetupIdempotent()
-    Dim captions As Variant, procs As Variant, i As Long, c As CommandBarControl
-    captions = Array("값 목록으로 행 거르기...", "복사한 목록대로 행 순서 맞추기", _
-                     "복사한 머리글대로 열 맞추기", "목록에서 이 열에 없는 값만 복사")
+    Dim captions As Variant, procs As Variant, faces As Variant, i As Long, c As CommandBarControl
+    captions = Array("행 거르기...", "행 순서 맞추기", "열 맞추기", "없는 값 복사")
+    faces = Array(25, 210, 297, 19)
     procs = Array("modUnivFilter.CallFilterFromMenu", "modShortcuts.UnivFilter_RowOrderHandler", _
                   "modColAlign.ColAlign", "modShortcuts.UnivFilter_MissingCopyHandler")
     modUnivFilter.SetupContextMenu
@@ -22,6 +22,7 @@ Public Sub Test_CM_SetupIdempotent()
         Set c = Application.CommandBars("Cell").Controls(i + 1)
         LogShim.AssertEq "cm_cell_tag" & i, MENU_TAG, c.tag
         LogShim.AssertEq "cm_cell_caption" & i, captions(i), c.Caption
+        LogShim.AssertEq "cm_cell_face" & i, faces(i), c.FaceId
         LogShim.AssertEq "cm_cell_action" & i, procs(i), Mid$(c.OnAction, InStrRev(c.OnAction, "!") + 1)
     Next i
 
@@ -30,6 +31,36 @@ Public Sub Test_CM_SetupIdempotent()
     LogShim.AssertEq "cm_list_removed", 0, CountTagged("List Range Popup")
 
     modUnivFilter.SetupContextMenu ' 실행 중인 Excel의 메뉴 원상복구
+End Sub
+
+' @desc 설정 창의 메뉴 보이기 스위치로 끄면 두 메뉴에서 줄이 떨어지고 다시 켜면 붙는지 검증함
+Public Sub Test_CM_MenuToggle()
+    Dim prior As String, frm As frmFilter01, box As MSForms.Label
+    prior = GetSetting("UnivFilter", "Options", "ContextMenu", "none")
+    On Error GoTo Fail
+    modUnivFilter.ContextMenuOn = True
+    Set frm = New frmFilter01
+    Set box = frm.Controls("fraOptions").Controls("lblMenuSwitch")
+    LogShim.AssertEq "cm_toggle_ui_on", ChrW(&H2714), box.Caption
+    frm.ToggleContextMenu
+    LogShim.AssertEq "cm_toggle_ui_off", "", box.Caption
+    LogShim.AssertEq "cm_toggle_saved_off", False, modUnivFilter.ContextMenuOn
+    LogShim.AssertEq "cm_toggle_off_cell", 0, CountTagged("Cell")
+    LogShim.AssertEq "cm_toggle_off_list", 0, CountTagged("List Range Popup")
+    modUnivFilter.SetupContextMenu ' 통합 문서 활성화가 다시 부르는 경로
+    LogShim.AssertEq "cm_toggle_off_stays", 0, CountTagged("Cell")
+    modUnivFilter.ContextMenuOn = True
+    LogShim.AssertEq "cm_toggle_on_cell", 4, CountTagged("Cell")
+    LogShim.AssertEq "cm_toggle_on_list", 4, CountTagged("List Range Popup")
+Cleanup:
+    On Error Resume Next ' 저장값이 없었으면 지운다
+    If Not frm Is Nothing Then Unload frm
+    If prior = "none" Then DeleteSetting "UnivFilter", "Options", "ContextMenu" Else SaveSetting "UnivFilter", "Options", "ContextMenu", prior
+    modUnivFilter.SetupContextMenu
+    Exit Sub
+Fail:
+    LogShim.AssertEq "cm_toggle_error", "", Err.Description
+    Resume Cleanup
 End Sub
 
 ' @desc 메뉴/단축키에 거는 매크로 참조가 이 통합 문서의 프로시저로 실행되는지 검증함

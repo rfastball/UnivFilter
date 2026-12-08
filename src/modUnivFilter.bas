@@ -40,6 +40,17 @@ Public Property Let ValueCorrection(ByVal bOn As Boolean)
     SaveSetting "UnivFilter", "Options", "ValueCorrection", IIf(bOn, "1", "0")
 End Property
 
+' @desc 우클릭 메뉴 보이기 설정 반환, 저장값 없으면 켬
+Public Property Get ContextMenuOn() As Boolean
+    ContextMenuOn = (GetSetting("UnivFilter", "Options", "ContextMenu", "1") <> "0")
+End Property
+
+' @desc 우클릭 메뉴 보이기 설정을 저장하고 메뉴를 바로 붙이거나 뗌
+Public Property Let ContextMenuOn(ByVal bOn As Boolean)
+    SaveSetting "UnivFilter", "Options", "ContextMenu", IIf(bOn, "1", "0")
+    SetupContextMenu
+End Property
+
 ' ==============================================================================
 ' [Main] 유니버설 필터 진입점
 ' ==============================================================================
@@ -343,15 +354,17 @@ End Sub
 ' [Context Menu] 우클릭 메뉴 관리
 ' ==============================================================================
 ' 메뉴에 동작이 다 있고 창은 거르기의 설정을 다 가진다. 키는 지름길이다.
-' @desc 셀/표 우클릭 메뉴에 거르기 창과 행 순서/열 맞춤, 없는 값 복사 버튼을 다시 붙임
+' @desc 셀/표 우클릭 메뉴에 기능 네 줄을 다시 붙임, 설정이 꺼져 있으면 떼기만 함
 Public Sub SetupContextMenu()
     RemoveContextMenu
+    If Not ContextMenuOn Then Exit Sub
     Dim cBar As CommandBar, menuName As Variant, items As Variant, i As Long
+    ' (글자, 매크로, FaceId) - 글자는 기능 이름이다. 리본 그림(GetImageMso)은 투명이 빠지고 고배율에서 작게 그려져 FaceId를 쓴다(실측)
     items = Array( _
-        Array("값 목록으로 행 거르기...", "modUnivFilter.CallFilterFromMenu"), _
-        Array("복사한 목록대로 행 순서 맞추기", "modShortcuts.UnivFilter_RowOrderHandler"), _
-        Array("복사한 머리글대로 열 맞추기", "modColAlign.ColAlign"), _
-        Array("목록에서 이 열에 없는 값만 복사", "modShortcuts.UnivFilter_MissingCopyHandler"))
+        Array("행 거르기...", "modUnivFilter.CallFilterFromMenu", 25), _
+        Array("행 순서 맞추기", "modShortcuts.UnivFilter_RowOrderHandler", 210), _
+        Array("열 맞추기", "modColAlign.ColAlign", 297), _
+        Array("없는 값 복사", "modShortcuts.UnivFilter_MissingCopyHandler", 19))
 
     For Each menuName In Array("Cell", "List Range Popup")
         On Error Resume Next
@@ -366,7 +379,7 @@ Public Sub SetupContextMenu()
                     .OnAction = Utilities.MacroRef(items(i)(1))
                     .tag = "UniversalFilterContext"
                     .BeginGroup = (i <= 1)
-                    If i = 0 Then .FaceId = 25
+                    .FaceId = items(i)(2)
                 End With
             Next i
         End If
