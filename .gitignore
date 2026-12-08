@@ -10,6 +10,8 @@
 *.xlsb
 *.xlsm
 *.xlsx
+# release.ps1이 릴리스 자산으로 싣는 연습 파일 - 새로 받은 저장소에서도 릴리스가 되게 추적한다
+!docs/manual/UnivFilter_연습파일.xlsx
 *.xlam
 
 # dist artifacts (built by vbaloop dist)
