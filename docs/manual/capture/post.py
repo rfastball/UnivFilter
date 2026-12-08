@@ -63,7 +63,7 @@ im = Image.open(raw / "15.png").convert("RGB").crop((0, 0, 1300, 705)); boxes(im
 save(im.resize((1000, 542), Image.LANCZOS), "15_data_tab")
 win("16b_form_over_sheet", src="16b")
 form("17b_form_callouts", "f_open", marks=[(1, (215, 97)), (2, (325, 93)), (3, (165, 146)), (4, (325, 143)), (5, (490, 197)),
-                                           (6, (112, 646)), (7, (252, 506)), (8, (240, 546)), (9, (325, 648)), (10, (500, 620))])
+                                           (6, (112, 686)), (7, (252, 506)), (8, (240, 546)), (9, (258, 586)), (10, (325, 688)), (11, (500, 660))])
 form("18_form_exclude", "18")
 win("20_exclude_result", status=True)
 form("21_form_partial", "21")
