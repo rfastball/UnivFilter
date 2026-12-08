@@ -110,7 +110,7 @@ For Each로 만들게 고친 뒤. 그 전 3.8s - 설계 문서 1.2절).
 ### Two entry paths share one pipeline
 
 ```
-[Context menu]                          [Ctrl+Shift+U]     [Ctrl+Shift+Q/W, Ctrl+Alt+Shift+Q/W, A, E]
+[Context menu]                          [Ctrl+Shift+U]     [Ctrl+Shift+Q/W, Ctrl+Alt+Q/W, A, E]
    modUnivFilter.CallFilterFromMenu      UnivFilter_UIHandler   modShortcuts.UnivFilter_*Handler -> KeyFilter
               │                                │                              │
               └──────────► frmFilter01 ◄───────┘                              │

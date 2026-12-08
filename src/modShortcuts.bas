@@ -15,8 +15,8 @@ Public Function DefaultBindings() As Variant
     DefaultBindings = Array( _
         Array("^+Q", "modShortcuts.UnivFilter_QuickHandler", "행 거르기 (포함, 새검색)"), _
         Array("^+W", "modShortcuts.UnivFilter_ExcludeHandler", "행 거르기 (제외, 새검색)"), _
-        Array("^%+Q", "modShortcuts.UnivFilter_StackHandler", "행 거르기 (포함, 결과내)"), _
-        Array("^%+W", "modShortcuts.UnivFilter_StackExcludeHandler", "행 거르기 (제외, 결과내)"), _
+        Array("^%q", "modShortcuts.UnivFilter_StackHandler", "행 거르기 (포함, 결과내)"), _
+        Array("^%w", "modShortcuts.UnivFilter_StackExcludeHandler", "행 거르기 (제외, 결과내)"), _
         Array("^+A", "modShortcuts.UnivFilter_RowOrderHandler", "행 순서 맞춤"), _
         Array("^+E", "modShortcuts.UnivFilter_MissingCopyHandler", "없는 값 복사"), _
         Array("^+U", "modShortcuts.UnivFilter_UIHandler", "행 거르기 설정 창"), _

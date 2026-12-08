@@ -87,7 +87,7 @@ Public Sub Test_CM_KeyBindings()
         LogShim.AssertEq "cm_key_macro_" & b(0), 450, n
     Next b
     LogShim.AssertEq "cm_key_set", "^+Q=modShortcuts.UnivFilter_QuickHandler ^+W=modShortcuts.UnivFilter_ExcludeHandler " & _
-        "^%+Q=modShortcuts.UnivFilter_StackHandler ^%+W=modShortcuts.UnivFilter_StackExcludeHandler " & _
+        "^%q=modShortcuts.UnivFilter_StackHandler ^%w=modShortcuts.UnivFilter_StackExcludeHandler " & _
         "^+A=modShortcuts.UnivFilter_RowOrderHandler ^+E=modShortcuts.UnivFilter_MissingCopyHandler " & _
         "^+U=modShortcuts.UnivFilter_UIHandler ^+C=modCompactCopy.CompactCopy ^+V=modVisiblePaste.VisiblePaste " & _
         "^+H=modColAlign.ColAlign ", keys

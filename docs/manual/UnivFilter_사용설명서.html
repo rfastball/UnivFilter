@@ -122,7 +122,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <tr><th style="width:38%">하고 싶은 일</th><th>방법</th></tr>
   <tr><td>복사한 코드 목록과 같은 값의 행만 보기</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> 행 거르기 (<a href="#quick">5장</a>)</td></tr>
   <tr><td>목록에 있는 값의 행 숨기기</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> 행 거르기, 제외 (<a href="#quick">5장</a>)</td></tr>
-  <tr><td>지금 보이는 행 안에서 한 번 더 거르기</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> / <kbd>W</kbd> 행 거르기, 결과내 (<a href="#quick">5장</a>)</td></tr>
+  <tr><td>지금 보이는 행 안에서 한 번 더 거르기</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd> / <kbd>W</kbd> 행 거르기, 결과내 (<a href="#quick">5장</a>)</td></tr>
   <tr><td>단어가 들어간 행 찾기, 조건을 골라 거르기</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> 행 거르기 설정 창 (<a href="#form">6장</a>)</td></tr>
   <tr><td><code>1200000</code>으로 검색해서 <code>1,200,000</code>으로 보이는 칸 찾기</td><td>숫자·날짜 자동보정, 처음부터 켜져 있음 (<a href="#options">7장</a>)</td></tr>
   <tr><td>보이는 행을 목록 순서대로 놓기</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> 행 순서 맞춤 (<a href="#order">8장</a>)</td></tr>
@@ -224,8 +224,8 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <tr><th style="width:34%">키</th><th>목록에 있는 값의 행을</th><th>걸려 있던 필터</th></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td><td>남김 (포함)</td><td>모두 풀고 새로 거름 (새검색)</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd></td><td>숨김 (제외)</td><td>모두 풀고 새로 거름 (새검색)</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td><td>남김 (포함)</td><td>그대로 두고 지금 보이는 행 안에서 거름 (결과내)</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd></td><td>숨김 (제외)</td><td>그대로 두고 지금 보이는 행 안에서 거름 (결과내)</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd></td><td>남김 (포함)</td><td>그대로 두고 지금 보이는 행 안에서 거름 (결과내)</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd></td><td>숨김 (제외)</td><td>그대로 두고 지금 보이는 행 안에서 거름 (결과내)</td></tr>
 </table>
 
 <h3>행 거르기의 규칙</h3>
@@ -243,9 +243,9 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 <p>찾을 코드 A17:A20을 복사하고 고객 코드 열의 셀(A2)을 클릭한 뒤 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd>를 누릅니다. C003·C007·C011 행이 숨고 9개 행이 남습니다. 상태 표시줄: <b>행 거르기: 3건 제외, 없는 값 1건</b>. 6-1의 창에서 제외한 것과 같은 결과입니다.</p>
 
 <h3>5-2. 결과내 키: 지금 보이는 행 안에서</h3>
-<p><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>(포함)와 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd>(제외)는 <b>지금 보이는 행 안에서</b> 거릅니다. 지금 보이는 표만 새 시트에 복사해 거른 것과 결과가 같습니다. 다른 열의 필터는 그대로 두고, 이 열의 조건만 지금 보이는 값으로 바꿉니다.</p>
+<p><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd>(포함)와 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd>(제외)는 <b>지금 보이는 행 안에서</b> 거릅니다. 지금 보이는 표만 새 시트에 복사해 거른 것과 결과가 같습니다. 다른 열의 필터는 그대로 두고, 이 열의 조건만 지금 보이는 값으로 바꿉니다.</p>
 <ul>
-  <li>예: 지역 열을 서울로 거른 표에서 고객 코드 목록을 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>로 거르면, 서울 고객 가운데 목록에 있는 행만 남습니다.</li>
+  <li>예: 지역 열을 서울로 거른 표에서 고객 코드 목록을 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd>로 거르면, 서울 고객 가운데 목록에 있는 행만 남습니다.</li>
   <li>목록의 값이 열에는 있지만 지금 숨은 행에만 있으면 알림 창에 “다음 N건은 지금 숨은 행에만 있습니다:”로 따로 나열합니다(없는 값보다 앞에). 상태 표시줄은 <b>행 거르기: 2건 찾음(2행), 숨은 행에만 1건, 없는 값 1건</b>처럼 나옵니다.</li>
   <li>목록의 값이 지금 보이는 행에 하나도 없으면 “목록의 값이 지금 보이는 행에는 없습니다. 필터는 그대로 두었습니다.”를 알립니다.</li>
   <li>이 열에 색 필터, 아이콘 필터, 숫자 조건 필터, 날짜 필터가 걸려 있었으면 Excel이 한 열에 그 조건과 값 필터를 함께 걸지 못해 그 조건이 풀립니다. 이때는 걸린 채 두고 “이 열의 색 필터가 풀렸습니다.”와 함께 보이게 된 행 수를 알립니다. 손으로 숨겨 둔 행이 다시 보이면 “손으로 숨겨 둔 N행이 함께 보입니다.”를 알립니다.</li>
@@ -457,6 +457,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <li><b>값만</b> 붙여넣습니다. 서식과 수식은 옮기지 않습니다.</li>
   <li>Excel에서 복사한 숫자는 화면 표시가 아니라 실제 값으로 들어갑니다(1.4로 보이는 1.41은 1.41로).</li>
   <li>붙여넣을 줄 수가 남은 보이는 행보다 많으면 <b>아무것도 붙여넣지 않고</b> 알려 줍니다.</li>
+  <li><kbd>Ctrl</kbd>+<kbd>X</kbd>로 잘라낸 칸은 붙여넣지 않고 알려 줍니다. <kbd>Ctrl</kbd>+<kbd>C</kbd>로 복사한 뒤 누릅니다.</li>
   <li>받는 곳이 Excel 표이거나 필터가 켜진 범위이고 붙인 뒤 그 범위에 보이는 행이 남으면, 상태 표시줄 끝에 <b>, 아래에 보이는 행 1개 남음</b>처럼 붙습니다. 맨 위부터 붙였는데 남았다면 받는 표의 보이는 행이 붙인 값보다 많다는 뜻입니다(<a href="#join">13장</a>).</li>
 </ul>
 
@@ -582,7 +583,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   <tr><th style="width:34%">키</th><th>하는 일</th></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></td><td><b>행 거르기</b>(포함, 새검색): 복사한 목록과 같은 값의 행만 보기 (클릭한 셀의 열 기준)</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd></td><td><b>행 거르기</b>(제외, 새검색): 목록에 있는 값의 행 숨기기</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> / <kbd>W</kbd></td><td><b>행 거르기</b>(포함 / 제외, 결과내): 지금 보이는 행 안에서 거르기</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd> / <kbd>W</kbd></td><td><b>행 거르기</b>(포함 / 제외, 결과내): 지금 보이는 행 안에서 거르기</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd></td><td><b>행 순서 맞춤</b>: 보이는 행을 목록 순서로 (오른쪽 클릭 → 복사한 목록대로 행 순서 맞추기와 같음. 바로 다음 <kbd>Ctrl</kbd>+<kbd>Z</kbd>로 되돌리기)</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td><b>없는 값 복사</b>: 목록에서 이 열에 없는 값만 클립보드에 (오른쪽 클릭 → 목록에서 이 열에 없는 값만 복사와 같음)</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd></td><td><b>행 거르기 설정 창</b> 열기 (오른쪽 클릭 → 값 목록으로 행 거르기...와 같음)</td></tr>
